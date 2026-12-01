@@ -3,7 +3,6 @@ package ee.schimke.livery.baselineprofile.host
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.ComposeFoundationFlags
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
@@ -99,10 +98,6 @@ class FeedActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     val mode = intent.getStringExtra(MODE) ?: LIVERY
-    // A process-wide flag: set on every launch, the library's own default when this one doesn't ask,
-    // since a warm benchmark run keeps the process (and the last lane's setting) alive.
-    ComposeFoundationFlags.isPausableCompositionInPrefetchEnabled =
-      intent.getBooleanExtra(PAUSABLE, DefaultPausable)
     val cacheWindow = intent.takeIf { it.hasExtra(CACHE_AHEAD) || it.hasExtra(CACHE_BEHIND) }?.let {
       LazyLayoutCacheWindow(
         aheadFraction = it.getFloatExtra(CACHE_AHEAD, 0f),
@@ -293,11 +288,8 @@ class FeedActivity : ComponentActivity() {
     const val EASED = "eased"
     /** Extra (default true): the twin's bars ease to their new shares in the animated lanes; false lands them at once. */
     const val TWIN_EASES = "twinEases"
-    /** Extra: pausable composition in prefetch (see the class). */
+    /** Extra: pausable composition in prefetch (always enabled in Compose Foundation 1.13+). */
     const val PAUSABLE = "pausable"
-    /** The flag's value as the library ships it, read before any launch sets it. */
-    @OptIn(ExperimentalFoundationApi::class)
-    private val DefaultPausable = ComposeFoundationFlags.isPausableCompositionInPrefetchEnabled
     private const val SLOT = "feed"
     internal val Capabilities = PlayerCapabilities(Surfaces.IN_APP, maxRcApiLevel = 7, profiles = setOf("androidx"))
   }
