@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.0](https://github.com/yschimke/livery/compare/v0.27.0...v0.28.0) (2026-12-01)
+
+
+### Bug Fixes
+
+* **deps:** update dependency ee.schimke.composeai:remotecompose-json to v2.105.0 ([#205](https://github.com/yschimke/livery/issues/205)) ([6e3e9bd](https://github.com/yschimke/livery/commit/6e3e9bd4f8c4b508229301c160f732e9dba6cca3))
+
 ## [0.27.0](https://github.com/yschimke/livery/compare/v0.26.0...v0.27.0) (2026-11-28)
 
 
