@@ -26,9 +26,8 @@ tasks.matching { it.name == "checkComposeUiTestConfigurationForWasmJs" }.configu
 
 val webDist by tasks.registering(Sync::class) {
   val link = tasks.named<org.jetbrains.kotlin.gradle.targets.js.ir.KotlinJsIrLink>("compileProductionLibraryKotlinWasmJs")
-  dependsOn("processSkikoRuntimeForKWasm")
   from(link.flatMap { it.destinationDirectory }) { include("*.mjs", "*.wasm", "*.d.mts") }
-  from(layout.buildDirectory.dir("compose/skiko-runtime-processed-wasmjs")) { include("skiko.mjs", "skiko.wasm") }
+  from(tasks.named("unpackSkikoRuntimeForWasmJs")) { include("skiko.mjs", "skiko.wasm") }
   from("fonts") { into("fonts") }
   into(layout.buildDirectory.dir("web-dist"))
 }
