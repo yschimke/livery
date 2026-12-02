@@ -68,7 +68,7 @@ cmp-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "compose-multip
 cmp-ui-test = { module = "org.jetbrains.compose.ui:ui-test", version.ref = "compose-multiplatform" }
 # Material 3 for livery-compose-material3: the newest stable Compose Multiplatform Material 3 (its
 # later lines are alphas). An app on a newer Material 3 resolves to its own.
-cmp-material3 = { module = "org.jetbrains.compose.material3:material3", version = "1.9.0" }
+cmp-material3 = { module = "org.jetbrains.compose.material3:material3", version = "1.13.0" }
 rc-players-bom = { module = "ee.schimke.composeai:rc-players-bom", version.ref = "rc-players" }
 rc-player-compose = { module = "ee.schimke.composeai:rc-player-compose" }
 rc-player-edit = { module = "ee.schimke.composeai:rc-player-edit" }
@@ -100,7 +100,7 @@ a2ui-cmp-material3 = { module = "ee.schimke.a2uicmp:material3-a2ui", version.ref
 # Material 3 at the versions those POMs name (as runtime dependencies), for the theme roles.
 a2ui-androidx-material3 = { module = "androidx.compose.material3:material3", version = "1.5.0" }
 a2ui-cmp-ui-test = { module = "org.jetbrains.compose.ui:ui-test", version = "1.13.0" }
-a2ui-cmp-material3-base = { module = "org.jetbrains.compose.material3:material3", version = "1.13.0-alpha02" }
+a2ui-cmp-material3-base = { module = "org.jetbrains.compose.material3:material3", version = "1.13.0" }
 
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version = "1.13.0" }
 androidx-core-splashscreen = { module = "androidx.core:core-splashscreen", version = "1.2.0" }
