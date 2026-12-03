@@ -256,7 +256,7 @@ try {
     banner: document.querySelector('#app [data-livery-component="PromoBanner"]').clientHeight,
     stepper: document.querySelector('#app [data-livery-component="ShopQuantity"]').clientHeight,
   }));
-  check(heights.banner === (player === 'ts' ? 112 : 160) && heights.stepper === 120, `the banner takes its player's measured or authored height, the stepper the page's 120px: ${JSON.stringify(heights)}`);
+  check(heights.banner === (player === 'ts' ? 128 : 160) && heights.stepper === 120, `the banner takes its player's measured or authored height, the stepper the page's 120px: ${JSON.stringify(heights)}`);
 
   await page.evaluate(() => window.__livery.send([{ version: 'v0.9', updateDataModel: { surfaceId: 'chat-1', path: '/offer/title', value: 'Unavailable glyph: 𐀀' } }]));
   await page.waitForTimeout(800);

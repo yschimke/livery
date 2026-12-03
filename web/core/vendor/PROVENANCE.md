@@ -6,12 +6,13 @@ from `src/web/main.ts`. It draws a document on a `<canvas>` in the page, and its
 (`createHostApi`) sets named values on the document while it plays and reports its host actions.
 
 - Source: [yschimke/rc-players](https://github.com/yschimke/rc-players) `third_party/remote-compose-player`,
-  `agent/player-measured-size` at commit `626f44dfdb254aa1f19fc26b5139d2b7ae0f3da9` ([#835](https://github.com/yschimke/rc-players/pull/835)), exposing the root layout measured size, which includes
-  [yschimke/rc-players#829](https://github.com/yschimke/rc-players/pull/829) (NaN-boxed `spacedBy`
-  and rounded-clip radii resolved, and a click's definitions loaded with the document, without
-  which these templates lay out at `NaN` and their buttons don't fire), itself vendored from
-  [yschimke/remotecompose-experiments](https://github.com/yschimke/remotecompose-experiments)
-  `players/typescript/` (fork of `camaelon/remotecompose-experiments`).
+  `agent/update-vendored-ts-player` at commit `63f4f75` ([#1045](https://github.com/yschimke/rc-players/pull/1045)),
+  which includes [yschimke/rc-players#836](https://github.com/yschimke/rc-players/pull/836)
+  (retain font height for empty text) and upstream `camaelon/remotecompose-experiments`
+  `888e4f9106` (model-space WebGL2 3D backend and `WebGL3DRenderer.destroy()` WebGL context leak
+  fix), on top of [yschimke/rc-players#835](https://github.com/yschimke/rc-players/pull/835)
+  (root layout measured size) and [yschimke/rc-players#829](https://github.com/yschimke/rc-players/pull/829)
+  (NaN-boxed `spacedBy` and rounded-clip radii, click definitions at load).
 - License: Apache-2.0.
 
 It isn't published to npm. When it is, this package depends on it instead.
