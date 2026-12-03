@@ -95,7 +95,7 @@ class LiveryA2uiComponent(
     A2uiPropertySpec.Kind.DynamicString -> A2uiProperty.dynamicString(p.key, p.required, p.description)
     A2uiPropertySpec.Kind.DynamicNumber -> A2uiProperty.dynamicNumber(p.key, p.required, p.description)
     A2uiPropertySpec.Kind.DynamicBoolean -> A2uiProperty.dynamicBoolean(p.key, p.required, p.description)
-    else -> A2uiProperty.dynamicValue(p.key, p.required, p.description)
+    else -> a2uiDynamicAny(p.key, p.required, p.description)
   } as DynamicA2uiProperty<Any> // Bound as Any: the value goes into a JSON dataset, where ContractBinder checks its type.
 
   private val inputProperties: Map<String, DynamicA2uiProperty<Any>> = agentInputs.keys.associateWith { dynamic(propertyOf(it)) }
@@ -110,7 +110,7 @@ class LiveryA2uiComponent(
     propertyOf(ACTIONS).properties.associate { it.key to A2uiProperty.action(it.key, description = it.description) }
 
   private val actionsProperty: StaticA2uiProperty<A2uiComponentProperties> = propertyOf(ACTIONS).let {
-    A2uiProperty.nested(it.key, properties = actionProperties.values.toList(), description = it.description, isAdditionalPropertiesAllowed = false)
+    a2uiNestedObject(it.key, properties = actionProperties.values.toList(), description = it.description, isAdditionalPropertiesAllowed = false)
   }
 
   private val templateProperty: StaticA2uiProperty<Any> = propertyOf(TEMPLATE).let { A2uiProperty.any(it.key, description = it.description) }
