@@ -7,13 +7,13 @@ import androidx.a2ui.compose.runtime.StaticA2uiProperty
 
 // AndroidX A2UI 1.0.0-alpha03 renamed dynamicValue -> dynamicAny and nested -> nestedObject.
 // Once yschimke/a2ui-catalog ports 1.0.0-alpha03 to portMain, these helpers can be inlined.
-internal fun a2uiDynamicAny(key: String, required: Boolean, description: String): DynamicA2uiProperty<Any> =
+internal fun a2uiDynamicAny(key: String, required: Boolean, description: String?): DynamicA2uiProperty<Any> =
   A2uiProperty.dynamicAny(key, required, description)
 
 internal fun a2uiNestedObject(
   key: String,
   properties: List<A2uiProperty<*>>,
-  description: String,
+  description: String?,
   isAdditionalPropertiesAllowed: Boolean,
 ): StaticA2uiProperty<A2uiComponentProperties> =
   A2uiProperty.nestedObject(
