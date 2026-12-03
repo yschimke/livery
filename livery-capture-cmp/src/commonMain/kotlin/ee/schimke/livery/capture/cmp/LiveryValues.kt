@@ -11,7 +11,6 @@ import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
 import ee.schimke.composeai.rccreation.compose.state.RemoteInt
 import ee.schimke.composeai.rccreation.compose.state.RemoteLong
-import ee.schimke.composeai.rccreation.compose.state.RemoteState
 import ee.schimke.composeai.rccreation.compose.state.RemoteString
 import ee.schimke.composeai.rccreation.compose.state.rememberRemoteImageBitmap
 import ee.schimke.composeai.rccreation.compose.state.rs
@@ -110,15 +109,15 @@ class LiveryValues(val contract: Contract) {
     return action(action.name, args)
   }
 
-  fun string(name: String): RemoteString = RemoteString.createNamedRemoteString(name, checks.string(name), USER)
+  fun string(name: String): RemoteString = RemoteString.createNamedRemoteString(name, checks.string(name))
 
-  fun int(name: String): RemoteInt = RemoteInt.createNamedRemoteInt(name, checks.int(name), USER)
+  fun int(name: String): RemoteInt = RemoteInt.createNamedRemoteInt(name, checks.int(name))
 
-  fun long(name: String): RemoteLong = RemoteLong.createNamedRemoteLong(name, checks.long(name), USER)
+  fun long(name: String): RemoteLong = RemoteLong.createNamedRemoteLong(name, checks.long(name))
 
-  fun float(name: String): RemoteFloat = RemoteFloat.createNamedRemoteFloat(name, checks.float(name), USER)
+  fun float(name: String): RemoteFloat = RemoteFloat.createNamedRemoteFloat(name, checks.float(name))
 
-  fun bool(name: String): RemoteBoolean = RemoteBoolean.createNamedRemoteBoolean(name, checks.bool(name), USER)
+  fun bool(name: String): RemoteBoolean = RemoteBoolean.createNamedRemoteBoolean(name, checks.bool(name))
 
   /** An image input, drawn from `livery:value/<name>` (PROTOCOL.md §6.1): the client resolves it to the input's value. */
   @Composable
@@ -129,7 +128,7 @@ class LiveryValues(val contract: Contract) {
 
   /** A colour input or a `theme.*` role; [fallback] draws when the contract has no default. */
   fun color(name: String, fallback: Color = Color.Black): RemoteColor =
-    RemoteColor.createNamedRemoteColor(name, checks.color(name) ?: fallback.toArgb(), USER)
+    RemoteColor.createNamedRemoteColor(name, checks.color(name) ?: fallback.toArgb())
 
   /**
    * A host action the contract declares, emitted on tap. With [args], the payload is their JSON
@@ -161,9 +160,5 @@ class LiveryValues(val contract: Contract) {
   private fun setAction(name: String, action: (RemoteString) -> RemoteAction, vararg types: ValueType): RemoteAction {
     checks.requireSet(name, *types)
     return action(name.rs)
-  }
-
-  private companion object {
-    val USER = RemoteState.Domain.User
   }
 }
