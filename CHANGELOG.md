@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.29.0](https://github.com/yschimke/livery/compare/v0.28.0...v0.29.0) (2026-12-04)
+
+
+### Bug Fixes
+
+* **deps:** update androidx ([#214](https://github.com/yschimke/livery/issues/214)) ([81dec84](https://github.com/yschimke/livery/commit/81dec84ad678a8e57bd275c8eb9bf0cef209ddb3))
+* **deps:** update androidx-compose-remote to v1.0.0-alpha25 ([#215](https://github.com/yschimke/livery/issues/215)) ([860109a](https://github.com/yschimke/livery/commit/860109a10bf1af97ce5cc256d12a059576cf4f8c))
+* **deps:** update angular monorepo to v21.2.27 ([#216](https://github.com/yschimke/livery/issues/216)) ([a080142](https://github.com/yschimke/livery/commit/a080142c720adff0a5da00cb2867f5f136864d3e))
+* **deps:** update dependency ee.schimke.composeai:remotecompose-json to v2.109.0 ([#222](https://github.com/yschimke/livery/issues/222)) ([b381ae2](https://github.com/yschimke/livery/commit/b381ae27959832301830f78ccebf32386f778402))
+* **deps:** update dependency org.jetbrains.compose.material3:material3 to v1.13.0 ([#218](https://github.com/yschimke/livery/issues/218)) ([36c4a68](https://github.com/yschimke/livery/commit/36c4a68b22b87399cdf3100499f4a01613fc98e9))
+* **deps:** update dependency org.jetbrains.compose.ui:ui-test to v1.13.0 ([#212](https://github.com/yschimke/livery/issues/212)) ([da0126b](https://github.com/yschimke/livery/commit/da0126b57a15df9a1ec3516749b3c98c0db88554))
+* **deps:** update sentry to v8.67.0 ([#220](https://github.com/yschimke/livery/issues/220)) ([8aba33f](https://github.com/yschimke/livery/commit/8aba33fe8317f9fb384fa267eab385a62efb7344))
+
 ## [0.28.0](https://github.com/yschimke/livery/compare/v0.27.0...v0.28.0) (2026-12-01)
 
 
