@@ -2,20 +2,35 @@ rootProject.name = "livery"
 
 pluginManagement {
   repositories {
+    google {
+      mavenContent {
+        includeGroupAndSubgroups("androidx")
+        includeGroupAndSubgroups("com.android")
+        includeGroupAndSubgroups("com.google")
+      }
+    }
     gradlePluginPortal()
     mavenCentral()
-    google()
   }
 }
 
 dependencyResolutionManagement {
   repositories {
+    google {
+      mavenContent {
+        includeGroupAndSubgroups("androidx")
+        includeGroupAndSubgroups("com.android")
+        includeGroupAndSubgroups("com.google")
+      }
+    }
     mavenCentral()
-    google()
     // The Compose Multiplatform port of A2UI (yschimke/a2ui-catalog's vendor/), for
-    // livery-a2ui-compose's JVM target: a static Maven repository, and only for that group.
-    maven("https://raw.githubusercontent.com/yschimke/a2ui-catalog-out/a2ui-cmp-maven") {
-      content { includeGroup("ee.schimke.a2uicmp") }
+    // livery-a2ui-compose's JVM target: a static Maven repository, exclusively for that group.
+    exclusiveContent {
+      forRepository {
+        maven("https://raw.githubusercontent.com/yschimke/a2ui-catalog-out/a2ui-cmp-maven")
+      }
+      filter { includeGroup("ee.schimke.a2uicmp") }
     }
   }
 }
