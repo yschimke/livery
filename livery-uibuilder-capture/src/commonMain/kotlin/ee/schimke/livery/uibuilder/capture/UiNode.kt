@@ -5,7 +5,7 @@ import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
 import ee.schimke.composeai.rccreation.compose.state.RemoteBoolean
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemoteInt
-import ee.schimke.composeai.rccreation.compose.state.RemoteState
+import ee.schimke.composeai.rccreation.compose.state.RemoteValue
 import ee.schimke.composeai.rccreation.compose.state.RemoteString
 import ee.schimke.composeai.rccreation.compose.state.rf
 import ee.schimke.composeai.rccreation.compose.state.ri
@@ -118,6 +118,6 @@ class UiNode internal constructor(
   fun Child(childId: String, modifier: RemoteModifier = RemoteModifier) = design.Node(childId, modifier, values)
 
   private companion object {
-    val USER = RemoteState.Domain.User
+    val USER = RemoteValue.Domain.User
   }
 }
