@@ -259,10 +259,19 @@ jobs:
           path: ${{ runner.temp }}/livery-npm/*.tgz
           if-no-files-found: error
 
+  repo-policy:
+    name: Gradle repository policy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: yschimke/renovate-config/.github/actions/gradle-repo-policy@main # zizmor: ignore[unpinned-uses]
+
   # The one check the `Protect Main` ruleset requires (yschimke/renovate-config `repo-policy/`).
   # Add a job to `needs` instead of to the ruleset, so adding or renaming a job never wedges PRs.
   gradle:
-    needs: [changes, build, swift, catalog-review, catalog-review-base, catalog-publish, web]
+    needs: [changes, build, swift, catalog-review, catalog-review-base, catalog-publish, web, repo-policy]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
@@ -278,6 +287,7 @@ jobs:
           REVIEW_BASE: ${{ needs.catalog-review-base.result }}
           PUBLISH: ${{ needs.catalog-publish.result }}
           WEB: ${{ needs.web.result }}
+          REPO_POLICY: ${{ needs.repo-policy.result }}
         run: |
           ok=true
           [ "$CHANGES" = success ] || ok=false
@@ -286,7 +296,8 @@ jobs:
           [ "$REVIEW_BASE" = success ] || ok=false
           [ "$PUBLISH" = success ] || ok=false
           [ "$WEB" = success ] || ok=false
+          [ "$REPO_POLICY" = success ] || ok=false
           if [ "$SWIFT_NEEDED" = true ]; then [ "$SWIFT" = success ] || ok=false
           else [ "$SWIFT" = success ] || [ "$SWIFT" = skipped ] || ok=false; fi
-          echo "changes=$CHANGES build=$BUILD swift=$SWIFT (needed: $SWIFT_NEEDED) review=$REVIEW publish=$PUBLISH web=$WEB"
+          echo "changes=$CHANGES build=$BUILD swift=$SWIFT (needed: $SWIFT_NEEDED) review=$REVIEW publish=$PUBLISH web=$WEB repo-policy=$REPO_POLICY"
           $ok || { echo "::error::A gated job did not succeed"; exit 1; }
