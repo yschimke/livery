@@ -76,4 +76,33 @@ enough installs have it. Remove the old key from a later release.
 - `revoked: true` on a design or template withdraws it at the next refresh; `minClient` keeps a
   catalog away from apps too old for it.
 
-> `TrustPolicy.AllowUnsigned` exists for development and preview channels only.
+## Development
+
+Two settings need no key of your own. Use them in debug builds and preview channels only, never in
+a release build's production slots.
+
+- **Accept anything.** `TrustPolicy.AllowUnsigned` (`.allowUnsigned` in Swift) plays any catalog,
+  signed or not, without checking a signature. It is the quickest loop: `livery build` with no key,
+  serve the output, point a debug build at it.
+- **The development key.** Livery publishes one Ed25519 key pair for everyone, like Android's
+  debug keystore: its private half ships in the `livery` CLI. Sign with it and trust it, and a
+  development catalog goes through the same verification a production one does, so a project can
+  publish its first catalog before it has made a key:
+
+```bash
+livery build catalog out --dev-key          # signs as key id livery-development
+livery verify out --dev-key
+livery sign-template designs/banner-classic/in-app.rc --contract promo/banner@1 --dev-key
+```
+
+```kotlin
+TrustPolicy.Signed(listOf(DevelopmentKey.trusted))
+```
+
+```swift
+.signed([.development])
+```
+
+Anyone can sign with the development key, so trusting it protects no more than `AllowUnsigned`
+does. A manifest it signed arrives as `Verification.Accepted` with `DevelopmentKey.trusted` as its
+key, so an app can flag it. Move to your own key (above) before a release build trusts the catalog.

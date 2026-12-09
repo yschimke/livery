@@ -17,8 +17,20 @@ public struct TrustedKey: Sendable, Equatable {
   }
 }
 
+extension TrustedKey {
+  /// Livery's development key (`DevelopmentKey` in Kotlin): one key pair for everyone, whose private
+  /// half ships with the `livery` CLI (`livery build --dev-key`), like Android's debug keystore.
+  /// Anyone can sign with it, so trust it only where `allowUnsigned` would do: debug builds and
+  /// preview channels, never production slots.
+  public static let development = TrustedKey(
+    keyId: "livery-development",
+    publicKey: Data(base64Encoded: "PT63XpujRrGmKje4SKqE0SIijfivy5L9sJVABYsiAiI=")!
+  )
+}
+
 public enum TrustPolicy: Sendable {
-  /// Development and preview channels only; never production slots.
+  /// Accepts every manifest, signed or not, without checking: development and preview channels
+  /// only, never production slots.
   case allowUnsigned
   case signed([TrustedKey])
 }

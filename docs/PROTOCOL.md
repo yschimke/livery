@@ -155,6 +155,12 @@ it as a failed refresh, when any of these hold:
 Rule 6 lets an app trust a partner's key for, say, `ads/` contracts only, while its own key signs
 everything.
 
+**The development key.** Livery publishes one key pair for development, key id
+`livery-development`, public key `PT63XpujRrGmKje4SKqE0SIijfivy5L9sJVABYsiAiI=`, with its private
+half in the `livery` CLI (`--dev-key`). It is an ordinary trusted key to the rules above; because
+anyone can sign with it, a client that trusts it is in development mode and must not trust it for
+production slots.
+
 ### 3.3 Freshness and rollback
 
 - A client must store the highest `serial` it accepted per catalog and channel, and reject a
