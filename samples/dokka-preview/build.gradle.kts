@@ -1,6 +1,6 @@
 plugins {
   kotlin("jvm") version "2.5.0"
-  id("org.jetbrains.dokka") version "2.3.0"
+  id("org.jetbrains.dokka") version "2.3.1"
 }
 
 version = "fixture-1"
