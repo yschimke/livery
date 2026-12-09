@@ -20,7 +20,11 @@ data class TrustedKey(
 }
 
 sealed interface TrustPolicy {
-  /** Development and preview channels only: never in a release build's production slots. */
+  /**
+   * Accepts every manifest, signed or not, without checking a signature: development and preview
+   * channels only, never a release build's production slots. [DevelopmentKey] is the signed
+   * equivalent, for builds that should verify a development catalog end to end.
+   */
   data object AllowUnsigned : TrustPolicy
   data class Signed(val keys: List<TrustedKey>) : TrustPolicy
 }
@@ -78,4 +82,24 @@ object TemplateSignatures {
 sealed interface TemplateVerification {
   data class Accepted(val key: TrustedKey) : TemplateVerification
   data class Rejected(val reason: String) : TemplateVerification
+}
+
+/**
+ * Livery's development key: one Ed25519 key pair for everyone, whose private half is published
+ * with the `livery` CLI (`livery build --dev-key`), like Android's debug keystore. It lets a
+ * debug build, a preview channel or a project's first catalog be signed and verified end to end
+ * before anyone has made a real key.
+ *
+ * Anyone can sign with it, so trusting it is no better than [TrustPolicy.AllowUnsigned], which
+ * accepts every catalog, signed or not: neither belongs in a release build's production slots. A
+ * manifest it signed arrives as [Verification.Accepted] with [trusted] as its key, so an app can
+ * flag it.
+ */
+object DevelopmentKey {
+  const val KEY_ID: String = "livery-development"
+
+  /** The raw 32-byte Ed25519 public key, base64. */
+  const val PUBLIC_KEY: String = "PT63XpujRrGmKje4SKqE0SIijfivy5L9sJVABYsiAiI="
+
+  val trusted: TrustedKey = TrustedKey(KEY_ID, Base64.decode(PUBLIC_KEY).toByteString())
 }

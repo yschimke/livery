@@ -1,6 +1,7 @@
 package ee.schimke.livery.publisher
 
 import okio.ByteString.Companion.toByteString
+import ee.schimke.livery.client.DevelopmentKey
 import ee.schimke.livery.client.JavaCrypto
 import ee.schimke.livery.client.ManifestVerifier
 import ee.schimke.livery.client.TrustPolicy
@@ -19,6 +20,9 @@ private const val USAGE = """livery — build, sign and check a template catalog
   livery keygen <name>                 writes <name>.key (private) and <name>.pub (raw public, base64)
   livery build <src> <out> [options]   validates <src> and writes a catalog to <out>
       --key <file> --key-id <id>           sign manifest.json (writes manifest.sig.json)
+      --dev-key                            sign with Livery's development key instead: anyone can
+                                           sign with it, so only debug builds should trust it
+                                           (DevelopmentKey.trusted)
       --serial <n>                         default: now in ms (must only grow per channel); with
                                            SOURCE_DATE_EPOCH set, "now" is that time, so two
                                            builds of one tree write the same bytes (set it to
@@ -45,8 +49,8 @@ private const val USAGE = """livery — build, sign and check a template catalog
                                        pull request comment); exits 1 when something isn't compatible,
                                        or, with --deny-new-features, when a template gains a risky
                                        feature (shaders, haptics, sound, particles…)
-  livery verify <out> --pub <file> --key-id <id>
-  livery sign-template <doc.rc> --contract <id@major> --key <file> --key-id <id>
+  livery verify <out> (--pub <file> --key-id <id> | --dev-key)
+  livery sign-template <doc.rc> --contract <id@major> (--key <file> --key-id <id> | --dev-key)
                                        signs one document to play as that contract, for sending
                                        with a message (an A2UI `template`); prints the template
                                        JSON: {"inline": <base64>, "signature": {...}}
@@ -66,6 +70,15 @@ fun main(args: Array<String>) {
   val a = args.toList()
   val extensions = LiveryCommand.installed()
   fun opt(name: String) = a.indexOf(name).takeIf { it >= 0 }?.let { a.getOrNull(it + 1) }
+  // --key <file> --key-id <id>, or --dev-key for Livery's published development key.
+  fun signingKey(): Pair<String, String>? = when {
+    "--dev-key" in a -> {
+      if (opt("--key") != null) error("--dev-key and --key are exclusive")
+      System.err.println("signing with Livery's development key: apps that trust it accept anything anyone signs")
+      DevelopmentSigningKey.PRIVATE_KEY to DevelopmentSigningKey.KEY_ID
+    }
+    else -> opt("--key")?.let { File(it).readText() to (opt("--key-id") ?: error("--key needs --key-id")) }
+  }
   try {
     when (a.firstOrNull()) {
       "keygen" -> {
@@ -88,8 +101,8 @@ fun main(args: Array<String>) {
         out.mkdirs()
         result.files.forEach { (path, bytes) -> File(out, path).writeByteString(bytes) }
         File(out, Manifest.FILE).writeByteString(result.manifestBytes)
-        opt("--key")?.let { keyFile ->
-          val sig = Signing.sign(result.manifestBytes, File(keyFile).readText(), opt("--key-id") ?: error("--key needs --key-id"))
+        signingKey()?.let { (key, keyId) ->
+          val sig = Signing.sign(result.manifestBytes, key, keyId)
           File(out, Manifest.SIGNATURE_FILE).writeText(Json.encodeToString(ManifestSignature.serializer(), sig))
         }
         val m = result.manifest
@@ -118,10 +131,11 @@ fun main(args: Array<String>) {
       }
       "verify" -> {
         val out = File(a.getOrNull(1) ?: usage())
-        val pub = Base64.getDecoder().decode(File(opt("--pub") ?: usage()).readText().trim()).toByteString()
+        val trusted = if ("--dev-key" in a) DevelopmentKey.trusted
+          else TrustedKey(opt("--key-id") ?: usage(), Base64.getDecoder().decode(File(opt("--pub") ?: usage()).readText().trim()).toByteString())
         val sig = Json.decodeFromString(ManifestSignature.serializer(), File(out, Manifest.SIGNATURE_FILE).readText())
         val bytes = File(out, Manifest.FILE).readByteString()
-        val v = runBlocking { ManifestVerifier(JavaCrypto, TrustPolicy.Signed(listOf(TrustedKey(opt("--key-id") ?: usage(), pub))))
+        val v = runBlocking { ManifestVerifier(JavaCrypto, TrustPolicy.Signed(listOf(trusted)))
           .verify(bytes, sig) { Json { ignoreUnknownKeys = true }.decodeFromString(Manifest.serializer(), it.utf8()) } }
         when (v) {
           is Verification.Accepted -> println("ok: ${v.manifest.catalog}/${v.manifest.channel} serial ${v.manifest.serial}")
@@ -130,7 +144,8 @@ fun main(args: Array<String>) {
       }
       "sign-template" -> {
         val doc = File(a.getOrNull(1) ?: usage()).readByteString()
-        val sig = Signing.signTemplate(doc, opt("--contract") ?: usage(), File(opt("--key") ?: usage()).readText(), opt("--key-id") ?: usage())
+        val (key, keyId) = signingKey() ?: usage()
+        val sig = Signing.signTemplate(doc, opt("--contract") ?: usage(), key, keyId)
         println(Json.encodeToString(kotlinx.serialization.json.JsonObject.serializer(), kotlinx.serialization.json.buildJsonObject {
           put("inline", kotlinx.serialization.json.JsonPrimitive(doc.base64()))
           put("signature", Json.encodeToJsonElement(ManifestSignature.serializer(), sig))

@@ -43,6 +43,11 @@ livery keygen acme
 This writes `acme.key` (the private key: a CI secret, never committed) and `acme.pub` (the public
 key, which your apps embed). See [Signing](signing.md).
 
+To try Livery before making one, sign with Livery's published development key instead
+(`livery build … --dev-key`, trusted as `DevelopmentKey.trusted`) or leave the catalog unsigned
+for a debug build on `TrustPolicy.AllowUnsigned`. Anyone can sign with the development key, so
+neither belongs in a release build (see [Signing → Development](signing.md#development)).
+
 ## 3. Write a catalog
 
 A catalog is a directory. The repository's [`samples/catalog`](https://github.com/yschimke/livery/tree/main/samples/catalog)
