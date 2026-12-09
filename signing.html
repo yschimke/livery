@@ -96,9 +96,29 @@ enough installs have it. Remove the old key from a later release.</p>
 <li><code>revoked: true</code> on a design or template withdraws it at the next refresh; <code>minClient</code> keeps a
   catalog away from apps too old for it.</li>
 </ul>
-<blockquote>
-<p><code>TrustPolicy.AllowUnsigned</code> exists for development and preview channels only.</p>
-</blockquote>
+<h2 id="development">Development<a class="headerlink" href="#development" title="Permanent link">#</a></h2>
+<p>Two settings need no key of your own. Use them in debug builds and preview channels only, never in
+a release build's production slots.</p>
+<ul>
+<li><strong>Accept anything.</strong> <code>TrustPolicy.AllowUnsigned</code> (<code>.allowUnsigned</code> in Swift) plays any catalog,
+  signed or not, without checking a signature. It is the quickest loop: <code>livery build</code> with no key,
+  serve the output, point a debug build at it.</li>
+<li><strong>The development key.</strong> Livery publishes one Ed25519 key pair for everyone, like Android's
+  debug keystore: its private half ships in the <code>livery</code> CLI. Sign with it and trust it, and a
+  development catalog goes through the same verification a production one does, so a project can
+  publish its first catalog before it has made a key:</li>
+</ul>
+<pre><code class="language-bash">livery build catalog out --dev-key          # signs as key id livery-development
+livery verify out --dev-key
+livery sign-template designs/banner-classic/in-app.rc --contract promo/banner@1 --dev-key
+</code></pre>
+<pre><code class="language-kotlin">TrustPolicy.Signed(listOf(DevelopmentKey.trusted))
+</code></pre>
+<pre><code class="language-swift">.signed([.development])
+</code></pre>
+<p>Anyone can sign with the development key, so trusting it protects no more than <code>AllowUnsigned</code>
+does. A manifest it signed arrives as <code>Verification.Accepted</code> with <code>DevelopmentKey.trusted</code> as its
+key, so an app can flag it. Move to your own key (above) before a release build trusts the catalog.</p>
     <p class="edit"><a href="https://github.com/yschimke/livery/blob/main/site/pages/signing.md">Edit this page</a></p>
   </main>
 </div>

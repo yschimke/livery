@@ -74,6 +74,10 @@ livery
 </code></pre>
 <p>This writes <code>acme.key</code> (the private key: a CI secret, never committed) and <code>acme.pub</code> (the public
 key, which your apps embed). See <a href="signing.html">Signing</a>.</p>
+<p>To try Livery before making one, sign with Livery's published development key instead
+(<code>livery build … --dev-key</code>, trusted as <code>DevelopmentKey.trusted</code>) or leave the catalog unsigned
+for a debug build on <code>TrustPolicy.AllowUnsigned</code>. Anyone can sign with the development key, so
+neither belongs in a release build (see <a href="signing.html#development">Signing → Development</a>).</p>
 <h2 id="3-write-a-catalog">3. Write a catalog<a class="headerlink" href="#3-write-a-catalog" title="Permanent link">#</a></h2>
 <p>A catalog is a directory. The repository's <a href="https://github.com/yschimke/livery/tree/main/samples/catalog"><code>samples/catalog</code></a>
 is a complete one once built: its Compose-authored designs (<code>banner-classic</code>, <code>poll-card</code>) are
