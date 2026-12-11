@@ -198,6 +198,11 @@ jobs:
 <td>post the report on the pull request; default <code>true</code></td>
 </tr>
 <tr>
+<td><code>comment-unchanged</code></td>
+<td>review</td>
+<td>comment even when the pull request changes nothing the report covers (no contract, template, design, experiment, season or placement rule, and no problem); default <code>false</code>, so such a pull request gets no comment, though one an earlier push left is still updated</td>
+</tr>
+<tr>
 <td><code>previews</code></td>
 <td>review</td>
 <td>draw each changed design before and after with its contract's examples; default <code>false</code>. Needs <code>contents: write</code> (below)</td>
