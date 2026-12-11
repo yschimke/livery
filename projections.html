@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projections · Livery</title>
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html">Livery</a>
+  <span class="tagline">Server-driven Remote Compose templates</span>
+  <a class="gh" href="https://github.com/yschimke/livery">GitHub</a>
+</header>
+<div class="layout">
+  <nav class="side"><p class="nav-section">Start</p><ul>
+<li><a href="index.html">Livery</a></li>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="concepts.html">Concepts</a></li>
+</ul>
+<p class="nav-section">Use cases</p><ul>
+<li><a href="use-cases/ads.html">Interactive ads</a></li>
+<li><a href="use-cases/promotions.html">Promotions and growth</a></li>
+<li><a href="use-cases/screens.html">Interstitials, dialogs and full screens</a></li>
+<li><a href="use-cases/feeds.html">Feeds</a></li>
+<li><a href="use-cases/live-content.html">Live content</a></li>
+<li><a href="use-cases/launcher-widgets.html">Launcher widgets</a></li>
+<li><a href="use-cases/wear-widgets.html">Wear widgets</a></li>
+<li><a href="use-cases/notifications.html">Notifications</a></li>
+<li><a href="use-cases/web.html">The web</a></li>
+<li><a href="component-previews.html">Component previews</a></li>
+</ul>
+<p class="nav-section">Running it</p><ul>
+<li><a href="repository-mode.html">Repository mode</a></li>
+<li><a href="authoring.html">Authoring templates</a></li>
+<li><a href="hosting.html">Hosting</a></li>
+<li><a href="signing.html">Signing</a></li>
+<li><a href="images-and-fonts.html">Images and fonts</a></li>
+<li><a class="current" href="projections.html">Projections</a></li>
+<li><a href="analytics-and-experiments.html">Analytics and experiments</a></li>
+<li><a href="interaction-tracking.html">Interaction tracking</a></li>
+<li><a href="ai-workflows.html">AI workflows</a></li>
+<li><a href="platforms.html">Platforms</a></li>
+</ul>
+<p class="nav-section">Reference</p><ul>
+<li><a href="protocol.html">Protocol</a></li>
+<li><a href="benchmarks.html">Benchmarks</a></li>
+</ul></nav>
+  <main class="content">
+<h1 id="projections">Projections<a class="headerlink" href="#projections" title="Permanent link">#</a></h1>
+<p><strong>In one line:</strong> draw data your app was released without. Your app hands Livery a value it doesn't
+understand, with a name for what it is; the catalog's CEL expressions turn it into one of your
+contracts' datasets, and a signed template draws it.</p>
+<h2 id="when-you-need-one">When you need one<a class="headerlink" href="#when-you-need-one" title="Permanent link">#</a></h2>
+<p>Your app knows how to fill its contracts from the data it knows. New data arrives after a release:
+a new kind of post embed, a record type from another app on the same protocol, a new object in an
+API. Without a projection, the app has nowhere to put it and falls back to a plain link. With
+one, the catalog says how that data fills a contract you already have, and the next refresh
+draws it, with no release.</p>
+<p>A projection can only produce data. It still passes the contract's gate (types, lengths, required
+inputs), its actions are the contract's, and the template is chosen as usual. So it can make a
+card <em>say</em> something new, never <em>do</em> something your app didn't allow.</p>
+<h2 id="in-a-catalog">In a catalog<a class="headerlink" href="#in-a-catalog" title="Permanent link">#</a></h2>
+<p><code>projections/&lt;any&gt;.json</code> in the source tree:</p>
+<pre><code class="language-json">{
+  &quot;id&quot;: &quot;blog-entry-banner&quot;,
+  &quot;kind&quot;: &quot;fyi.example.blog.entry&quot;,
+  &quot;contract&quot;: &quot;promo/banner@1&quot;,
+  &quot;when&quot;: &quot;value.?visibility.orValue('public') == 'public'&quot;,
+  &quot;inputs&quot;: {
+    &quot;headline&quot;: &quot;value.title.truncate(40)&quot;,
+    &quot;body&quot;: &quot;value.?summary.orValue('A post by @' + context.author).truncate(120)&quot;,
+    &quot;cta&quot;: &quot;'Read'&quot;,
+    &quot;hero&quot;: &quot;value.?cover&quot;
+  },
+  &quot;facts&quot;: { &quot;record.kind&quot;: &quot;'blog'&quot; },
+  &quot;examples&quot;: {
+    &quot;full&quot;: { &quot;value&quot;: { &quot;title&quot;: &quot;Writing a CEL interpreter&quot;, &quot;cover&quot;: &quot;https://cdn.example/c.jpg&quot; }, &quot;context&quot;: { &quot;author&quot;: &quot;alice.example&quot; } }
+  }
+}
+</code></pre>
+<p><code>value</code> is the raw value and <code>context</code> is what your app adds beside it. <code>livery build</code> refuses a
+projection that names an input its contract lacks, sets a theme role, doesn't compile, or has an
+example that doesn't project and bind. <code>facts</code> reach design selection, so a design with an
+<code>audience</code> can be made for one kind of data.</p>
+<h2 id="in-the-app">In the app<a class="headerlink" href="#in-the-app" title="Permanent link">#</a></h2>
+<pre><code class="language-kotlin">val projector = Projector()   // livery-projection; keep one, it caches compiled expressions
+
+when (val r = projector.project(manifest, kind = &quot;fyi.example.blog.entry&quot;, value = raw, context = ctx)) {
+  is ProjectionResult.Ok -&gt; {
+    // Draw r.projected.data with r.projected.contract, passing r.projected.facts to selection.
+  }
+  is ProjectionResult.None -&gt; {
+    // Your own fallback; r.problems says why, for your logs.
+  }
+}
+</code></pre>
+<h2 id="the-language">The language<a class="headerlink" href="#the-language" title="Permanent link">#</a></h2>
+<p>A subset of <a href="https://cel.dev">CEL</a>, the expression language Kubernetes and Firebase rules use: no
+loops or recursion, so every expression ends, and each is held to limits on size and steps. It has
+CEL's operators, optionals (<code>a.?b.orValue('')</code>), the <code>map</code>, <code>filter</code>, <code>all</code> and <code>exists</code> macros,
+conversions and the common string functions, plus <code>truncate(n)</code> for a contract's <code>maxLength</code>. The
+full list, and why CEL rather than jq, is in
+<a href="https://github.com/yschimke/livery/blob/main/docs/PROJECTIONS.md"><code>docs/PROJECTIONS.md</code></a>.</p>
+<p><em>Planned:</em> projections in the Swift and TypeScript clients (they ignore them today and draw your
+fallback), and an agent tool to try a projection against a pasted value.</p>
+    <p class="edit"><a href="https://github.com/yschimke/livery/blob/main/site/pages/projections.md">Edit this page</a></p>
+  </main>
+</div>
+</body>
+</html>
