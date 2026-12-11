@@ -18,6 +18,11 @@ name: Livery catalog review
 #
 # A catalog whose templates a build generates (never committed) has no base in git: pass the tree
 # built from the pull request's base too, as `base-artifact`, and the review compares with that.
+#
+# A pull request that changes nothing the review reports on (no contract, template, design,
+# experiment, season or placement rule, and no problem) gets no comment, unless `comment-unchanged`
+# is set or an earlier push already left one, which is then updated rather than left stale.
+#
 # Several catalogs in one repository each call this with their own `name`, so their comments,
 # preview branches and artifacts stay apart.
 on:
@@ -59,6 +64,10 @@ on:
         description: Post the report as a comment on the pull request (updated on each push).
         type: boolean
         default: true
+      comment-unchanged:
+        description: Comment even when the catalog is unchanged against the base (no contract, template, design, experiment, season or placement rule changed, and no problem). By default such a pull request gets no comment, though one an earlier push left is still updated.
+        type: boolean
+        default: false
       previews:
         description: Draw each changed design before and after with its contract's examples (needs contents write).
         type: boolean
@@ -157,6 +166,15 @@ jobs:
           code=$?
           set -e
           echo "code=$code" >> "$GITHUB_OUTPUT"
+          # Whether there is anything to report: the same comparison as JSON. A CLI that can't say
+          # (one from before `check --json`) counts as changed, so it comments as it always did.
+          if "$LIVERY" check "$SOURCE" --against "$against" --json > "$RUNNER_TEMP/review.json" 2> /dev/null || [ -s "$RUNNER_TEMP/review.json" ]; then
+            changed="$(jq -r '[((.contracts // [])[] | select((.changes // []) != [] or .fromMinor != .toMinor)), ((.templates // [])[] | select(.status != "unchanged")), (.designs // [])[], (.experiments // [])[], (.placements // [])[], (.problems // [])[]] | if length > 0 then "true" else "false" end' "$RUNNER_TEMP/review.json" 2> /dev/null || echo true)"
+          else
+            changed=true
+          fi
+          [ "$code" = "0" ] || changed=true
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
           if [ -n "$BASE_ARTIFACT" ]; then
             # The report names what it compared with: the base, not the runner's download folder.
             sed -i "s#$RUNNER_TEMP/livery-base#the base${BASE:+ (${BASE:0:7})}#g" "$RUNNER_TEMP/review.md"
@@ -214,6 +232,8 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           NAME: ${{ inputs.name }}
+          CHANGED: ${{ steps.check.outputs.changed }}
+          COMMENT_UNCHANGED: ${{ inputs.comment-unchanged }}
         run: |
           # One comment per review: a named one has its own marker (never a prefix of another's, as
           # each ends in " -->") and a heading with its name.
@@ -225,6 +245,12 @@ jobs:
           fi
           ids="$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq ".[] | select(.body | startswith(\"$marker\")) | .id")"
           id="${ids%%$'\n'*}"
+          # Nothing changed and nothing said yet: stay quiet. An earlier comment is still updated, so
+          # a push that undoes the change doesn't leave it describing one.
+          if [ "$CHANGED" = "false" ] && [ "$COMMENT_UNCHANGED" != "true" ] && [ -z "$id" ]; then
+            echo "The catalog is unchanged against the base: no comment."
+            exit 0
+          fi
           if [ -n "$id" ]; then
             gh api -X PATCH "repos/$REPO/issues/comments/$id" -f body="$body" > /dev/null
           else
