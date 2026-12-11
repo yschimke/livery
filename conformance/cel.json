@@ -541,6 +541,14 @@
    "result": true
   },
   {
+   "expr": "{1: 'a', 1u: 'b'}",
+   "error": true
+  },
+  {
+   "expr": "{1u: 'a', 1: 'b'}.size()",
+   "error": true
+  },
+  {
    "expr": "'abcabc'.lastIndexOf('bc')",
    "result": 4
   },

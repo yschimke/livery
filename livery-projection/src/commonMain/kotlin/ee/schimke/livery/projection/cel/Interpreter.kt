@@ -217,13 +217,15 @@ internal class Interpreter(private val limits: CelLimits) {
   private fun map(e: MapLit, scope: Scope): Value {
     val out = LinkedHashMap<Value, Value>()
     val size = SizeBudget()
+    // Duplicates by value, as lookup and equality see keys: 1 and 1u are the same key.
+    val seen = HashSet<Value>()
     for (entry in e.entries) {
       val k = eval(entry.key, scope)
       if (k is Err) return k
       if (k !is Value.Str && k !is Value.Int && k !is Value.Uint && k !is Value.Bool) return Err("unsupported map key type ${typeName(k)}")
       val v = eval(entry.value, scope)
       if (v is Err) return v
-      if (k in out) return Err("duplicate map key ${display(k)}")
+      if (!seen.add(mapKey(k))) return Err("duplicate map key ${display(k)}")
       val value = if (entry.optional) {
         val o = v as? Value.Opt ?: return Err("an optional map entry needs an optional value, not ${typeName(v)}")
         o.v
