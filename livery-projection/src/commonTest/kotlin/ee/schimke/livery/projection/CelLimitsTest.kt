@@ -127,6 +127,20 @@ class CelLimitsTest {
   }
 
   @Test
+  fun aComprehensionStopsOnceItsResultPassesTheSizeLimit() {
+    // Each item makes a new 4 KiB string; the result would be 4 MiB, so it stops near 1 MiB.
+    val small = CelEnvironment(setOf("value"), CelLimits(maxValueSize = 64 * 1024))
+    val value = JsonObject(mapOf("text" to JsonPrimitive("a".repeat(4096)), "items" to JsonArray(List(1000) { JsonPrimitive(it) })))
+    val program = (small.compile("value.items.map(i, value.text + string(i))") as CelCompileResult.Ok).program
+    val r = program.eval(mapOf("value" to value))
+    assertIs<CelResult.Error>(r)
+    assertTrue("value larger" in r.message, r.message)
+    // A result within the limit is unaffected.
+    val fits = (small.compile("value.items.filter(i, i < 10).map(i, value.text + string(i)).size()") as CelCompileResult.Ok).program
+    assertEquals(CelResult.Ok(JsonPrimitive(10L)), fits.eval(mapOf("value" to value)))
+  }
+
+  @Test
   fun aProgramIsReusable() {
     val program = (env.compile("value.n * 2") as CelCompileResult.Ok).program
     repeat(3) { n ->

@@ -198,19 +198,25 @@ internal class Interpreter(private val limits: CelLimits) {
 
   private fun list(e: ListLit, scope: Scope): Value {
     val out = ArrayList<Value>(e.elements.size)
+    val size = SizeBudget()
     e.elements.forEachIndexed { i, el ->
       val v = eval(el, scope)
       if (v is Err) return v
-      if (i in e.optional) {
+      val item = if (i in e.optional) {
         val o = v as? Value.Opt ?: return Err("an optional list element needs an optional value, not ${typeName(v)}")
-        o.v?.let(out::add)
-      } else out += v
+        o.v
+      } else v
+      if (item != null) {
+        size.add(item)?.let { return it }
+        out += item
+      }
     }
     return checkSize(Value.Lst(out))
   }
 
   private fun map(e: MapLit, scope: Scope): Value {
     val out = LinkedHashMap<Value, Value>()
+    val size = SizeBudget()
     for (entry in e.entries) {
       val k = eval(entry.key, scope)
       if (k is Err) return k
@@ -218,10 +224,15 @@ internal class Interpreter(private val limits: CelLimits) {
       val v = eval(entry.value, scope)
       if (v is Err) return v
       if (k in out) return Err("duplicate map key ${display(k)}")
-      if (entry.optional) {
+      val value = if (entry.optional) {
         val o = v as? Value.Opt ?: return Err("an optional map entry needs an optional value, not ${typeName(v)}")
-        o.v?.let { out[k] = it }
-      } else out[k] = v
+        o.v
+      } else v
+      if (value != null) {
+        size.add(k)?.let { return it }
+        size.add(value)?.let { return it }
+        out[k] = value
+      }
     }
     return checkSize(Value.Map(out))
   }
@@ -263,6 +274,7 @@ internal class Interpreter(private val limits: CelLimits) {
       }
       Macro.FILTER, Macro.MAP -> {
         val out = ArrayList<Value>()
+        val size = SizeBudget()
         for (item in items) {
           step()
           val s = scope.with(e.variable, item)
@@ -275,10 +287,24 @@ internal class Interpreter(private val limits: CelLimits) {
           }
           val v = if (e.macro == Macro.MAP) eval(e.transform!!, s) else item
           if (v is Err) return v
+          size.add(v)?.let { return it }
           out += v
         }
         return checkSize(Value.Lst(out))
       }
+    }
+  }
+
+  /**
+   * The expanded size of a list or map being built, checked as each element goes in, so a result
+   * past [CelLimits.maxValueSize] stops there rather than being held whole and then refused.
+   */
+  private inner class SizeBudget {
+    private var total = 2L
+
+    fun add(v: Value): Err? {
+      total += expandedSize(v) + 2
+      return if (total > limits.maxValueSize) Err("value larger than ${limits.maxValueSize}") else null
     }
   }
 
