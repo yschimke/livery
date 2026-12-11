@@ -596,6 +596,36 @@ server decision id. The Kotlin `Decider` query overload defaults to no answer, p
 placement implementations. This is an additive request API; manifest schema and `minClient` do
 not change.
 
+## 9. Projections
+
+A projection says how a value an app hands over raw becomes a contract's dataset, so a catalog can
+draw kinds of data an app was released without. It is `id`, `kind`, `contract` (`id@major`),
+`when` (a CEL expression, optional), `inputs` (input name → CEL), `lists` (list name → CEL),
+`facts` (fact name → CEL), `priority` (an int, 0 if absent), `examples` (name → `value` and
+`context`) and `revoked`. The expressions are in Livery's subset of CEL
+([PROJECTIONS.md](PROJECTIONS.md)) and read two variables: `value`, the raw value, and `context`,
+a JSON object the app supplies beside it.
+
+An app asks with a `kind`, a `value` and a `context`. The candidates are the manifest's
+projections whose `kind` equals the request's exactly, that aren't revoked and whose `contract`
+the manifest has, by `priority` descending and then `id`. For each in turn:
+
+1. `when`, when present, must give `true`; `false` or `optional.none()` skips the projection, and
+   anything else (an error, another type) fails it.
+2. Each input's expression gives its value; `optional.none()` leaves the input out of the dataset.
+   Each list's expression must give a list, and each fact's a string. Any error fails the
+   projection.
+3. The dataset is bound to the contract (§4.1). Problems fail the projection.
+
+The first projection that neither skips nor fails answers, with its contract, its dataset and its
+facts; the app selects a template for them as for any dataset (§5), passing the facts with its
+own. With none, the app draws its own fallback. A failure is reported, never drawn.
+
+A publisher must refuse a projection whose contract the catalog lacks, that names an input or
+list its contract doesn't have, that names a theme role (`theme.*`: the host's), whose
+expressions don't compile, or whose examples don't all project and bind. Projections need no
+level: a client that ignores them draws what it did before.
+
 ## Conformance
 
 `conformance/` holds inputs and the reference answers:
@@ -613,6 +643,7 @@ not change.
 | `actions.json` | §7, §7.1: a contract's actions (`set`s among them) and emitted arguments, and the arguments its event carries or why it is dropped |
 | `screens.json` | §8.2: screen placements, a requested presentation and depth, and the presentation used or why the screen is refused |
 | `design-arms.json` | §8.1: experiments with design arms, and per contract and user the design arm (experiment, arm, design or none) or `null` |
+| `cel.json` | §9: Livery's CEL subset: expressions over one `value` and `context`, and the result, `none`, an error, or a refusal to compile. Written by hand from CEL's definition, not generated; `livery-projection` runs it |
 
 The Kotlin client writes them (`./gradlew :livery-client:jvmTest -Plivery.conformance.update=true`)
 and fails when its answers drift from them; every other implementation must run them in its own
