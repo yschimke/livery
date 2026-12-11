@@ -78,6 +78,28 @@ when (val r = projector.project(manifest, kind = record.collection, value = reco
 }
 ```
 
+## A fallback, never an override
+
+A projection is for what the app can't draw itself. An app that knows a kind keeps its own code for
+it, and asks the `Projector` only about kinds it has no code for. In order:
+
+1. **The app's own code**, for every kind it has a type for. A projection never replaces it: the app
+   doesn't pass those kinds to `project`.
+2. **A projection**, for a kind the app doesn't know, when the catalog has one that applies and
+   binds.
+3. **The app's own generic card**, when `project` returns `ProjectionResult.None`: no projection of
+   that kind, none whose `when` holds, or every one failed or didn't bind (`problems` says which).
+4. **A plain link**, if the app can't draw even that.
+
+A client that doesn't run projections skips step 2 and loses nothing else: the manifest's
+`projections` are ignored where they aren't understood, so the Swift and TypeScript ports, and
+Kotlin clients older than `livery-projection`, land on step 3. That is why adding projections
+needed no `minClient` bump.
+
+Letting a catalog restyle a kind the app already draws (to try a new card for it without a
+release) is the app's choice, per kind, and off unless the app turns it on. Livery doesn't decide
+it: an app that wants it calls `project` for that kind first and keeps its own card as step 3.
+
 ## Why CEL, not jq
 
 Both can reshape JSON. The constraints that decide it:
