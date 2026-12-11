@@ -19,6 +19,20 @@ A projection can only produce data. It still passes the contract's gate (types, 
 inputs), its actions are the contract's, and the template is chosen as usual. So it can make a
 card *say* something new, never *do* something your app didn't allow.
 
+## A fallback, not an override
+
+Projections only fill in for data your app can't draw. Keep your own code for everything you
+already support, and ask Livery only about the rest:
+
+1. Your own card, for data your app knows.
+2. A projection, for data it doesn't, when the catalog has one that fits.
+3. Your own generic card, when there is none (`ProjectionResult.None`).
+4. A plain link, if all else fails.
+
+Clients that don't run projections yet (the Swift and TypeScript ones) ignore them and go straight
+to your generic card. Letting a catalog restyle data your app already draws is up to you, per kind,
+and off unless you call `project` for it first.
+
 ## In a catalog
 
 `projections/<any>.json` in the source tree:
