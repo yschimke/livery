@@ -37,14 +37,14 @@ internal data class Comprehension(
  * nesting, so a hostile expression can't exhaust the stack.
  */
 internal class Parser(src: String, private val limits: CelLimits) {
-  private val tokens = Lexer(src).tokens()
+  // Before lexing: an oversized expression is refused without tokenising any of it.
+  private val tokens = run {
+    if (src.length > limits.maxSourceLength) throw CelSyntaxError("expression is longer than ${limits.maxSourceLength} characters", 0)
+    Lexer(src).tokens()
+  }
   private var p = 0
   private var depth = 0
   private var nodes = 0
-
-  init {
-    if (src.length > limits.maxSourceLength) throw CelSyntaxError("expression is longer than ${limits.maxSourceLength} characters", 0)
-  }
 
   fun parse(): Expr {
     val e = expr()
