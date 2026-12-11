@@ -8,10 +8,13 @@ import ee.schimke.livery.protocol.Manifest
 import ee.schimke.livery.protocol.Projection
 import ee.schimke.livery.protocol.ThemeRoles
 import ee.schimke.livery.projection.cel.CelCompileResult
+import ee.schimke.livery.projection.cel.CelEvalException
 import ee.schimke.livery.projection.cel.CelEnvironment
 import ee.schimke.livery.projection.cel.CelLimits
 import ee.schimke.livery.projection.cel.CelProgram
 import ee.schimke.livery.projection.cel.CelResult
+import ee.schimke.livery.projection.cel.Scope
+import ee.schimke.livery.projection.cel.fromJson
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -82,11 +85,16 @@ class Projector(private val limits: CelLimits = CelLimits(), private val maxCach
 
   /** Runs one projection against one contract: what the publisher checks examples with, too. */
   fun apply(projection: Projection, contract: Contract, value: JsonElement, context: JsonObject = EMPTY): Applied {
-    val activation = mapOf(VALUE to value, CONTEXT to context)
+    // Converted once for every expression of the projection, within the input depth limit.
+    val scope = try {
+      Scope.of(mapOf(VALUE to fromJson(value, limits.maxInputDepth), CONTEXT to fromJson(context, limits.maxInputDepth)))
+    } catch (e: CelEvalException) {
+      return Applied.Failed(listOf("input: ${e.message}"))
+    }
     val problems = mutableListOf<String>()
     fun run(what: String, source: String): CelResult? = when (val c = compile(source)) {
       is CelCompileResult.Invalid -> { problems += "$what: ${c.message}"; null }
-      is CelCompileResult.Ok -> c.program.eval(activation)
+      is CelCompileResult.Ok -> c.program.eval(scope)
     }
 
     projection.`when`?.let { guard ->

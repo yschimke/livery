@@ -11,9 +11,14 @@ internal fun equal(a: Value, b: Value): Value {
   return Value.Bool(
     when {
       a is Value.Lst && b is Value.Lst -> a.v.size == b.v.size && a.v.indices.all { equal(a.v[it], b.v[it]) == Value.TRUE }
-      a is Value.Map && b is Value.Map -> a.v.size == b.v.size && a.v.all { (k, v) ->
-        val other = b.v.entries.firstOrNull { equal(it.key, k) == Value.TRUE }?.value
-        other != null && equal(v, other) == Value.TRUE
+      a is Value.Map && b is Value.Map -> a.v.size == b.v.size && run {
+        // Keys by value, so 1 and 1u find each other, in one lookup each rather than a scan.
+        val others = HashMap<Value, Value>(b.v.size * 2)
+        for ((k, v) in b.v) others[mapKey(k)] = v
+        a.v.all { (k, v) ->
+          val other = others[mapKey(k)]
+          other != null && equal(v, other) == Value.TRUE
+        }
       }
       a is Value.Opt && b is Value.Opt -> when {
         a.v == null || b.v == null -> a.v == null && b.v == null
@@ -22,6 +27,14 @@ internal fun equal(a: Value, b: Value): Value {
       else -> a == b
     },
   )
+}
+
+/** A map key as a lookup key: numerically equal keys of any type become the same int or uint. */
+internal fun mapKey(k: Value): Value = when {
+  k is Value.Uint && k.v <= Long.MAX_VALUE.toULong() -> Value.Int(k.v.toLong())
+  k is Value.Double && k.v == kotlin.math.floor(k.v) && k.v >= -TWO_63 && k.v < TWO_63 -> Value.Int(k.v.toLong())
+  k is Value.Double && k.v == kotlin.math.floor(k.v) && k.v >= TWO_63 && k.v < 2 * TWO_63 -> Value.Uint(k.v.toULong())
+  else -> k
 }
 
 /**

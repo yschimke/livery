@@ -525,6 +525,22 @@
    "result": 6
   },
   {
+   "expr": "{1: 'a', 2u: 'b'} == {1u: 'a', 2: 'b'}",
+   "result": true
+  },
+  {
+   "expr": "{'a': 1, 'b': 2} == {'b': 2, 'a': 1}",
+   "result": true
+  },
+  {
+   "expr": "{'a': 1} == {'b': 1}",
+   "result": false
+  },
+  {
+   "expr": "{'a': 1, 'b': [1, 2]} == {'b': [1.0, 2u], 'a': 1}",
+   "result": true
+  },
+  {
    "expr": "'abcabc'.lastIndexOf('bc')",
    "result": 4
   },

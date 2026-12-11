@@ -103,6 +103,15 @@ class ProjectorTest {
   }
 
   @Test
+  fun tooDeepInputFailsTheProjection() {
+    val p = projection.copy(lists = emptyMap())
+    var deep: kotlinx.serialization.json.JsonElement = Json.parseToJsonElement("1")
+    repeat(100_000) { deep = kotlinx.serialization.json.JsonArray(listOf(deep)) }
+    val r = assertIs<ProjectionResult.None>(projector.project(manifest(p), "fyi.example.blog.entry", JsonObject(entry + ("extra" to deep)), context))
+    assertTrue(r.problems.any { "nests too deeply" in it.message }, r.problems.toString())
+  }
+
+  @Test
   fun theGuardSkips() {
     val p = projection.copy(lists = emptyMap())
     val draft = JsonObject(entry + ("visibility" to Json.parseToJsonElement("\"draft\"")))

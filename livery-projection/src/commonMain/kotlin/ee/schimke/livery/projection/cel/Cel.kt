@@ -20,6 +20,8 @@ data class CelLimits(
    * appears. Bounds what a result costs to write out and compare when an expression reuses values.
    */
   val maxValueSize: Long = 1_048_576,
+  /** How deeply an input's JSON may nest; deeper input fails the expression before it runs. */
+  val maxInputDepth: Int = 64,
 )
 
 /**
@@ -50,7 +52,13 @@ class CelProgram internal constructor(val source: String, private val ast: Expr,
    * the activation lacks is an error where it is read, as in CEL.
    */
   fun eval(activation: Map<String, JsonElement>): CelResult = try {
-    val scope = Scope.of(activation.mapValues { fromJson(it.value) })
+    eval(Scope.of(activation.mapValues { fromJson(it.value, limits.maxInputDepth) }))
+  } catch (e: CelEvalException) {
+    CelResult.Error(e.message ?: "error")
+  }
+
+  /** Evaluates against inputs already converted, so several expressions over one input share it. */
+  internal fun eval(scope: Scope): CelResult = try {
     when (val v = Interpreter(limits).eval(ast, scope)) {
       is Value.Err -> CelResult.Error(v.message)
       is Value.Opt -> v.v?.let { inner -> toJson(inner)?.let { CelResult.Ok(it) } ?: CelResult.None } ?: CelResult.None

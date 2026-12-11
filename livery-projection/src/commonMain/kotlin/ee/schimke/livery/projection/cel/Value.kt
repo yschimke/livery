@@ -59,10 +59,16 @@ internal fun typeName(v: Value): String = when (v) {
  * APIs mean an integer by it); anything else is a double. CEL's protobuf mapping would make every
  * JSON number a double, which makes `value.count + 1` an error and indexes awkward.
  */
-internal fun fromJson(e: JsonElement): Value = when (e) {
+internal fun fromJson(e: JsonElement, maxDepth: Int = Int.MAX_VALUE): Value = when (e) {
   JsonNull -> Value.Null
-  is JsonObject -> Value.Map(e.entries.associate { (k, v) -> Value.Str(k) to fromJson(v) })
-  is JsonArray -> Value.Lst(e.map(::fromJson))
+  is JsonObject -> {
+    if (maxDepth <= 0) throw CelEvalException("input nests too deeply")
+    Value.Map(e.entries.associate { (k, v) -> Value.Str(k) to fromJson(v, maxDepth - 1) })
+  }
+  is JsonArray -> {
+    if (maxDepth <= 0) throw CelEvalException("input nests too deeply")
+    Value.Lst(e.map { fromJson(it, maxDepth - 1) })
+  }
   is JsonPrimitive -> when {
     e.isString -> Value.Str(e.content)
     e.booleanOrNull != null -> Value.Bool(e.booleanOrNull!!)

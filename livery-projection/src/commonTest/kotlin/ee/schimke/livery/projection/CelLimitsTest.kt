@@ -106,6 +106,27 @@ class CelLimitsTest {
   }
 
   @Test
+  fun deepInputFailsTheExpressionInsteadOfTheStack() {
+    var deep: kotlinx.serialization.json.JsonElement = JsonPrimitive(1)
+    repeat(100_000) { deep = JsonArray(listOf(deep)) }
+    val r = eval("'Read'", JsonObject(mapOf("deep" to deep)))
+    assertIs<CelResult.Error>(r)
+    assertTrue("nests too deeply" in r.message, r.message)
+    var shallow: kotlinx.serialization.json.JsonElement = JsonPrimitive(1)
+    repeat(60) { shallow = JsonArray(listOf(shallow)) }
+    assertEquals(CelResult.Ok(JsonPrimitive("Read")), eval("'Read'", JsonObject(mapOf("deep" to shallow))))
+  }
+
+  @Test
+  fun largeMapsCompareInLinearTime() {
+    val keys = (0 until 4096).map { "k$it" }
+    val forward = JsonObject(keys.associateWith { JsonPrimitive(it) })
+    val backward = JsonObject(keys.reversed().associateWith { JsonPrimitive(it) })
+    val value = JsonObject(mapOf("a" to forward, "b" to backward, "items" to JsonArray(List(1000) { JsonPrimitive(it) })))
+    assertEquals(CelResult.Ok(JsonPrimitive(true)), eval("value.items.all(i, value.a == value.b)", value))
+  }
+
+  @Test
   fun aProgramIsReusable() {
     val program = (env.compile("value.n * 2") as CelCompileResult.Ok).program
     repeat(3) { n ->
