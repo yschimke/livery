@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.30.0](https://github.com/yschimke/livery/compare/v0.29.0...v0.30.0) (2026-12-11)
+
+
+### Features
+
+* add a published development key ([#232](https://github.com/yschimke/livery/issues/232)) ([ed924b2](https://github.com/yschimke/livery/commit/ed924b24b6ed5a885c2fedea29f084be617f70ff))
+* projections, CEL that draws data an app was released without ([#237](https://github.com/yschimke/livery/issues/237)) ([4de114c](https://github.com/yschimke/livery/commit/4de114ca0fb804f91b8ded7aa0eccf90b7260931))
+* **review:** skip the pull request comment when the catalog is unchanged ([#236](https://github.com/yschimke/livery/issues/236)) ([bb47623](https://github.com/yschimke/livery/commit/bb47623eca4e50c8ba18655fa0dd9bbdd1ca4799))
+
+
+### Bug Fixes
+
+* **deps:** update dependency com.datadoghq:dd-sdk-android-rum to v3.17.0 ([#227](https://github.com/yschimke/livery/issues/227)) ([dfcf1d7](https://github.com/yschimke/livery/commit/dfcf1d7d424143bad983bb03adfc5e16fb37ac20))
+* **deps:** update dependency com.google.firebase:firebase-bom to v35.3.0 ([#233](https://github.com/yschimke/livery/issues/233)) ([fbcc52d](https://github.com/yschimke/livery/commit/fbcc52df12ff56cba72b8a0c1386ff7f2e3fc5f4))
+* **deps:** update dependency ee.schimke.composeai:remotecompose-json to v2.109.2 ([#230](https://github.com/yschimke/livery/issues/230)) ([2b260b7](https://github.com/yschimke/livery/commit/2b260b72152159bfaec9cda70166e82521ed941d))
+
 ## [0.29.0](https://github.com/yschimke/livery/compare/v0.28.0...v0.29.0) (2026-12-07)
 
 
