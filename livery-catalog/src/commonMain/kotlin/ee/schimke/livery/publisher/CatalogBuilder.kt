@@ -27,6 +27,8 @@ import ee.schimke.livery.protocol.Target
 import ee.schimke.livery.protocol.TemplateEntry
 import ee.schimke.livery.protocol.ThemePack
 import ee.schimke.livery.protocol.ThemeRoles
+import ee.schimke.livery.projection.Projector
+import ee.schimke.livery.protocol.Projection
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -47,6 +49,7 @@ import kotlinx.serialization.json.Json
  * experiments/<any>.json            Experiment (A/B tests over designs and placements)
  * seasons/<any>.json                Season (a design for everyone while it runs), written as an experiment
  * themes/<any>.json                 ThemePack
+ * projections/<any>.json            Projection (CEL from a kind of value an app hands over raw to a contract's data)
  * ```
  */
 @Serializable
@@ -202,6 +205,7 @@ class CatalogBuilder(
     val placements = jsonFiles(src.resolve("placements")).map { json.decodeFromString(PlacementRule.serializer(), it.readText()) }
     val seasons = jsonFiles(src.resolve("seasons")).map { json.decodeFromString(Season.serializer(), it.readText()) }
     val authored = jsonFiles(src.resolve("experiments")).map { json.decodeFromString(Experiment.serializer(), it.readText()) }
+    val projections = jsonFiles(src.resolve("projections")).map { json.decodeFromString(Projection.serializer(), it.readText()) }
     val files = linkedMapOf<String, ByteString>()
     val (blobDir, previewDir) = when (layout) {
       Layout.Static -> "blobs/" to "previews/"
@@ -372,6 +376,8 @@ class CatalogBuilder(
       else if (e.arms.none { it.id == a.arm }) problems += "placement ${p.id}: experiment ${a.experiment} has no arm ${a.arm}"
     }
 
+    problems += projectionProblems(projections, ::contract)
+
     if (problems.isNotEmpty()) throw CatalogProblems(problems)
 
     val t = now()
@@ -414,9 +420,39 @@ class CatalogBuilder(
       assetBase = if (layout is Layout.GitHubRelease) layout.downloadBase else "assets/",
       assets = assets.values.toList(),
       imageProxy = config.imageProxy,
+      // An older client ignores projections: what it can't project, it draws as it always has.
+      projections = projections,
     )
     val bytes = json.encodeToString(Manifest.serializer(), manifest).encodeUtf8()
     return Output(manifest, bytes, files, seasons.map { it.id }.toSet())
+  }
+
+  /**
+   * A projection must name a contract the catalog has, write only that contract's inputs and lists,
+   * compile, and turn each of its examples into data that binds: what an old app will be handed is
+   * checked before anything is signed.
+   */
+  private fun projectionProblems(projections: List<Projection>, contract: (String) -> Contract?): List<String> {
+    val out = mutableListOf<String>()
+    val projector = Projector()
+    projections.groupBy { it.id }.filter { it.value.size > 1 }.forEach { out += "duplicate projection ${it.key}" }
+    for (p in projections) {
+      if (p.kind.isBlank()) out += "projection ${p.id}: no kind"
+      val c = contract(p.contract)
+      if (c == null) { out += "projection ${p.id}: unknown contract ${p.contract}"; continue }
+      val declared = Projector.declarationProblems(p, c, projector)
+      declared.forEach { out += "projection ${p.id}: $it" }
+      if (declared.isNotEmpty()) continue
+      if (p.examples.isEmpty()) out += "projection ${p.id}: no examples (each is projected and bound before the catalog is signed)"
+      for ((name, example) in p.examples) {
+        when (val r = projector.apply(p, c, example.value, example.context)) {
+          is Projector.Applied.Ok -> Unit
+          Projector.Applied.Skipped -> out += "projection ${p.id} example '$name': its `when` is false"
+          is Projector.Applied.Failed -> out += "projection ${p.id} example '$name': ${r.problems.joinToString("; ")}"
+        }
+      }
+    }
+    return out
   }
 
   /**

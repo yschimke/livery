@@ -1,0 +1,90 @@
+package ee.schimke.livery.projection.cel
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.longOrNull
+
+/** CEL's values, as far as Livery supports them: JSON's, plus int/uint/double, optionals and errors. */
+internal sealed interface Value {
+  data class Int(val v: Long) : Value
+  data class Uint(val v: ULong) : Value
+  data class Double(val v: kotlin.Double) : Value
+  data class Str(val v: String) : Value
+  data class Bool(val v: Boolean) : Value
+  data object Null : Value
+  data class Lst(val v: List<Value>) : Value
+  /** Keys are [Int], [Uint], [Str] or [Bool]; insertion ordered, so output is deterministic. */
+  data class Map(val v: kotlin.collections.Map<Value, Value>) : Value
+  /** An optional: [v] null is `optional.none()`. */
+  data class Opt(val v: Value?) : Value
+  /** An error, carried as a value so `&&`, `||` and the comprehensions can absorb it. */
+  data class Err(val message: String) : Value
+
+  companion object {
+    val TRUE = Bool(true)
+    val FALSE = Bool(false)
+    val NONE = Opt(null)
+  }
+}
+
+internal fun typeName(v: Value): String = when (v) {
+  is Value.Int -> "int"
+  is Value.Uint -> "uint"
+  is Value.Double -> "double"
+  is Value.Str -> "string"
+  is Value.Bool -> "bool"
+  Value.Null -> "null_type"
+  is Value.Lst -> "list"
+  is Value.Map -> "map"
+  is Value.Opt -> "optional_type"
+  is Value.Err -> "error"
+}
+
+/**
+ * JSON in. A number written as a whole number that fits 64 bits is an int (AT Protocol and most JSON
+ * APIs mean an integer by it); anything else is a double. CEL's protobuf mapping would make every
+ * JSON number a double, which makes `value.count + 1` an error and indexes awkward.
+ */
+internal fun fromJson(e: JsonElement): Value = when (e) {
+  JsonNull -> Value.Null
+  is JsonObject -> Value.Map(e.entries.associate { (k, v) -> Value.Str(k) to fromJson(v) })
+  is JsonArray -> Value.Lst(e.map(::fromJson))
+  is JsonPrimitive -> when {
+    e.isString -> Value.Str(e.content)
+    e.booleanOrNull != null -> Value.Bool(e.booleanOrNull!!)
+    else -> {
+      val c = e.content
+      val whole = c.none { it == '.' || it == 'e' || it == 'E' }
+      e.longOrNull?.takeIf { whole }?.let(Value::Int) ?: Value.Double(c.toDouble())
+    }
+  }
+}
+
+/** JSON out; null for `optional.none()`, which a projection treats as "not given". */
+internal fun toJson(v: Value): JsonElement? = when (v) {
+  is Value.Int -> JsonPrimitive(v.v)
+  is Value.Uint -> JsonPrimitive(v.v.toString().toBigNumber())
+  is Value.Double -> if (v.v.isFinite()) JsonPrimitive(v.v) else throw CelEvalException("${v.v} has no JSON form")
+  is Value.Str -> JsonPrimitive(v.v)
+  is Value.Bool -> JsonPrimitive(v.v)
+  Value.Null -> JsonNull
+  is Value.Lst -> JsonArray(v.v.map { toJson(it) ?: JsonNull })
+  is Value.Map -> JsonObject(
+    v.v.entries.associate { (k, value) ->
+      val key = (k as? Value.Str)?.v ?: throw CelEvalException("a map with ${typeName(k)} keys has no JSON form")
+      key to (toJson(value) ?: JsonNull)
+    },
+  )
+  is Value.Opt -> v.v?.let(::toJson)
+  is Value.Err -> throw CelEvalException(v.message)
+}
+
+// A uint above Long.MAX_VALUE has no exact Kotlin JsonPrimitive constructor in common code; it
+// goes out as an unquoted literal.
+private fun String.toBigNumber(): Number = toLongOrNull() ?: toDouble()
+
+internal class CelEvalException(message: String) : Exception(message)

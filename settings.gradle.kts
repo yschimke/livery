@@ -37,6 +37,7 @@ dependencyResolutionManagement {
 
 include(":livery-protocol")
 include(":livery-client")
+include(":livery-projection")
 include(":livery-catalog")
 include(":livery-publish")
 include(":livery-server")

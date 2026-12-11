@@ -19,6 +19,8 @@ kotlin {
     commonMain.dependencies {
       api(project(":livery-protocol"))
       api(project(":livery-client"))
+      // Projections: their CEL is compiled and their examples projected and bound before signing.
+      implementation(project(":livery-projection"))
       // TemplateInspector, for `--inspect`: what a document really reads and emits.
       api(project(":livery-instantiate"))
       // The template processors (TemplateProcessor): rc-player-edit's document rewrites.

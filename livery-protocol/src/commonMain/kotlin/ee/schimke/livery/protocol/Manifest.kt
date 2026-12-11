@@ -42,6 +42,8 @@ data class Manifest(
   val experiments: List<Experiment> = emptyList(),
   /** Images and fonts that templates need, content addressed. */
   val assets: List<AssetEntry> = emptyList(),
+  /** How values of kinds an app hands over raw become contract datasets (PROTOCOL.md §9). */
+  val projections: List<Projection> = emptyList(),
   /** How remote images in datasets are fetched; null means only hosts the app allowlists. */
   val imageProxy: ImageProxy? = null,
   /** Free-form provenance: commit, PR, author tool. Never read by clients for decisions. */

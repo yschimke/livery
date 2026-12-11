@@ -1,0 +1,23 @@
+{
+  "id": "blog-entry-banner",
+  "kind": "fyi.example.blog.entry",
+  "contract": "promo/banner@1",
+  "when": "value.?visibility.orValue('public') == 'public'",
+  "inputs": {
+    "headline": "value.title.truncate(40)",
+    "body": "value.?summary.orValue('A post by @' + context.author).truncate(120)",
+    "cta": "'Read'",
+    "hero": "value.?cover"
+  },
+  "facts": { "record.kind": "'blog'" },
+  "examples": {
+    "full": {
+      "value": { "$type": "fyi.example.blog.entry", "title": "Writing a CEL interpreter in an afternoon", "summary": "What it taught me about Remote Compose.", "cover": "https://cdn.example/cover.jpg" },
+      "context": { "author": "alice.example" }
+    },
+    "bare": {
+      "value": { "$type": "fyi.example.blog.entry", "title": "A title far longer than the forty characters a banner headline allows" },
+      "context": { "author": "alice.example" }
+    }
+  }
+}

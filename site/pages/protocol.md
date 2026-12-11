@@ -20,3 +20,4 @@ actions, decisions, feeds and events. The design rationale is in
 | §6 Resources | image references, the image proxy, redirects, fonts |
 | §7 Actions | named host actions with JSON arguments; numeric ones on launchers |
 | §8 Decisions | local rules, rollouts, feeds, events |
+| §9 Projections | CEL from a kind of value an app hands over raw to a contract's dataset and facts |
