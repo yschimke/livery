@@ -60,6 +60,18 @@ draws it, with no release.</p>
 <p>A projection can only produce data. It still passes the contract's gate (types, lengths, required
 inputs), its actions are the contract's, and the template is chosen as usual. So it can make a
 card <em>say</em> something new, never <em>do</em> something your app didn't allow.</p>
+<h2 id="a-fallback-not-an-override">A fallback, not an override<a class="headerlink" href="#a-fallback-not-an-override" title="Permanent link">#</a></h2>
+<p>Projections only fill in for data your app can't draw. Keep your own code for everything you
+already support, and ask Livery only about the rest:</p>
+<ol>
+<li>Your own card, for data your app knows.</li>
+<li>A projection, for data it doesn't, when the catalog has one that fits.</li>
+<li>Your own generic card, when there is none (<code>ProjectionResult.None</code>).</li>
+<li>A plain link, if all else fails.</li>
+</ol>
+<p>Clients that don't run projections yet (the Swift and TypeScript ones) ignore them and go straight
+to your generic card. Letting a catalog restyle data your app already draws is up to you, per kind,
+and off unless you call <code>project</code> for it first.</p>
 <h2 id="in-a-catalog">In a catalog<a class="headerlink" href="#in-a-catalog" title="Permanent link">#</a></h2>
 <p><code>projections/&lt;any&gt;.json</code> in the source tree:</p>
 <pre><code class="language-json">{
