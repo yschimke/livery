@@ -521,6 +521,58 @@
    "result": 4
   },
   {
+   "expr": "'abcabc'.indexOf('bc', 2)",
+   "result": 4
+  },
+  {
+   "expr": "'abcabc'.lastIndexOf('bc', 3)",
+   "result": 1
+  },
+  {
+   "expr": "'abcabc'.lastIndexOf('bc', 0)",
+   "result": -1
+  },
+  {
+   "expr": "'abc'.lastIndexOf('', 1)",
+   "result": 1
+  },
+  {
+   "expr": "'aaaab'.indexOf('aab')",
+   "result": 2
+  },
+  {
+   "expr": "'abababc'.indexOf('ababc')",
+   "result": 2
+  },
+  {
+   "expr": "'aabaabaa'.lastIndexOf('aabaa')",
+   "result": 3
+  },
+  {
+   "expr": "'😀a😀a'.lastIndexOf('😀a')",
+   "result": 2
+  },
+  {
+   "expr": "'aaaab'.contains('aab')",
+   "result": true
+  },
+  {
+   "expr": "'a,,b,'.split(',')",
+   "result": ["a", "", "b", ""]
+  },
+  {
+   "expr": "'a,b,c'.split(',', 1)",
+   "result": ["a,b,c"]
+  },
+  {
+   "expr": "'aaaa'.split('aa')",
+   "result": ["", "", ""]
+  },
+  {
+   "expr": "'aaaa'.replace('aa', 'b')",
+   "result": "bb"
+  },
+  {
    "expr": "'abc'.indexOf('z')",
    "result": -1
   },

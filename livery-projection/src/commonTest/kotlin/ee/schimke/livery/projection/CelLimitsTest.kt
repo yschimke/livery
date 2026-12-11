@@ -85,6 +85,27 @@ class CelLimitsTest {
   }
 
   @Test
+  fun anEmptyPatternReplacementCanFillTheLimitExactly() {
+    val small = CelEnvironment(setOf("value"), CelLimits(maxStringLength = 7))
+    fun run(source: String) = (small.compile(source) as CelCompileResult.Ok).program.eval(emptyMap())
+    assertEquals(CelResult.Ok(JsonPrimitive("-a-b-c-")), run("'abc'.replace('', '-')"))
+    assertIs<CelResult.Error>(run("'abcd'.replace('', '-')"))
+  }
+
+  @Test
+  fun searchesStayLinearOnRepetitiveText() {
+    // A naive search compares most of the needle at every position here: about 10^9 steps.
+    val text = "a".repeat(65_000)
+    val needle = "a".repeat(32_000) + "b"
+    val value = JsonObject(mapOf("text" to JsonPrimitive(text), "needle" to JsonPrimitive(needle)))
+    assertEquals(CelResult.Ok(JsonPrimitive(-1L)), eval("value.text.indexOf(value.needle)", value))
+    assertEquals(CelResult.Ok(JsonPrimitive(-1L)), eval("value.text.lastIndexOf(value.needle)", value))
+    assertEquals(CelResult.Ok(JsonPrimitive(false)), eval("value.text.contains(value.needle)", value))
+    assertEquals(CelResult.Ok(JsonPrimitive(1L)), eval("value.text.split(value.needle).size()", value))
+    assertEquals(CelResult.Ok(JsonPrimitive(65_000L)), eval("value.text.replace(value.needle, '').size()", value))
+  }
+
+  @Test
   fun aProgramIsReusable() {
     val program = (env.compile("value.n * 2") as CelCompileResult.Ok).program
     repeat(3) { n ->

@@ -283,7 +283,7 @@ internal object Builtins {
     fun int(i: Int): Long? = (a.getOrNull(i) as? Value.Int)?.v
     val bad = { noOverload(fn, t, *a.toTypedArray()) }
     return when (fn) {
-      "contains" -> str(0)?.let { Value.Bool(s.contains(it)) } ?: bad()
+      "contains" -> str(0)?.let { Value.Bool(Search(chars(it)).indexIn(chars(s), 0) >= 0) } ?: bad()
       "startsWith" -> str(0)?.let { Value.Bool(s.startsWith(it)) } ?: bad()
       "endsWith" -> str(0)?.let { Value.Bool(s.endsWith(it)) } ?: bad()
       "lowerAscii" -> Value.Str(s.map { if (it in 'A'..'Z') it + 32 else it }.joinToString(""))
@@ -305,8 +305,13 @@ internal object Builtins {
         val last = fn == "lastIndexOf"
         val from = if (a.size > 1) int(1) ?: return bad() else if (last) cps.size.toLong() else 0L
         if (from < 0 || from > cps.size) return Err("index out of range: $from")
-        val range = if (last) (minOf(from.toInt(), cps.size - n.size) downTo 0) else (from.toInt()..cps.size - n.size)
-        Value.Int(range.firstOrNull { i -> n.indices.all { cps[i + it] == n[it] } }?.toLong() ?: -1L)
+        if (!last) return Value.Int(Search(n).indexIn(cps, from.toInt()).toLong())
+        // The last match at or before from is the first match of the reversed needle in the
+        // reversed string, at or after the mirrored position.
+        val latest = minOf(from.toInt(), cps.size - n.size)
+        if (latest < 0) return Value.Int(-1)
+        val r = Search(n.reversedArray()).indexIn(cps.reversedArray(), cps.size - n.size - latest)
+        Value.Int(if (r < 0) -1L else (cps.size - n.size - r).toLong())
       }
       "replace" -> {
         val from = str(0) ?: return bad()
@@ -320,17 +325,22 @@ internal object Builtins {
           val cps = codePoints(s)
           for (i in 0..cps.size) {
             if (limit < 0 || done < limit) {
-              if (sb.length.toLong() + to.length + 2 > maxLength) return tooLong()
+              if (sb.length.toLong() + to.length > maxLength) return tooLong()
               sb.append(to)
               done++
             }
-            if (i < cps.size) appendCodePoint(sb, cps[i])
+            if (i < cps.size) {
+              if (sb.length.toLong() + (if (cps[i] > 0xFFFF) 2 else 1) > maxLength) return tooLong()
+              appendCodePoint(sb, cps[i])
+            }
           }
           return Value.Str(sb.toString())
         }
         var i = 0
+        val search = Search(chars(from))
+        val hay = chars(s)
         while (limit < 0 || done < limit) {
-          val j = s.indexOf(from, i)
+          val j = search.indexIn(hay, i)
           if (j < 0) break
           if (sb.length.toLong() + (j - i) + to.length > maxLength) return tooLong()
           sb.append(s, i, j).append(to)
@@ -354,7 +364,20 @@ internal object Builtins {
               else parts.map(Value::Str),
             )
           }
-          else -> Value.Lst((if (limit > 0) s.split(sep, limit = minOf(limit, Int.MAX_VALUE.toLong()).toInt()) else s.split(sep)).map(Value::Str))
+          else -> {
+            val search = Search(chars(sep))
+            val hay = chars(s)
+            val parts = ArrayList<Value>()
+            var i = 0
+            while (limit < 0 || parts.size < limit - 1) {
+              val j = search.indexIn(hay, i)
+              if (j < 0) break
+              parts += Value.Str(s.substring(i, j))
+              i = j + sep.length
+            }
+            parts += Value.Str(s.substring(i))
+            Value.Lst(parts)
+          }
         }
       }
       "substring" -> {
@@ -397,6 +420,37 @@ internal fun codePoints(s: String): IntArray {
     }
   }
   return out.copyOf(n)
+}
+
+/** UTF-16 code units, for searching. */
+internal fun chars(s: String): IntArray = IntArray(s.length) { s[it].code }
+
+/**
+ * Knuth–Morris–Pratt: finds [needle] in time linear in the text and the needle, so a long,
+ * repetitive string from the network can't make a search quadratic, as a naive one can.
+ */
+internal class Search(private val needle: IntArray) {
+  private val fallback = IntArray(needle.size).also { f ->
+    var k = 0
+    for (i in 1 until needle.size) {
+      while (k > 0 && needle[i] != needle[k]) k = f[k - 1]
+      if (needle[i] == needle[k]) k++
+      f[i] = k
+    }
+  }
+
+  /** The first index at or after [from] where the needle starts in [text], or -1. */
+  fun indexIn(text: IntArray, from: Int): Int {
+    if (from > text.size) return -1
+    if (needle.isEmpty()) return from
+    var k = 0
+    for (i in from until text.size) {
+      while (k > 0 && text[i] != needle[k]) k = fallback[k - 1]
+      if (text[i] == needle[k]) k++
+      if (k == needle.size) return i - needle.size + 1
+    }
+    return -1
+  }
 }
 
 internal fun fromCodePoints(cps: IntArray, from: Int, to: Int): String {
