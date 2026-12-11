@@ -308,6 +308,9 @@ internal class Interpreter(private val limits: CelLimits) {
     }
   }
 
+  /** The expression's result, held to the same limits as what it builds, input it returns as is included. */
+  fun result(v: Value): Value = if (v is Value.Opt && v.v != null) checkSize(v.v).let { if (it is Err) it else v } else checkSize(v)
+
   private fun checkSize(v: Value): Value = when {
     v is Value.Lst && v.v.size > limits.maxListSize -> Err("list longer than ${limits.maxListSize}")
     v is Value.Map && v.v.size > limits.maxListSize -> Err("map larger than ${limits.maxListSize}")

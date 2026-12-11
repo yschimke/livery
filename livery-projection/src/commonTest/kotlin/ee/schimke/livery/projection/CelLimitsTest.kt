@@ -141,6 +141,18 @@ class CelLimitsTest {
   }
 
   @Test
+  fun inputReturnedAsIsIsHeldToTheSameLimits() {
+    val small = CelEnvironment(setOf("value"), CelLimits(maxListSize = 3, maxValueSize = 64))
+    fun run(source: String, value: JsonObject) = (small.compile(source) as CelCompileResult.Ok).program.eval(mapOf("value" to value))
+    val long = JsonObject(mapOf("items" to JsonArray(List(4) { JsonPrimitive(it) })))
+    assertIs<CelResult.Error>(run("value.items", long))
+    assertIs<CelResult.Error>(run("value.?items", long))
+    val big = JsonObject(mapOf("items" to JsonArray(listOf(JsonPrimitive("a".repeat(100))))))
+    assertIs<CelResult.Error>(run("value.items", big))
+    assertIs<CelResult.Ok>(run("value.items[0]", long))
+  }
+
+  @Test
   fun aProgramIsReusable() {
     val program = (env.compile("value.n * 2") as CelCompileResult.Ok).program
     repeat(3) { n ->

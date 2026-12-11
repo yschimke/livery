@@ -59,7 +59,8 @@ class CelProgram internal constructor(val source: String, private val ast: Expr,
 
   /** Evaluates against inputs already converted, so several expressions over one input share it. */
   internal fun eval(scope: Scope): CelResult = try {
-    when (val v = Interpreter(limits).eval(ast, scope)) {
+    val interpreter = Interpreter(limits)
+    when (val v = interpreter.result(interpreter.eval(ast, scope))) {
       is Value.Err -> CelResult.Error(v.message)
       is Value.Opt -> v.v?.let { inner -> toJson(inner)?.let { CelResult.Ok(it) } ?: CelResult.None } ?: CelResult.None
       else -> CelResult.Ok(toJson(v) ?: error("unreachable"))
