@@ -139,7 +139,8 @@ the other extension libraries. Add them when a projection needs them, with confo
 1024 nodes, 20,000 evaluation steps (one per node evaluated and one per comprehension iteration),
 64 KiB strings, 4096-element lists and maps, and lists and maps of at most 1 MiB written out as
 JSON, counting a value each time it appears (so `[1, 2].map(x, [x, x]).map(…)`, which shares values
-rather than copying them, can't grow exponentially). Breaking a limit is an error for that expression,
+rather than copying them, can't grow exponentially), and input nested at most 64 deep. Breaking a
+limit is an error for that expression,
 never a crash or a hang.
 
 **Compile-time checks.** Every name must be `value`, `context` or a comprehension's variable, and
