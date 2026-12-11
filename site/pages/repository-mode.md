@@ -96,6 +96,7 @@ jobs:
 | `livery-version` | both | the Livery CLI release to run |
 | `inspect` | both | decode every template (`--inspect`); default `true` |
 | `comment` | review | post the report on the pull request; default `true` |
+| `comment-unchanged` | review | comment even when the pull request changes nothing the report covers (no contract, template, design, experiment, season or placement rule, and no problem); default `false`, so such a pull request gets no comment, though one an earlier push left is still updated |
 | `previews` | review | draw each changed design before and after with its contract's examples; default `false`. Needs `contents: write` (below) |
 | `preview-size` | review | draw the templates covering this size, `<w>x<h>` in dp; default each design's largest |
 | `key-id` | publish | the key id apps trust |
