@@ -214,6 +214,7 @@ internal object Builtins {
   private fun toInt(x: Value): Value = when (x) {
     is Value.Int -> x
     is Value.Uint -> if (x.v > Long.MAX_VALUE.toULong()) Err("int overflow") else Value.Int(x.v.toLong())
+    // Both ends are errors, -2^63 included, as in cel-spec's double_int_min_range and cel-go.
     is Value.Double -> if (!x.v.isFinite() || x.v <= -9.223372036854776E18 || x.v >= 9.223372036854776E18) Err("int overflow") else Value.Int(x.v.toLong())
     is Value.Str -> x.v.toLongOrNull()?.let(Value::Int) ?: Err("cannot convert '${x.v}' to int")
     else -> noOverload("int", x)
