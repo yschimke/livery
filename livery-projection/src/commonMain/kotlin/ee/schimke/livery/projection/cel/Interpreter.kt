@@ -286,6 +286,8 @@ internal class Interpreter(private val limits: CelLimits) {
     v is Value.Lst && v.v.size > limits.maxListSize -> Err("list longer than ${limits.maxListSize}")
     v is Value.Map && v.v.size > limits.maxListSize -> Err("map larger than ${limits.maxListSize}")
     v is Value.Str && v.v.length > limits.maxStringLength -> Err("string longer than ${limits.maxStringLength}")
+    (v is Value.Lst || v is Value.Map || v is Value.Opt) && expandedSize(v) > limits.maxValueSize ->
+      Err("value larger than ${limits.maxValueSize}")
     else -> v
   }
 

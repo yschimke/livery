@@ -9,6 +9,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -63,6 +64,25 @@ class CelLimitsTest {
     val small = CelEnvironment(setOf("value"), CelLimits(maxListSize = 3))
     val r = (small.compile("[1, 2] + [3, 4]") as CelCompileResult.Ok).program.eval(emptyMap())
     assertIs<CelResult.Error>(r)
+  }
+
+  @Test
+  fun sharedValuesCantExpandPastTheLimit() {
+    // Each map doubles what the result would write out while the list stays two long and each
+    // step costs a handful of evaluation steps: 100 of them would be 2^100 elements as JSON.
+    val doubling = "[1, 2]" + ".map(x, [x, x])".repeat(100)
+    val r = eval(doubling)
+    assertIs<CelResult.Error>(r)
+    assertTrue("value larger" in r.message, r.message)
+    // One long string repeated many times grows the same way without nesting.
+    val text = "a".repeat(60_000)
+    val wide = eval("value.items.map(i, value.text)", JsonObject(mapOf(
+      "text" to JsonPrimitive(text),
+      "items" to JsonArray(List(100) { JsonPrimitive(it) }),
+    )))
+    assertIs<CelResult.Error>(wide)
+    // Within the limit the same shapes are fine.
+    assertIs<CelResult.Ok>(eval("[1, 2]" + ".map(x, [x, x])".repeat(10)))
   }
 
   @Test

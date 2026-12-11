@@ -15,6 +15,11 @@ data class CelLimits(
   val maxSteps: Long = 20_000,
   val maxStringLength: Int = 65_536,
   val maxListSize: Int = 4096,
+  /**
+   * A list or map's size written out as JSON, roughly in characters, counting a value each time it
+   * appears. Bounds what a result costs to write out and compare when an expression reuses values.
+   */
+  val maxValueSize: Long = 1_048_576,
 )
 
 /**

@@ -137,7 +137,9 @@ the other extension libraries. Add them when a projection needs them, with confo
 
 **Limits** (`CelLimits`), checked on every expression: 4096 characters of source, nesting 48 deep,
 1024 nodes, 20,000 evaluation steps (one per node evaluated and one per comprehension iteration),
-64 KiB strings, and 4096-element lists and maps. Breaking a limit is an error for that expression,
+64 KiB strings, 4096-element lists and maps, and lists and maps of at most 1 MiB written out as
+JSON, counting a value each time it appears (so `[1, 2].map(x, [x, x]).map(…)`, which shares values
+rather than copying them, can't grow exponentially). Breaking a limit is an error for that expression,
 never a crash or a hang.
 
 **Compile-time checks.** Every name must be `value`, `context` or a comprehension's variable, and

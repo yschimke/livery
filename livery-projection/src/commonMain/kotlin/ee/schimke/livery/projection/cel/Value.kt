@@ -18,9 +18,17 @@ internal sealed interface Value {
   data class Str(val v: String) : Value
   data class Bool(val v: Boolean) : Value
   data object Null : Value
-  data class Lst(val v: List<Value>) : Value
+  data class Lst(val v: List<Value>) : Value {
+    /** See [expandedSize]; memoised, so a value shared many times is measured once. */
+    val size: Long by lazy { v.fold(2L) { acc, item -> saturatingAdd(acc, expandedSize(item) + 1) } }
+  }
   /** Keys are [Int], [Uint], [Str] or [Bool]; insertion ordered, so output is deterministic. */
-  data class Map(val v: kotlin.collections.Map<Value, Value>) : Value
+  data class Map(val v: kotlin.collections.Map<Value, Value>) : Value {
+    /** See [expandedSize]. */
+    val size: Long by lazy {
+      v.entries.fold(2L) { acc, (k, value) -> saturatingAdd(acc, saturatingAdd(expandedSize(k), expandedSize(value)) + 2) }
+    }
+  }
   /** An optional: [v] null is `optional.none()`. */
   data class Opt(val v: Value?) : Value
   /** An error, carried as a value so `&&`, `||` and the comprehensions can absorb it. */
@@ -65,6 +73,21 @@ internal fun fromJson(e: JsonElement): Value = when (e) {
     }
   }
 }
+
+/**
+ * Roughly the length of [v] written as JSON, counting a value as often as it appears: a list that
+ * holds one value twice is twice its size. Sharing makes this grow far faster than the steps an
+ * expression takes, so [CelLimits.maxValueSize] bounds it before anything walks the whole value.
+ */
+internal fun expandedSize(v: Value): Long = when (v) {
+  is Value.Str -> v.v.length.toLong() + 2
+  is Value.Lst -> v.size
+  is Value.Map -> v.size
+  is Value.Opt -> v.v?.let(::expandedSize) ?: 1
+  else -> 8
+}
+
+private fun saturatingAdd(a: Long, b: Long): Long = if (a > Long.MAX_VALUE - b) Long.MAX_VALUE else a + b
 
 /** JSON out; null for `optional.none()`, which a projection treats as "not given". */
 @OptIn(ExperimentalSerializationApi::class)
