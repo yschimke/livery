@@ -751,6 +751,20 @@
     18446744073709551615
    ],
    "note": "a large uint stays exact in JSON"
+  },
+  {
+   "expr": "{'nested': {}}.?nested.inner.orValue('')",
+   "result": "",
+   "note": "once a chain is optional, a later missing field is none, not an error"
+  },
+  {
+   "expr": "value.?nested.inner.missing.orValue('z')",
+   "result": "z"
+  },
+  {
+   "expr": "value.?tags[9].orValue('z')",
+   "result": "z",
+   "note": "and so is a later index out of range"
   }
  ]
 }

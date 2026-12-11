@@ -48,6 +48,17 @@ class CelLimitsTest {
   }
 
   @Test
+  fun replaceAndJoinStopBeforeTheyGrowPastTheLimit() {
+    val small = CelEnvironment(setOf("value"), CelLimits(maxStringLength = 64))
+    fun run(source: String) = (small.compile(source) as CelCompileResult.Ok).program.eval(emptyMap())
+    // Each input is within the limit; the result would not be.
+    assertIs<CelResult.Error>(run("'aaaaaaaaaaaaaaaaaaaa'.replace('a', 'bbbbbbbbbb')"))
+    assertIs<CelResult.Error>(run("'aaaaaaaaaaaaaaaaaaaa'.replace('', 'bbbbbbbbbb')"))
+    assertIs<CelResult.Error>(run("['0123456789', '0123456789', '0123456789'].join('01234567890123456789')"))
+    assertEquals(CelResult.Ok(JsonPrimitive("ba")), run("'aa'.replace('a', 'b', 1)"))
+  }
+
+  @Test
   fun listsCantGrowPastTheLimit() {
     val small = CelEnvironment(setOf("value"), CelLimits(maxListSize = 3))
     val r = (small.compile("[1, 2] + [3, 4]") as CelCompileResult.Ok).program.eval(emptyMap())

@@ -126,7 +126,8 @@ internal class Interpreter(private val limits: CelLimits) {
     }
     if (o is Value.Opt) {
       val inner = o.v ?: return Value.NONE
-      return when (val r = field(inner, e.field, e.optional)) {
+      // Once a chain is optional it stays optional: a later missing field is none, not an error.
+      return when (val r = field(inner, e.field, optional = true)) {
         is Value.Opt, is Err -> r
         else -> Value.Opt(r)
       }
@@ -153,7 +154,7 @@ internal class Interpreter(private val limits: CelLimits) {
     if (i is Err) return i
     if (o is Value.Opt) {
       val inner = o.v ?: return Value.NONE
-      return when (val r = at(inner, i, e.optional)) {
+      return when (val r = at(inner, i, optional = true)) {
         is Value.Opt, is Err -> r
         else -> Value.Opt(r)
       }
@@ -301,7 +302,7 @@ internal class Interpreter(private val limits: CelLimits) {
       if (v is Err) return v
       args += v
     }
-    return checkSize(if (target == null) Builtins.global(e.function, args) else Builtins.method(target, e.function, args))
+    return checkSize(if (target == null) Builtins.global(e.function, args) else Builtins.method(target, e.function, args, limits.maxStringLength))
   }
 }
 

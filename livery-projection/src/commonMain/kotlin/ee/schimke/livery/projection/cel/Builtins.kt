@@ -253,7 +253,12 @@ internal object Builtins {
     else -> d.toString()
   }
 
-  fun method(t: Value, fn: String, a: List<Value>): Value {
+  /**
+   * [maxLength] bounds the strings `replace` and `join` build: they check it before they grow, as
+   * checking the finished result would already have allocated it.
+   */
+  fun method(t: Value, fn: String, a: List<Value>, maxLength: Int = Int.MAX_VALUE): Value {
+    val tooLong = { Err("string longer than $maxLength") }
     // Optionals first: they apply to any optional, whatever it holds.
     if (t is Value.Opt) {
       return when (fn) {
@@ -269,6 +274,8 @@ internal object Builtins {
       val l = t as? Value.Lst ?: return noOverload(fn, t)
       val sep = if (a.isEmpty()) "" else (a[0] as? Value.Str)?.v ?: return noOverload(fn, t, a[0])
       val parts = l.v.map { (it as? Value.Str)?.v ?: return Err("join needs a list of strings, found ${typeName(it)}") }
+      val size = parts.sumOf { it.length.toLong() } + sep.length.toLong() * maxOf(parts.size - 1, 0)
+      if (size > maxLength) return tooLong()
       return Value.Str(parts.joinToString(sep))
     }
     val s = (t as? Value.Str)?.v ?: return noOverload(fn, t, *a.toTypedArray())
@@ -312,7 +319,11 @@ internal object Builtins {
           // Between code points, and at both ends: size + 1 places at most.
           val cps = codePoints(s)
           for (i in 0..cps.size) {
-            if (limit < 0 || done < limit) { sb.append(to); done++ }
+            if (limit < 0 || done < limit) {
+              if (sb.length.toLong() + to.length + 2 > maxLength) return tooLong()
+              sb.append(to)
+              done++
+            }
             if (i < cps.size) appendCodePoint(sb, cps[i])
           }
           return Value.Str(sb.toString())
@@ -321,10 +332,12 @@ internal object Builtins {
         while (limit < 0 || done < limit) {
           val j = s.indexOf(from, i)
           if (j < 0) break
+          if (sb.length.toLong() + (j - i) + to.length > maxLength) return tooLong()
           sb.append(s, i, j).append(to)
           i = j + from.length
           done++
         }
+        if (sb.length.toLong() + (s.length - i) > maxLength) return tooLong()
         sb.append(s, i, s.length)
         Value.Str(sb.toString())
       }
