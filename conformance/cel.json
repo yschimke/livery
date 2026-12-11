@@ -694,6 +694,34 @@
   {
    "expr": ".value",
    "compileError": true
+  },
+  {
+   "expr": "value.?title.orValue(context.missing)",
+   "result": "Hello",
+   "note": "orValue short-circuits: a present value never evaluates the fallback"
+  },
+  {
+   "expr": "value.?title.or(optional.of(context.missing)).value()",
+   "result": "Hello",
+   "note": "or short-circuits"
+  },
+  {
+   "expr": "value.?missing.orValue(context.missing)",
+   "error": true
+  },
+  {
+   "expr": "value.tags[-9223372036854775808]",
+   "error": true,
+   "note": "the smallest int is out of range, not a crash"
+  },
+  {
+   "expr": "value.tags[0.5]",
+   "error": true
+  },
+  {
+   "expr": "string(1e20) == '9223372036854775807'",
+   "result": false,
+   "note": "a double beyond a long's range doesn't saturate"
   }
  ]
 }

@@ -248,7 +248,8 @@ internal object Builtins {
   private fun formatDouble(d: Double): String = when {
     d.isNaN() -> "NaN"
     d.isInfinite() -> if (d > 0) "+Inf" else "-Inf"
-    d == kotlin.math.floor(d) && kotlin.math.abs(d) < 1e21 -> d.toLong().toString()
+    // Whole numbers print as ints only where a Long holds them exactly; beyond, toLong() saturates.
+    d == kotlin.math.floor(d) && kotlin.math.abs(d) < 9.223372036854775807E18 -> d.toLong().toString()
     else -> d.toString()
   }
 

@@ -163,14 +163,15 @@ internal class Interpreter(private val limits: CelLimits) {
 
   private fun at(o: Value, i: Value, optional: Boolean): Value = when (o) {
     is Value.Lst -> {
-      val n = when (i) {
+      // null: a double index that isn't a whole number.
+      val n: Long? = when (i) {
         is Value.Int -> i.v
         is Value.Uint -> if (i.v > Long.MAX_VALUE.toULong()) -1 else i.v.toLong()
-        is Value.Double -> if (i.v == kotlin.math.floor(i.v) && i.v.isFinite()) i.v.toLong() else Long.MIN_VALUE
+        is Value.Double -> if (i.v == kotlin.math.floor(i.v) && i.v.isFinite()) i.v.toLong() else null
         else -> return Err("no matching overload for '_[_]' with ${typeName(i)} index")
       }
       when {
-        n == Long.MIN_VALUE -> Err("index ${(i as Value.Double).v} is not a whole number")
+        n == null -> Err("index ${display(i)} is not a whole number")
         n in 0 until o.v.size -> if (optional) Value.Opt(o.v[n.toInt()]) else o.v[n.toInt()]
         optional -> Value.NONE
         else -> Err("index out of range: $n")
@@ -290,10 +291,13 @@ internal class Interpreter(private val limits: CelLimits) {
   private fun call(e: Call, scope: Scope): Value {
     val target = e.target?.let { eval(it, scope) }
     if (target is Err) return target
+    // orValue and or short-circuit: an optional that has a value never evaluates its fallback.
+    if (target is Value.Opt && target.v != null && (e.function == "orValue" || e.function == "or")) {
+      return if (e.function == "orValue") target.v else target
+    }
     val args = ArrayList<Value>(e.args.size)
     for (a in e.args) {
       val v = eval(a, scope)
-      // orValue and or take their argument as is; everything else propagates the first error.
       if (v is Err) return v
       args += v
     }
