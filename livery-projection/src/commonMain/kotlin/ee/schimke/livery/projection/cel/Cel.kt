@@ -53,6 +53,9 @@ class CelProgram internal constructor(val source: String, private val ast: Expr,
     }
   } catch (e: CelEvalException) {
     CelResult.Error(e.message ?: "error")
+  } catch (e: RuntimeException) {
+    // A defect in a built-in must fail this expression, never the app that runs a catalog's CEL.
+    CelResult.Error("internal error: ${e::class.simpleName}: ${e.message}")
   }
 
   override fun toString() = source

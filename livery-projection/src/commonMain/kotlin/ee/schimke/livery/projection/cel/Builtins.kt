@@ -306,19 +306,26 @@ internal object Builtins {
         val to = str(1) ?: return bad()
         val limit = if (a.size > 2) int(2) ?: return bad() else -1L
         if (limit == 0L) return Value.Str(s)
-        if (limit < 0) return Value.Str(s.replace(from, to))
         val sb = StringBuilder()
-        var i = 0
         var done = 0L
-        while (done < limit) {
+        if (from.isEmpty()) {
+          // Between code points, and at both ends: size + 1 places at most.
+          val cps = codePoints(s)
+          for (i in 0..cps.size) {
+            if (limit < 0 || done < limit) { sb.append(to); done++ }
+            if (i < cps.size) appendCodePoint(sb, cps[i])
+          }
+          return Value.Str(sb.toString())
+        }
+        var i = 0
+        while (limit < 0 || done < limit) {
           val j = s.indexOf(from, i)
-          if (j < 0 || (from.isEmpty() && j > s.length)) break
+          if (j < 0) break
           sb.append(s, i, j).append(to)
           i = j + from.length
           done++
-          if (from.isEmpty()) { if (i < s.length) sb.append(s[i]); i++ }
         }
-        if (i <= s.length) sb.append(s, minOf(i, s.length), s.length)
+        sb.append(s, i, s.length)
         Value.Str(sb.toString())
       }
       "split" -> {

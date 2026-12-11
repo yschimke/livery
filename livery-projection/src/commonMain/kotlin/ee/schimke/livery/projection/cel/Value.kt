@@ -1,6 +1,8 @@
 package ee.schimke.livery.projection.cel
 
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonUnquotedLiteral
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -65,9 +67,11 @@ internal fun fromJson(e: JsonElement): Value = when (e) {
 }
 
 /** JSON out; null for `optional.none()`, which a projection treats as "not given". */
+@OptIn(ExperimentalSerializationApi::class)
 internal fun toJson(v: Value): JsonElement? = when (v) {
   is Value.Int -> JsonPrimitive(v.v)
-  is Value.Uint -> JsonPrimitive(v.v.toString().toBigNumber())
+  // Exact: a uint above Long.MAX_VALUE goes out as its decimal literal, not through a double.
+  is Value.Uint -> JsonUnquotedLiteral(v.v.toString())
   is Value.Double -> if (v.v.isFinite()) JsonPrimitive(v.v) else throw CelEvalException("${v.v} has no JSON form")
   is Value.Str -> JsonPrimitive(v.v)
   is Value.Bool -> JsonPrimitive(v.v)
@@ -83,8 +87,5 @@ internal fun toJson(v: Value): JsonElement? = when (v) {
   is Value.Err -> throw CelEvalException(v.message)
 }
 
-// A uint above Long.MAX_VALUE has no exact Kotlin JsonPrimitive constructor in common code; it
-// goes out as an unquoted literal.
-private fun String.toBigNumber(): Number = toLongOrNull() ?: toDouble()
 
 internal class CelEvalException(message: String) : Exception(message)

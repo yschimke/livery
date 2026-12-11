@@ -722,6 +722,35 @@
    "expr": "string(1e20) == '9223372036854775807'",
    "result": false,
    "note": "a double beyond a long's range doesn't saturate"
+  },
+  {
+   "expr": "'a'.replace('', '-', 3)",
+   "result": "-a-",
+   "note": "an empty pattern matches at size + 1 places at most"
+  },
+  {
+   "expr": "'ab'.replace('', '-')",
+   "result": "-a-b-"
+  },
+  {
+   "expr": "'ab'.replace('', '-', 1)",
+   "result": "-ab"
+  },
+  {
+   "expr": "'👋'.replace('', '-')",
+   "result": "-👋-",
+   "note": "between code points"
+  },
+  {
+   "expr": "string(18446744073709551615u)",
+   "result": "18446744073709551615"
+  },
+  {
+   "expr": "[18446744073709551615u]",
+   "result": [
+    18446744073709551615
+   ],
+   "note": "a large uint stays exact in JSON"
   }
  ]
 }
