@@ -329,11 +329,19 @@ jobs:
     steps:
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         id: rp
+        # A release PR merged while this runs leaves a duplicate PR and a failure;
+        # the guard below closes the one and passes the other.
+        continue-on-error: true
         with:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
           skip-github-release: true
+
+      - uses: yschimke/renovate-config/.github/actions/release-please-guard@main # zizmor: ignore[unpinned-uses]
+        if: ${{ !cancelled() }}
+        with:
+          outcome: ${{ steps.rp.outcome }}
 
   # A PR pushed with the workflow token starts no workflows, so the required checks are dispatched
   # on its branch: CI's `gradle`, the PR title and the attribution scan.
