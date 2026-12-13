@@ -61,6 +61,8 @@ planner.forAppData(
 
 `planner.forAppDataNow(queries, data, lessSpecific = true)` plans from memory: an item with no design of its own draws in the
 frame it appears, as every other does, and one with its own draws the usual design until its own has been planned.
+Call `planner.prepareTagged(query)` when the catalog loads and items with designs of their own draw them from their first
+frame too: it chooses, for the plain query and for it with each tag the catalog carries, what `forAppData` would.
 
 Give each tagged design a variant of its own (`variant = "track"`), so the plain query's `default`
 design still wins for every other item. See [PROTOCOL.md §5.4](https://github.com/yschimke/livery/blob/main/docs/PROTOCOL.md#54-most-specific-first).

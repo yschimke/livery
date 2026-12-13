@@ -124,6 +124,36 @@ class PlanNowTest {
     assertEquals("tile-default", assertNotNull(p.forAppDataNow(queries("talk-9"), data("Hall"))).plan.template.entry.designId)
   }
 
+  @Test fun preparingEveryTaggedDesignPlansAnItemsOwnDesignFromMemoryBeforeAnyPlan() = runTest {
+    val p = SlotPlanner(repo(keynote), {}, { 1_000 })
+    val ready = p.prepareTagged(query)
+    assertEquals(setOf("tile-default", "tile-keynote"), ready.map { it.entry.designId }.toSet())
+    // The keynote's card draws its own design on its first frame, not the usual one and not the app's fallback.
+    assertEquals("tile-keynote", assertNotNull(p.forAppDataNow(queries("keynote"), data("Main"))).plan.template.entry.designId)
+    // Any other item has no design of its own: the usual one.
+    assertEquals("tile-default", assertNotNull(p.forAppDataNow(queries("talk-3"), data("Hall"))).plan.template.entry.designId)
+    // The same choices the usual plan makes.
+    assertEquals("tile-keynote", assertIs<PlanResult.Ready>(p.forAppData(queries("keynote"), data("Main"))).plan.template.entry.designId)
+  }
+
+  @Test fun aTagAlreadyNamedIsNotReplacedWhenPreparing() = runTest {
+    val p = SlotPlanner(repo(keynote), {}, { 1_000 })
+    // A query for another item already names `item`: no variant swaps it for the keynote's.
+    assertEquals(emptyList(), p.prepareTagged(query.copy(tags = mapOf("item" to "talk-1"))).map { it.entry.designId })
+    assertNull(p.forAppDataNow(queries("keynote"), data("Main")))
+  }
+
+  @Test fun preparedTagsHoldOnlyForTheirCatalogRevision() = runTest {
+    val r = repo(keynote)
+    val p = SlotPlanner(r, {}, { 1_000 })
+    p.prepareTagged(query)
+    assertNotNull(p.forAppDataNow(queries("keynote"), data("Main")))
+    r.uninstall("tile-retro")
+    assertNull(p.forAppDataNow(queries("keynote"), data("Main")))
+    p.prepareTagged(query)
+    assertEquals("tile-keynote", assertNotNull(p.forAppDataNow(queries("keynote"), data("Main"))).plan.template.entry.designId)
+  }
+
   @Test fun anArmsPlanIsRememberedWithItsArmUntilTheExperimentEnds() = runTest {
     var now = 1_000L
     val ab = Experiment(
