@@ -141,6 +141,13 @@ installSplashScreen().setKeepOnScreenCondition { !startup.isReady }
 a background thread (<code>Dispatchers.Default</code>, or the <code>context</code> you pass) from the moment <code>startup</code> is called,
 so it overlaps the activity's creation rather than waiting for the main thread to come free after it. On
 desktop, iOS and the web, <code>startup.await()</code> before showing the first screen.</p>
+<p>When the first screen is a list whose cards have not been planned yet (a conference's agenda, with a design
+for its keynotes), warm the whole catalog instead: <code>warmCatalog</code> prepares and readies what each kind of slot
+draws, and every design the catalog has for one of its items (<code>planner.prepareTagged</code>), so cards that plan from
+memory (<code>planNow</code>) draw complete on their first frame:</p>
+<pre><code class="language-kotlin">val startup = host.resources.startup(lifecycleScope) { warmCatalog(planner, listOf(sessionQuery, headerQuery)) }
+</code></pre>
+<p>Run it again when <code>repository.revision</code> changes: what it prepared holds for one catalog revision.</p>
 <p><strong>Without a splash screen, the first frame waits a little.</strong> Until a screen's first frame, a slot or
 template that is not ready waits for its work, which runs off the main thread, for up to
 <code>LiveryHost.firstFrameBudgetMillis</code> (150 ms by default, shared by the screen): a slightly slower first
