@@ -185,9 +185,10 @@ class SlotPlanner(
    */
   private suspend fun choose(query: TemplateQuery, resolved: LoadedTemplate?): Chosen? {
     val usual = suspend { resolved ?: repository.resolve(query) }
-    val arm = if (query.designId == null) experiments?.designFor(query.contract) else null
-    // Until the catalog ages out, or an experiment over the contract starts or ends (its arm may change).
+    // Until the catalog ages out, or an experiment over the contract starts or ends (its arm may change). Read before the
+    // arm: every boundary after this moment is kept, so an experiment that ends while the arm is chosen still bounds it.
     val deadline = minOf(repository.validUntilEpochMs(), experiments?.changesAfter(query.contract) ?: Long.MAX_VALUE)
+    val arm = if (query.designId == null) experiments?.designFor(query.contract) else null
     val design = arm?.designId
     if (arm != null && design == null) {
       // An arm without a design (a control) draws the usual choice, tagged with its arm.

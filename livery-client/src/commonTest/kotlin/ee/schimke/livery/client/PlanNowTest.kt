@@ -145,4 +145,24 @@ class PlanNowTest {
     now = 5_000
     assertNull(p.forAppDataNow(query, data("Hall")))
   }
+
+  @Test fun anExperimentEndingWhileItsArmIsChosenStillBoundsThePlan() = runTest {
+    // Each read of the experiment context is a millisecond later: the experiment ends between two reads of one plan.
+    var now = 4_998L
+    val ab = Experiment(
+      "tile-look", listOf(Arm("retro", 1, designs = mapOf("live/status-tile@1" to "tile-retro"))), endEpochMs = 5_000,
+    )
+    val catalog = m.copy(
+      designs = m.designs.map { if (it.id == "tile-retro") it.copy(install = InstallPolicy.Always) else it },
+      experiments = listOf(ab),
+    )
+    val r = repo(catalog) { now }
+    val experiments = Experiments({ r.current() }, { DecisionContext(++now, "android", "en", 1, "user") })
+    val p = SlotPlanner(r, experiments.sink, { now }, experiments)
+    p.forAppData(query, data("Hall"))
+    // Whatever arm it chose, it is not drawn from memory past the experiment's end.
+    now = 5_000
+    val memory = p.forAppDataNow(query, data("Hall"))
+    assertEquals(null, memory?.plan?.experiments?.get("tile-look"))
+  }
 }
