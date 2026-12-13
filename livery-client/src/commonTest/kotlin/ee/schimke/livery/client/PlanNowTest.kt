@@ -162,6 +162,15 @@ class PlanNowTest {
     assertEquals(usual.plan.template, assertNotNull(p.forAppDataNow(queries("keynote"), data("Main"))).plan.template)
   }
 
+  @Test fun aContractWithMoreTaggedDesignsThanAreRememberedStillPlansItsSlotsFromMemory() = runTest {
+    // More designs for single items than the planner remembers answers for (256): the plain query's answer must survive.
+    val items = (1..300).map { "talk-$it" }
+    val many = keynote.copy(designs = keynote.designs + items.map { Design("tile-$it", "live/status-tile@1", it, tags = mapOf("item" to it)) })
+    val p = SlotPlanner(repo(many), {}, { 1_000 })
+    p.prepareTagged(query)
+    assertEquals("tile-default", assertNotNull(p.forAppDataNow(queries("talk-9999"), data("Hall"))).plan.template.entry.designId)
+  }
+
   @Test fun aTagAlreadyNamedIsNotReplacedWhenPreparing() = runTest {
     val p = SlotPlanner(repo(keynote), {}, { 1_000 })
     // A query for another item already names `item`: no variant swaps it for the keynote's.
