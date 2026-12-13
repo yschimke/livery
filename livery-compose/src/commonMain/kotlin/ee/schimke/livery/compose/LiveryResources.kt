@@ -329,7 +329,9 @@ class LiveryResources(
     display: RcDisplay? = this.display,
   ): List<LoadedTemplate> = LiveryTrace.async({ "livery:warm-catalog" }) {
     coroutineScope {
-      val chosen = queries.map { query -> async { planner.prepareTagged(query) } }.flatMap { it.await() }.distinctBy { it.entry.sha256 }
+      val chosen = queries.map { query -> async { planner.prepareTagged(query) } }.flatMap { it.await() }
+        // A document once per set of assets: designs sharing a document's bytes can still differ in their fonts.
+        .distinctBy { it.entry.sha256 to it.assets }
       chosen.map { template -> launch { readyToDraw(template, display) } }.forEach { it.join() }
       chosen
     }

@@ -11,7 +11,10 @@ import ee.schimke.livery.client.StaticSource
 import ee.schimke.livery.client.TemplateQuery
 import ee.schimke.livery.client.TemplateRepository
 import ee.schimke.livery.client.TrustPolicy
+import ee.schimke.livery.protocol.AssetEntry
+import ee.schimke.livery.protocol.AssetKind
 import ee.schimke.livery.protocol.Contract
+import ee.schimke.livery.protocol.FontFace
 import ee.schimke.livery.protocol.Design
 import ee.schimke.livery.protocol.InstallPolicy
 import ee.schimke.livery.protocol.Manifest
@@ -55,7 +58,11 @@ class WarmCatalogTest {
     ),
     templates = listOf(entry("banner-classic", classic), entry("banner-bold", bold)),
   )
-  private val repository = TemplateRepository(
+  /** A font the sample catalog ships, for a design whose fonts differ from another's with the same document. */
+  private val fontBytes = File(samples, "fonts/Placeholder-Bold.ttf").readBytes().toByteString()
+  private val font = AssetEntry(fontBytes.sha256().hex(), fontBytes.size.toLong(), "font/ttf", AssetKind.Font, font = FontFace("Display", 700), license = "OFL-1.1")
+
+  private fun repository(catalog: Manifest) = TemplateRepository(
     StaticSource("https://catalog.invalid/"),
     Fetcher { _, _ -> FetchResult.Failed(503, "offline") },
     JavaCrypto,
@@ -64,8 +71,9 @@ class WarmCatalogTest {
     MemoryKeyValueStore(),
     Clock { 1_000L },
     listOf(caps),
-    TemplateRepository.Bundled(manifest) { sha -> listOf(classic, bold).firstOrNull { it.sha256().hex() == sha } },
+    TemplateRepository.Bundled(catalog) { sha -> listOf(classic, bold, fontBytes).firstOrNull { it.sha256().hex() == sha } },
   )
+  private val repository = repository(manifest)
   private val planner = SlotPlanner(repository, {}, Clock { 1_000L })
   private val resources = LiveryResources(repository)
   private val query = TemplateQuery(contract.ref, caps)
@@ -74,6 +82,16 @@ class WarmCatalogTest {
     val ready = resources.warmCatalog(planner, listOf(query))
     assertEquals(setOf("banner-classic", "banner-bold"), ready.map { it.entry.designId }.toSet())
     for (template in ready) assertTrue(resources.isReadyToDraw(template), "${template.entry.designId} draws on its first frame")
+  }
+
+  @Test fun designsSharingADocumentButNotItsFontsAreEachReadied() = runBlocking {
+    // The launch design draws the usual document with fonts of its own: its fonts need loading too.
+    val shared = manifest.copy(templates = listOf(entry("banner-classic", classic), entry("banner-bold", classic).copy(assets = listOf(font.sha256))), assets = listOf(font))
+    val r = repository(shared)
+    val res = LiveryResources(r)
+    val ready = res.warmCatalog(SlotPlanner(r, {}, Clock { 1_000L }), listOf(query))
+    assertEquals(setOf("banner-classic", "banner-bold"), ready.map { it.entry.designId }.toSet())
+    for (template in ready) assertTrue(res.isReadyToDraw(template), "${template.entry.designId} draws on its first frame")
   }
 
   @Test fun aSplashScreenWaitsForTheCatalogToBeWarm() = runBlocking {
