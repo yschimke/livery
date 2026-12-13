@@ -195,7 +195,8 @@ class SlotPlanner(
       // A query with no template of its own still answers: a slot asking for it draws the next query's choice.
       val deadline = choice?.deadline ?: minOf(repository.validUntilEpochMs(), experiments?.changesAfter(q.contract) ?: Long.MAX_VALUE)
       answer(q, Answer(revision, deadline, found != null, found?.origin == LoadedTemplate.Origin.Bundled, choice))
-      if (found != null || q == query) choice?.template?.let { ready.getOrPut(it.entry.sha256 to it.assets) { it } }
+      // Every choice, an arm's for a tag with no usual template of its own included: a slot asking only for it draws it.
+      choice?.template?.let { ready.getOrPut(it.entry.sha256 to it.assets) { it } }
     }
     return ready.values.toList()
   }
