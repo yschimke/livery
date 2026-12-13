@@ -189,7 +189,10 @@ choice, so the second card on is planned from memory. A slot that asks most spec
 first for a design of its own (<code>session=&lt;id&gt;</code>) is the same kind as every other card until the catalog has one for it. To have a
 slot ready before its screen opens (a detail page's header), <code>planner.prepareAppData(queries)</code> chooses its template without
 data and returns it, for <code>LiveryResources.readyToDraw</code>. With <code>lessSpecific = true</code>, a card whose own design was not planned yet
-(a keynote's) draws the slot's usual design for those frames rather than your fallback, and changes to its own when it is ready.</p>
+(a keynote's) draws the slot's usual design for those frames rather than your fallback, and changes to its own when it is ready.
+To have every item's own design ready too, call <code>planner.prepareTagged(query)</code> when the catalog loads: it prepares the plain
+query and the query with each tag the catalog's designs for that contract carry, and returns their templates for
+<code>readyToDraw</code>. A keynote's card then draws in the keynote's design on its first frame, before any keynote was planned.</p>
 <p><code>PagingActivity</code> in <a href="https://github.com/yschimke/livery/tree/main/livery-baselineprofile/host"><code>livery-baselineprofile/host</code></a> is a working example.</p>
 <p><strong>See what waits (development only).</strong> Reading templates, fetching and preparing them is usually too quick to see, so a
 frame that waits on it is easy to miss. In a debug build, set <code>LiveryDevOptions.backgroundDelay = 500.milliseconds</code> to add
