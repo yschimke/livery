@@ -108,7 +108,11 @@ class LiveryResources(
     LiveryTrace.async({ "livery:prepare:${template.entry.designId}" }) {
       try {
         // Off the caller's thread, as rc-players' preparation is: a card's effect runs on the main thread.
-        withContext(context) { LiveryDevOptions.beforeBackgroundWork(); player.prepare(template, display) }
+        withContext(context) {
+          // A template the player already holds is not background work: only real preparation waits.
+          if (!player.isPrepared(template)) LiveryDevOptions.beforeBackgroundWork()
+          player.prepare(template, display)
+        }
       } catch (e: CancellationException) {
         throw e
       } catch (_: Exception) {
