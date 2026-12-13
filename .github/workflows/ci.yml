@@ -44,7 +44,9 @@ jobs:
           # Keep parallel work bounded while giving that compiler a dedicated 4 GiB heap.
           # `build` also captures the sample catalogs' Compose-authored designs into
           # livery-capture-cmp/build/samples (:livery-capture-cmp:sampleCatalogs): their .rc are build output.
-          ./gradlew build :livery-publish:installDist :livery-mcp:installDist --max-workers=2 -Pkotlin.daemon.jvmargs=-Xmx4g
+          # --build-cache: main's runs save task outputs (setup-gradle writes its cache only there) and a
+          # pull request's runs reuse them, rebuilding and retesting only what the change touches.
+          ./gradlew build :livery-publish:installDist :livery-mcp:installDist --max-workers=2 -Pkotlin.daemon.jvmargs=-Xmx4g --build-cache
           livery-publish/build/install/livery/bin/livery build livery-capture-cmp/build/samples/catalog build/sample-catalog
       - name: Nothing generated lands in tracked files
         run: |
@@ -207,7 +209,7 @@ jobs:
         run: npm ci
       - name: livery-web's Wasm module and the livery CLI
         working-directory: .
-        run: ./gradlew :livery-web-core:webDist :livery-web:webDist :livery-web-compose:webDist :livery-publish:installDist :livery-capture-cmp:sampleCatalogs --max-workers=2 -Pkotlin.daemon.jvmargs=-Xmx4g -Plivery.wasmOpt="$PWD/web/a2ui/node_modules/binaryen/bin/wasm-opt"
+        run: ./gradlew :livery-web-core:webDist :livery-web:webDist :livery-web-compose:webDist :livery-publish:installDist :livery-capture-cmp:sampleCatalogs --max-workers=2 -Pkotlin.daemon.jvmargs=-Xmx4g --build-cache -Plivery.wasmOpt="$PWD/web/a2ui/node_modules/binaryen/bin/wasm-opt"
       - name: Publication installer tests
         working-directory: .
         run: node --test scripts/tests/install-component-preview.test.mjs
