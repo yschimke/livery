@@ -1,6 +1,9 @@
 package ee.schimke.livery.client
 
 import ee.schimke.livery.protocol.Arm
+import ee.schimke.livery.protocol.AssetEntry
+import ee.schimke.livery.protocol.AssetKind
+import ee.schimke.livery.protocol.FontFace
 import ee.schimke.livery.protocol.Design
 import ee.schimke.livery.protocol.Experiment
 import ee.schimke.livery.protocol.InstallPolicy
@@ -169,6 +172,18 @@ class PlanNowTest {
     val p = SlotPlanner(repo(many), {}, { 1_000 })
     p.prepareTagged(query)
     assertEquals("tile-default", assertNotNull(p.forAppDataNow(queries("talk-9999"), data("Hall"))).plan.template.entry.designId)
+  }
+
+  @Test fun designsSharingADocumentButNotItsFontsAreEachReturnedToReady() = runTest {
+    // The keynote design draws the usual document with a font of its own: both need readying, not one per document.
+    val font = AssetEntry("f".repeat(64), 1, "font/ttf", AssetKind.Font, font = FontFace("Display"), license = "OFL-1.1")
+    val sameBytes = m.copy(
+      designs = keynote.designs,
+      templates = m.templates + Fx.entry("tile-keynote", "default-v7", Fx.inAppV7).copy(assets = listOf(font.sha256)),
+      assets = listOf(font),
+    )
+    val ready = SlotPlanner(repo(sameBytes), {}, { 1_000 }).prepareTagged(query)
+    assertEquals(setOf("tile-default", "tile-keynote"), ready.map { it.entry.designId }.toSet())
   }
 
   @Test fun aTagAlreadyNamedIsNotReplacedWhenPreparing() = runTest {

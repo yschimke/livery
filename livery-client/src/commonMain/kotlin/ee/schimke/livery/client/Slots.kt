@@ -1,5 +1,6 @@
 package ee.schimke.livery.client
 
+import ee.schimke.livery.protocol.AssetEntry
 import ee.schimke.livery.protocol.Contract
 import ee.schimke.livery.protocol.Decision
 import ee.schimke.livery.protocol.FeedItem
@@ -186,14 +187,15 @@ class SlotPlanner(
     val variants = carried.of(query.contract)
       .filter { (name, _) -> name !in query.tags }
       .map { (name, value) -> query.copy(tags = query.tags + (name to value)) } + query
-    val ready = LinkedHashMap<String, LoadedTemplate>()
+    // Each document once per set of assets it draws with: two designs can share a document's bytes but not its fonts.
+    val ready = LinkedHashMap<Pair<String, List<AssetEntry>>, LoadedTemplate>()
     for (q in variants) {
       val found = repository.resolve(q)
       val choice = choose(q, found)?.copy(revision = revision)
       // A query with no template of its own still answers: a slot asking for it draws the next query's choice.
       val deadline = choice?.deadline ?: minOf(repository.validUntilEpochMs(), experiments?.changesAfter(q.contract) ?: Long.MAX_VALUE)
       answer(q, Answer(revision, deadline, found != null, found?.origin == LoadedTemplate.Origin.Bundled, choice))
-      if (found != null || q == query) choice?.template?.let { ready.getOrPut(it.entry.sha256) { it } }
+      if (found != null || q == query) choice?.template?.let { ready.getOrPut(it.entry.sha256 to it.assets) { it } }
     }
     return ready.values.toList()
   }
