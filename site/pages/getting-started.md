@@ -176,8 +176,17 @@ such a slot ahead, `LiveryPrepareAhead`'s `key` is `LiverySlotKey(item, data)`.
 New data lands a frame after it arrives by default: planning runs off the main thread. When the template is already in memory (it is
 after the first card of it), pass `planNow` and the slot draws the new answer in the frame the data arrives in:
 `LiverySlot(item = id, data = version, host = host, planNow = { planner.forAppDataNow(query, data) }) { planner.forAppData(query, data) }`.
-`forAppDataNow` plans from memory and returns null when it cannot (the first plan of a query, a changed catalog, data the contract
-rejects), and the slot then plans the usual way.
+`forAppDataNow` plans from memory and returns null when it cannot (no plan of that kind of slot yet, a changed catalog, data the
+contract rejects), and the slot then plans the usual way. It answers for an experiment's arm too: a plan an arm shaped is
+remembered with its arm until an experiment over the contract starts or ends.
+
+The same memory draws a card scrolling into a list on its first frame: every card of a kind (the same queries) shares one
+choice, so the second card on is planned from memory. A slot that asks most specific first passes the same list to both:
+`planNow = { planner.forAppDataNow(queries, data) }`. A query no design carries the tags of chooses nothing, so a card asking
+first for a design of its own (`session=<id>`) is the same kind as every other card until the catalog has one for it. To have a
+slot ready before its screen opens (a detail page's header), `planner.prepareAppData(queries)` chooses its template without
+data and returns it, for `LiveryResources.readyToDraw`. With `lessSpecific = true`, a card whose own design was not planned yet
+(a keynote's) draws the slot's usual design for those frames rather than your fallback, and changes to its own when it is ready.
 
 `PagingActivity` in [`livery-baselineprofile/host`](https://github.com/yschimke/livery/tree/main/livery-baselineprofile/host) is a working example.
 
