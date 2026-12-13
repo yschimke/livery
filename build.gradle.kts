@@ -69,6 +69,21 @@ val published = mapOf(
 extra["liveryPublishedPaths"] = published.keys.toList()
 apply(from = "release-tasks.gradle.kts")
 
+// Tests read the repository's own fixtures straight from the source tree: conformance/ (the
+// cross-port gate's expected answers) and samples/ (catalogs, contracts, preview fixtures), as
+// `File("../conformance/...")` and `File("../samples/...")`. Declared as inputs of every test task,
+// so a change to them reruns the tests instead of a build-cache hit replaying an old pass.
+val testFixtureDirs = mapOf("conformance" to "conformanceFixtures", "samples" to "sampleSources")
+subprojects {
+  tasks.withType<Test>().configureEach {
+    for ((dir, property) in testFixtureDirs) {
+      inputs.files(rootProject.fileTree(dir) { exclude("**/build/**", "**/.gradle/**", "**/local.properties") })
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+        .withPropertyName(property)
+    }
+  }
+}
+
 subprojects {
   val (title, about) = published[path] ?: return@subprojects
   apply(plugin = "com.vanniktech.maven.publish")

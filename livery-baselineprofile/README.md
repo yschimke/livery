@@ -71,8 +71,8 @@ The comparison is like for like:
 `FeedScrollBenchmark` runs all three against the `benchmarkRelease` host, which is minified and
 installed with the shipped baseline profiles.
 
-`.github/workflows/benchmarks.yml` runs the benchmark on an API 34 emulator for changes to the
-libraries. It writes the results, and each lane's ratio to Compose UI, to the job summary
+`.github/workflows/benchmarks.yml` runs the benchmark on an API 34 emulator on every push to main,
+and on a pull request once it has the `benchmark` label (it takes most of an hour). It writes the results, and each lane's ratio to Compose UI, to the job summary
 (`.github/scripts/benchmark-summary.py`). An emulator's frame times are a rough comparison between
 the lanes, not what a device would show.
 
