@@ -1,5 +1,9 @@
 package ee.schimke.livery.client
 
+import ee.schimke.livery.protocol.Arm
+import ee.schimke.livery.protocol.Design
+import ee.schimke.livery.protocol.Experiment
+import ee.schimke.livery.protocol.InstallPolicy
 import ee.schimke.livery.protocol.Manifest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -74,6 +78,71 @@ class PlanNowTest {
     assertNotNull(p.forAppDataNow(query, data("Hall")))
     // The revision does not change when the catalog ages out, but the usual plan would no longer play it.
     now = m.expiresAtEpochMs + TemplateRepository.STALE_GRACE_MS + 1
+    assertNull(p.forAppDataNow(query, data("Hall")))
+  }
+
+  /** A catalog with a design made for one item (`item=keynote`) beside the usual one. */
+  private val keynote: Manifest = m.copy(
+    designs = m.designs + Design("tile-keynote", "live/status-tile@1", "Keynote", tags = mapOf("item" to "keynote"), install = InstallPolicy.Always),
+    templates = m.templates + Fx.entry("tile-keynote", "keynote-v7", Fx.inAppV7),
+  )
+
+  private fun repo(manifest: Manifest, now: () -> Long = { 1_000 }) = TemplateRepository(
+    StaticSource("https://cdn.example/c"), { _, _ -> FetchResult.Failed(503, "down") }, FakeCrypto, TrustPolicy.AllowUnsigned,
+    MemoryBlobStore(), MemoryKeyValueStore(), now, listOf(Fx.inApp),
+    TemplateRepository.Bundled(manifest) { sha -> listOf("default-v7", "retro-v7", "keynote-v7").map(Fx::blob).firstOrNull { FakeCrypto.sha(it) == sha } },
+  )
+
+  /** Most specific first: a design made for the item, then the usual one. */
+  private fun queries(item: String) = listOf(query.copy(tags = mapOf("item" to item)), query)
+
+  @Test fun anItemWithNoDesignOfItsOwnIsPlannedFromAnyOtherLikeIt() = runTest {
+    val p = SlotPlanner(repo(keynote), {}, { 1_000 })
+    val usual = assertIs<PlanResult.Ready>(p.forAppData(queries("talk-1"), data("Hall")))
+    // Another item asks first for a design of its own, which the catalog has none of: the same kind of slot.
+    val now = assertNotNull(p.forAppDataNow(queries("talk-2"), data("Kitchen")))
+    assertEquals(usual.plan.template, now.plan.template)
+    // One the catalog has a design for is another kind, not planned yet.
+    assertNull(p.forAppDataNow(queries("keynote"), data("Hall")))
+    assertEquals("tile-keynote", assertIs<PlanResult.Ready>(p.forAppData(queries("keynote"), data("Hall"))).plan.template.entry.designId)
+    assertEquals("tile-keynote", assertNotNull(p.forAppDataNow(queries("keynote"), data("Main"))).plan.template.entry.designId)
+  }
+
+  @Test fun lessSpecificDrawsTheUsualDesignUntilAnItemsOwnIsPlanned() = runTest {
+    val p = SlotPlanner(repo(keynote), {}, { 1_000 })
+    p.forAppData(queries("talk-1"), data("Hall"))
+    assertNull(p.forAppDataNow(queries("keynote"), data("Hall")))
+    val standIn = assertNotNull(p.forAppDataNow(queries("keynote"), data("Hall"), lessSpecific = true))
+    assertEquals("tile-default", standIn.plan.template.entry.designId)
+    p.forAppData(queries("keynote"), data("Hall"))
+    assertEquals("tile-keynote", assertNotNull(p.forAppDataNow(queries("keynote"), data("Hall"), lessSpecific = true)).plan.template.entry.designId)
+  }
+
+  @Test fun aPreparedSlotIsPlannedFromMemoryBeforeAnyPlan() = runTest {
+    val p = SlotPlanner(repo(keynote), {}, { 1_000 })
+    assertEquals("tile-default", p.prepareAppData(listOf(query))?.entry?.designId)
+    assertEquals("tile-default", assertNotNull(p.forAppDataNow(queries("talk-9"), data("Hall"))).plan.template.entry.designId)
+  }
+
+  @Test fun anArmsPlanIsRememberedWithItsArmUntilTheExperimentEnds() = runTest {
+    var now = 1_000L
+    val ab = Experiment(
+      "tile-look", listOf(Arm("retro", 1, designs = mapOf("live/status-tile@1" to "tile-retro"))), endEpochMs = 5_000,
+    )
+    val catalog = m.copy(
+      designs = m.designs.map { if (it.id == "tile-retro") it.copy(install = InstallPolicy.Always) else it },
+      experiments = listOf(ab),
+    )
+    val r = repo(catalog) { now }
+    val experiments = Experiments({ r.current() }, { DecisionContext(now, "android", "en", 1, "user") })
+    val p = SlotPlanner(r, experiments.sink, { now }, experiments)
+    val usual = assertIs<PlanResult.Ready>(p.forAppData(query, data("Hall")))
+    assertEquals("tile-retro", usual.plan.template.entry.designId)
+    val memory = assertNotNull(p.forAppDataNow(query, data("Kitchen")))
+    assertEquals(usual.plan.template, memory.plan.template)
+    assertEquals(mapOf("tile-look" to "retro"), memory.plan.experiments)
+    // When the experiment ends the arm no longer applies: plan the usual way.
+    now = 5_000
     assertNull(p.forAppDataNow(query, data("Hall")))
   }
 }

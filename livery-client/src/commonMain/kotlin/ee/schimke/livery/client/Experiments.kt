@@ -108,6 +108,19 @@ class Experiments(
     return designArm(manifest()?.experiments.orEmpty(), contract, ctx) { e -> armOf(e, ctx)?.id }
   }
 
+  /**
+   * The next time [designFor] for [contract] may answer differently as time passes: the earliest start or end, after now, of an
+   * experiment with an arm that names a design for it; null when none is due. What a plan remembered with its arm holds until.
+   */
+  internal suspend fun changesAfter(contract: String): Long? {
+    val now = context().nowEpochMs
+    return manifest()?.experiments.orEmpty()
+      .filter { e -> e.arms.any { contract in it.designs } }
+      .flatMap { listOfNotNull(it.startEpochMs, it.endEpochMs) }
+      .filter { it > now }
+      .minOrNull()
+  }
+
   /** Reports the exposure once per experiment and arm for this [Experiments]. */
   fun exposed(experiment: String, arm: String, atEpochMs: Long, placement: String? = null, designId: String? = null) {
     val key = experiment to arm

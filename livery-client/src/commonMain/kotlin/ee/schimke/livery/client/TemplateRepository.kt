@@ -171,6 +171,20 @@ class TemplateRepository(
   suspend fun theme(id: String): Bindings? =
     current()?.themes?.firstOrNull { it.id == id }?.let { Bindings(it.values) }
 
+  /**
+   * Contract → every tag (name to value) a live design or template of it carries, in the downloaded catalog and the bundled
+   * one: a query with a tag outside this set chooses nothing ([TemplateSelector.eligible] matches every tag).
+   */
+  internal suspend fun carriedTags(): Map<String, Set<Pair<String, String>>> {
+    val tags = mutableMapOf<String, MutableSet<Pair<String, String>>>()
+    for (m in listOfNotNull(usable(), bundledManifest())) {
+      val live = m.designs.filterNot { it.revoked }.associateBy { it.id }
+      for (d in live.values) tags.getOrPut(d.contract) { mutableSetOf() } += d.tags.toList()
+      for (t in m.templates) if (!t.revoked && t.designId in live) tags.getOrPut(t.contract) { mutableSetOf() } += t.tags.toList()
+    }
+    return tags
+  }
+
   private suspend fun loadCachedLocked(): Manifest? {
     current?.let { return it }
     val text = kv.get(k("manifest")) ?: return null

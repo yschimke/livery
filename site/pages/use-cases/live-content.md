@@ -59,6 +59,9 @@ planner.forAppData(
 )
 ```
 
+`planner.forAppDataNow(queries, data, lessSpecific = true)` plans from memory: an item with no design of its own draws in the
+frame it appears, as every other does, and one with its own draws the usual design until its own has been planned.
+
 Give each tagged design a variant of its own (`variant = "track"`), so the plain query's `default`
 design still wins for every other item. See [PROTOCOL.md §5.4](https://github.com/yschimke/livery/blob/main/docs/PROTOCOL.md#54-most-specific-first).
 

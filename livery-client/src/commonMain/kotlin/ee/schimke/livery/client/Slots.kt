@@ -60,35 +60,92 @@ class SlotPlanner(
   private val clock: Clock,
   private val experiments: Experiments? = null,
 ) {
-  /** The templates the plain choice for a query resolved to, and the catalog revision they were resolved at: what [forAppDataNow] plans from. */
-  private val resolved = AtomicReference<Map<TemplateQuery, Resolved>>(emptyMap())
+  /**
+   * What each kind of slot chose, and the catalog revision and deadline it holds until: what [forAppDataNow] plans from. A kind
+   * is its queries as [Carried.kind] reduces them.
+   */
+  private val chosen = AtomicReference<Map<List<TemplateQuery>, Chosen>>(emptyMap())
 
-  private fun keepResolved(query: TemplateQuery, revision: Long, deadline: Long, template: LoadedTemplate) {
+  /** The tags the catalog's live designs carry, per contract, at one revision: what reduces queries to a kind. */
+  private val carried = AtomicReference<Carried?>(null)
+
+  private fun keep(kind: List<TemplateQuery>, choice: Chosen) {
     while (true) {
-      val current = resolved.load()
-      val next = LinkedHashMap<TemplateQuery, Resolved>(current.size + 1)
+      val current = chosen.load()
+      val next = LinkedHashMap<List<TemplateQuery>, Chosen>(current.size + 1)
       next.putAll(current)
-      next.remove(query)
-      next[query] = Resolved(revision, deadline, template)
-      while (next.size > MAX_RESOLVED) next.remove(next.keys.first())
-      if (resolved.compareAndSet(current, next)) return
+      next.remove(kind)
+      next[kind] = choice
+      while (next.size > MAX_CHOSEN) next.remove(next.keys.first())
+      if (chosen.compareAndSet(current, next)) return
     }
   }
 
+  /** The tags the catalog carries at [revision], read once per revision. */
+  private suspend fun carried(revision: Long): Carried =
+    carried.load()?.takeIf { it.revision == revision } ?: Carried(revision, repository.carriedTags()).also { carried.store(it) }
+
   /**
    * [forAppData] from memory, for [LiverySlot]'s `planNow`: the plan when the template [query] chooses is already known at this
-   * catalog revision (an earlier plan for the query resolved it) and [data] fits its contract, otherwise null. It never
-   * suspends and reads nothing from the disk, so a slot can plan new data in the composition that has it and draw it in that
-   * frame, not a frame later. Null means "plan the usual way": the first plan of a query, a catalog change, data the contract
-   * rejects (the usual plan reports it), or a planner with [experiments] and a query that names no design (an arm may pick one).
+   * catalog revision, otherwise null. See [forAppDataNow] with queries.
    */
-  fun forAppDataNow(query: TemplateQuery, data: JsonObject, extra: Bindings = Bindings.EMPTY, decisionId: String? = null): PlanResult.Ready? {
-    if (experiments != null && query.designId == null) return null
-    val (revision, deadline, template) = resolved.load()[query] ?: return null
-    if (revision != repository.revision.value || clock.nowEpochMs() >= deadline) return null
+  fun forAppDataNow(query: TemplateQuery, data: JsonObject, extra: Bindings = Bindings.EMPTY, decisionId: String? = null): PlanResult.Ready? =
+    forAppDataNow(listOf(query), data, extra, decisionId)
+
+  /**
+   * [forAppData] for [queries] from memory, for [LiverySlot]'s `planNow`: the plan when a slot of the same kind was planned (or
+   * [prepareAppData]) at this catalog revision and [data] fits its contract, otherwise null. It never suspends and reads nothing
+   * from the disk, so a slot can plan new data in the composition that has it and draw it in that frame, not a frame later: a card
+   * scrolling into a list draws its design, not the app's fallback while it plans.
+   *
+   * A slot's kind is its queries less those no template can answer: a query whose tags no live design or template of the
+   * contract carries chooses nothing, so a card asking first for a design made for its own item (`session=<id>`) is the same
+   * kind as every other card when the catalog has none for it. A plan an experiment's arm shaped is remembered with its arm,
+   * until the next start or end of an experiment over the contract.
+   *
+   * With [lessSpecific], a kind not planned yet draws the nearest less specific kind that was: the queries without their most
+   * specific first. A card made for its own item (a keynote's) then draws the slot's usual design for the frames its own takes
+   * to plan, never the app's fallback, and changes to its own when the usual plan, which still runs, has it ready.
+   *
+   * Null means "plan the usual way": no plan of the kind yet, a catalog change or one that aged out, or data the contract
+   * rejects (the usual plan reports it). The plan assumes the experiment context it was planned in; the usual plan behind it
+   * replaces it when that changed.
+   */
+  fun forAppDataNow(
+    queries: List<TemplateQuery>,
+    data: JsonObject,
+    extra: Bindings = Bindings.EMPTY,
+    decisionId: String? = null,
+    lessSpecific: Boolean = false,
+  ): PlanResult.Ready? {
+    if (queries.isEmpty()) return null
+    val revision = repository.revision.value
+    val tags = carried.load()?.takeIf { it.revision == revision } ?: return null
+    val kind = tags.kind(queries)
+    val known = chosen.load()
+    val now = clock.nowEpochMs()
+    val candidates = if (lessSpecific) kind.indices.map { kind.subList(it, kind.size) } else listOf(kind)
+    val choice = candidates.firstNotNullOfOrNull { k -> known[k]?.takeIf { it.revision == revision && now < it.deadline } } ?: return null
+    val template = choice.template
     val contract = template.contract ?: return null
     val bound = ContractBinder.bind(contract, data) as? BindResult.Ok ?: return null
-    return PlanResult.Ready(RenderPlan(template, contract, bound.bindings + extra, null, null, emptyMap(), decisionId))
+    return PlanResult.Ready(RenderPlan(template, contract, bound.bindings + extra, null, null, choice.arms, decisionId))
+  }
+
+  /**
+   * Chooses, without data, the template [forAppData] would draw for [queries], and remembers it for [forAppDataNow]: for a slot
+   * a screen is about to show (a page's header), so its first frame is its design, not the app's fallback. Returns the template,
+   * for the host to ready ([LiveryResources.readyToDraw]), or null when none would draw.
+   */
+  suspend fun prepareAppData(queries: List<TemplateQuery>): LoadedTemplate? {
+    require(queries.isNotEmpty()) { "no queries" }
+    require(queries.all { it.contract == queries[0].contract }) { "queries for more than one contract" }
+    val revision = repository.revision.value
+    val kind = carried(revision).kind(queries)
+    val found = repository.resolveFirst(queries)
+    val choice = choose(found?.let { queries[it.index] } ?: queries.last(), found?.value) ?: return null
+    keep(kind, choice.copy(revision = revision))
+    return choice.template
   }
 
   /**
@@ -97,7 +154,7 @@ class SlotPlanner(
    * component's `a2ui:<surfaceId>/<componentId>`); no decision placed it.
    */
   suspend fun forAppData(query: TemplateQuery, data: JsonObject, extra: Bindings = Bindings.EMPTY, decisionId: String? = null): PlanResult =
-    LiveryTrace.async({ "livery:plan:${query.designId ?: query.contract}" }) { appData(query, null, data, extra, decisionId) }
+    LiveryTrace.async({ "livery:plan:${query.designId ?: query.contract}" }) { planAppData(listOf(query), data, extra, decisionId) }
 
   /**
    * App-owned data for a slot that prefers a more specific design: [queries], most specific first
@@ -111,35 +168,40 @@ class SlotPlanner(
   private suspend fun planAppData(queries: List<TemplateQuery>, data: JsonObject, extra: Bindings, decisionId: String?): PlanResult {
     require(queries.isNotEmpty()) { "no queries" }
     require(queries.all { it.contract == queries[0].contract }) { "queries for more than one contract" }
+    val revision = repository.revision.value
+    val kind = carried(revision).kind(queries)
     // Nothing automatic for any query: the plain one still draws an arm's design that only an arm
-    // may pick (`automatic = false`), exactly as forAppData(query) does.
-    val found = repository.resolveFirst(queries) ?: return appData(queries.last(), null, data, extra, decisionId)
-    return appData(queries[found.index], found.value, data, extra, decisionId)
+    // may pick (`automatic = false`), exactly as a single query does.
+    val found = repository.resolveFirst(queries)
+    val query = found?.let { queries[it.index] } ?: queries.last()
+    val choice = choose(query, found?.value) ?: return fallback(query, "no template", null, decisionId)
+    keep(kind, choice.copy(revision = revision))
+    return plan(choice.template, data, extra, null, null, choice.arms, decisionId)
   }
 
-  /** [forAppData] for [query], whose usual choice is [resolved] when the caller already has it. */
-  private suspend fun appData(query: TemplateQuery, resolved: LoadedTemplate?, data: JsonObject, extra: Bindings, decisionId: String?): PlanResult {
-    val revision = repository.revision.value
+  /**
+   * The template for [query], whose usual choice is [resolved] when the caller already has it, with the experiment arm that
+   * chose it; null when none would draw.
+   */
+  private suspend fun choose(query: TemplateQuery, resolved: LoadedTemplate?): Chosen? {
     val usual = suspend { resolved ?: repository.resolve(query) }
     val arm = if (query.designId == null) experiments?.designFor(query.contract) else null
+    // Until the catalog ages out, or an experiment over the contract starts or ends (its arm may change).
+    val deadline = minOf(repository.validUntilEpochMs(), experiments?.changesAfter(query.contract) ?: Long.MAX_VALUE)
     val design = arm?.designId
     if (arm != null && design == null) {
       // An arm without a design (a control) draws the usual choice, tagged with its arm.
-      val t = usual() ?: return fallback(query, "no template", null, decisionId)
-      return plan(t, data, extra, null, null, mapOf(arm.experiment to arm.arm), decisionId)
+      return usual()?.let { Chosen(0, deadline, it, mapOf(arm.experiment to arm.arm)) }
     }
     // An arm's design is automatic selection: never a skin nobody installed (AGENTS.md).
     if (arm != null && design != null && repository.automaticallySelectable(design)) {
       // The arm's design, when it has a template for this slot; otherwise the usual choice, and the
       // user wasn't exposed to the arm here.
       repository.resolve(query.copy(designId = design))?.takeIf { it.entry.designId == design }?.let { t ->
-        return plan(t, data, extra, null, null, mapOf(arm.experiment to arm.arm), decisionId)
+        return Chosen(0, deadline, t, mapOf(arm.experiment to arm.arm))
       }
     }
-    val t = usual() ?: return fallback(query, "no template", null, decisionId)
-    // The plain choice, for forAppDataNow: only when no arm could have decided otherwise.
-    if (arm == null) keepResolved(query, revision, repository.validUntilEpochMs(), t)
-    return plan(t, data, extra, null, null, decisionId = decisionId)
+    return usual()?.let { Chosen(0, deadline, it, emptyMap()) }
   }
 
   /** The server's exact choice and data; [decisionId] also overrides planner error/fallback events. */
@@ -215,7 +277,19 @@ class ActionRouter(
   }
 }
 
-private const val MAX_RESOLVED = 16
+private const val MAX_CHOSEN = 64
 
-/** A remembered choice: the catalog revision and age deadline it holds until, and the template. */
-private data class Resolved(val revision: Long, val deadlineEpochMs: Long, val template: LoadedTemplate)
+/** A kind of slot's choice: the catalog revision and deadline it holds until, the template, and the arms that chose it. */
+private data class Chosen(val revision: Long, val deadline: Long, val template: LoadedTemplate, val arms: Map<String, String>)
+
+/** The tags (name to value) each contract's live designs and templates carry, at one catalog revision. */
+private class Carried(val revision: Long, private val tags: Map<String, Set<Pair<String, String>>>) {
+  /**
+   * [queries] less those no template can answer: a query naming no design whose tags are not all carried by the contract's
+   * designs and templates (a template matches only with every tag, on it or its design) chooses nothing, here or in
+   * [TemplateRepository.resolveFirst].
+   */
+  fun kind(queries: List<TemplateQuery>): List<TemplateQuery> = queries.filter { q ->
+    q.designId != null || q.tags.isEmpty() || tags[q.contract].orEmpty().let { have -> q.tags.all { (k, v) -> (k to v) in have } }
+  }
+}
