@@ -191,6 +191,12 @@ slot ready before its screen opens (a detail page's header), <code>planner.prepa
 data and returns it, for <code>LiveryResources.readyToDraw</code>. With <code>lessSpecific = true</code>, a card whose own design was not planned yet
 (a keynote's) draws the slot's usual design for those frames rather than your fallback, and changes to its own when it is ready.</p>
 <p><code>PagingActivity</code> in <a href="https://github.com/yschimke/livery/tree/main/livery-baselineprofile/host"><code>livery-baselineprofile/host</code></a> is a working example.</p>
+<p><strong>See what waits (development only).</strong> Reading templates, fetching and preparing them is usually too quick to see, so a
+frame that waits on it is easy to miss. In a debug build, set <code>LiveryDevOptions.backgroundDelay = 500.milliseconds</code> to add
+that much to each piece of background work Livery does that isn't already in memory: reading a template's or an asset's
+bytes, each fetch, preparing a document, loading a remote or app image. Nothing on the main thread or in composition is
+delayed, so a card that should draw from memory still draws on its first frame, and whatever you now see flash (a
+placeholder, your fallback, one design replaced by another) is a path that waited.</p>
 <p><strong>Emoji load after the first screen (Android).</strong> Compose's text brings in <code>androidx.emoji2</code>, whose
 initializer runs at process start, on the main thread, before the first frame. Livery's manifest turns
 it off, and Livery loads emoji itself, off the main thread, two frames after the app's first template
