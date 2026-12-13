@@ -37,6 +37,17 @@ import ee.schimke.composeai.rcwidget.creation.toCaptureProfile
 import ee.schimke.livery.capture.CatalogContracts
 import ee.schimke.livery.protocol.Surfaces
 import ee.schimke.livery.protocol.Target
+import ee.schimke.composeai.rccreation.compose.layout.RemoteRow
+import ee.schimke.composeai.rcplayer.edit.RcDisplay
+import ee.schimke.composeai.rcplayer.protocol.RcColumnLayout
+import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
+import ee.schimke.composeai.rcplayer.protocol.RcRowLayout
+import ee.schimke.composeai.rcwidget.RcWearContainerType
+import ee.schimke.composeai.rcwidget.RcWearHost
+import ee.schimke.livery.client.Bindings
+import ee.schimke.livery.instantiate.InstantiateResult
+import ee.schimke.livery.instantiate.TemplateInstantiator
+import kotlin.test.assertIs
 import okio.ByteString
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -110,6 +121,37 @@ class WidgetTargetsTest {
     assertEquals(listOf("toggle"), widget.emits)
     assertEquals(RcHeaderValue.IntValue(RcProfiles.PROFILE_WEAR_WIDGETS), header(widget.bytes)[14])
     assertTrue(RcOpcodes.CORE_TEXT in opcodes(widget.bytes), "Glance Wear's allow-list keeps CoreText (a launcher's does not)")
+  }
+
+  /**
+   * A Wear capture lays out at 160 dpi with the watch's density as an expression, so a spaced
+   * column's or row's `spacedBy` reads the density; Glance Wear's player reads only a literal there.
+   * Instantiating for a watch writes the spacing for its display, so the document still plays.
+   */
+  @Test fun aSpacedWearCaptureIsInstantiatedWithLiteralSpacing() = runBlocking {
+    val spaced = LiveryCapture.capture(wear, 200, 100) {
+      val v = LiveryValues(contract)
+      RemoteColumn(RemoteModifier.fillMaxSize().clickable(v.action("toggle")), verticalArrangement = RemoteArrangement.spacedBy(1.rdp)) {
+        RemoteText(v.string("name"), color = Color.White.rc)
+        RemoteRow(horizontalArrangement = RemoteArrangement.spacedBy(6.rdp)) {
+          RemoteText(v.string("state"), color = v.color("theme.primary", Color(0xFFD0BCFF)))
+          RemoteText(v.string("name"), color = Color.White.rc)
+        }
+      }
+    }
+    assertTrue(spacings(decode(spaced.bytes)).any { it.isNaNEncoded }, "the capture spaces its layouts by the density")
+    val frame = RcWearHost.Pixel.frame(RcWearContainerType.SMALL)
+    val out = TemplateInstantiator { _, _, _ -> null }.instantiateForWear(spaced.bytes, Bindings.EMPTY, frame, RcDisplay(2f, 1f))
+    val ok = assertIs<InstantiateResult.Ok>(out, "$out")
+    assertEquals(listOf(2f, 12f), spacings(decode(ok.bytes)).map { it.value }, "1 dp and 6 dp at the watch's density")
+  }
+
+  private fun spacings(d: RcDocument): List<RcFloatWord> = d.operations.mapNotNull {
+    when (it) {
+      is RcColumnLayout -> it.spacedBy
+      is RcRowLayout -> it.spacedBy
+      else -> null
+    }
   }
 
   private fun message(block: () -> Unit): String? {
