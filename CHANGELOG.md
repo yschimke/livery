@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.31.0](https://github.com/yschimke/livery/compare/v0.30.0...v0.31.0) (2026-12-13)
+
+
+### Features
+
+* **client:** a development delay for background work, to make waits visible ([#241](https://github.com/yschimke/livery/issues/241)) ([0f90b38](https://github.com/yschimke/livery/commit/0f90b38722fbe978bfa3a12db18f3e2faa98026f))
+* **client:** plan most-specific-first slots and experiment arms from memory ([#240](https://github.com/yschimke/livery/issues/240)) ([0347194](https://github.com/yschimke/livery/commit/0347194f65b14d04b5dfee7fb58c1b7b9a861a79))
+* **client:** prepare every tagged design, so an item's own draws on its first frame ([#244](https://github.com/yschimke/livery/issues/244)) ([963f8eb](https://github.com/yschimke/livery/commit/963f8eb77f38bfb56b9752209dc27d8f9ca1a6a9))
+* **compose:** warm a whole catalog, for a splash screen to wait on ([#245](https://github.com/yschimke/livery/issues/245)) ([b68b764](https://github.com/yschimke/livery/commit/b68b764bd1b213534d059f03f7562040f37f1d14))
+
+
+### Bug Fixes
+
+* **compose:** skip the development delay for an already-prepared template ([#243](https://github.com/yschimke/livery/issues/243)) ([9d922af](https://github.com/yschimke/livery/commit/9d922af22615098928f3e632ea601fde5ff2b479))
+
 ## [0.30.0](https://github.com/yschimke/livery/compare/v0.29.0...v0.30.0) (2026-12-11)
 
 
