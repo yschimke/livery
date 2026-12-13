@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.32.0](https://github.com/yschimke/livery/compare/v0.31.0...v0.32.0) (2026-12-13)
+
+
+### Bug Fixes
+
+* **instantiate:** write a Wear widget's layout spacing as a literal for the watch ([#247](https://github.com/yschimke/livery/issues/247)) ([b6d1d78](https://github.com/yschimke/livery/commit/b6d1d78132293ec0c85c4c45de38f14dd9a54099))
+
 ## [0.31.0](https://github.com/yschimke/livery/compare/v0.30.0...v0.31.0) (2026-12-13)
 
 
