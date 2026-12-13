@@ -19,6 +19,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.livery.client.Bindings
 import ee.schimke.livery.client.ImageResolver
+import ee.schimke.livery.client.LiveryDevOptions
 import ee.schimke.livery.client.LiveryTrace
 import ee.schimke.livery.client.LoadedTemplate
 import ee.schimke.livery.client.PlanResult
@@ -107,7 +108,7 @@ class LiveryResources(
     LiveryTrace.async({ "livery:prepare:${template.entry.designId}" }) {
       try {
         // Off the caller's thread, as rc-players' preparation is: a card's effect runs on the main thread.
-        withContext(context) { player.prepare(template, display) }
+        withContext(context) { LiveryDevOptions.beforeBackgroundWork(); player.prepare(template, display) }
       } catch (e: CancellationException) {
         throw e
       } catch (_: Exception) {
@@ -216,7 +217,11 @@ class LiveryResources(
   ): RcPreparedDocument =
     // The document is decoded, linked and rewritten for the display by rc-players on [context]: the whole of
     // it is this section, whichever thread it runs on (the player's own spans, when bridged, nest inside it).
-    LiveryTrace.async({ "livery:prepare:${template.entry.designId}" }) { documents.prepare(playerBytes(template), display, context) }
+    LiveryTrace.async({ "livery:prepare:${template.entry.designId}" }) {
+      // Only work not already in memory is slowed (LiveryDevOptions).
+      if (preparedNow(template, display) == null) LiveryDevOptions.beforeBackgroundWork()
+      documents.prepare(playerBytes(template), display, context)
+    }
 
   /**
    * [prepare], or null for a template that cannot be played, which is remembered ([cannotPlay])

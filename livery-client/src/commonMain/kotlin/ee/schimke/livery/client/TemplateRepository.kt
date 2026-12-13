@@ -88,19 +88,24 @@ sealed interface RefreshResult {
  */
 class TemplateRepository(
   private val source: CatalogSource,
-  private val fetcher: Fetcher,
+  fetcher: Fetcher,
   private val crypto: Crypto,
   trust: TrustPolicy,
-  private val blobs: BlobStore,
+  blobs: BlobStore,
   private val kv: KeyValueStore,
   private val clock: Clock,
   private val targets: List<PlayerCapabilities>,
-  private val bundled: Bundled? = null,
+  bundled: Bundled? = null,
   private val json: Json = DefaultJson,
   /** How many templates' bytes are kept in memory by hash, so planning a card again reads nothing. */
   memoizedDocuments: Int = 16,
 ) {
   private val documents = DocumentMemo(memoizedDocuments)
+
+  // Bytes read and fetched, each after LiveryDevOptions.backgroundDelay (none by default).
+  private val fetcher: Fetcher = DevDelayedFetcher(fetcher)
+  private val blobs: BlobStore = DevDelayedBlobStore(blobs)
+  private val bundled: Bundled? = bundled?.let { b -> Bundled({ b.manifest }) { sha -> LiveryDevOptions.beforeBackgroundWork(); b.read(sha) } }
 
   /** [load]'s bytes for [sha256], read once and then kept: a template's bytes never change under its hash. */
   private suspend fun documentBytes(sha256: String, load: suspend () -> ByteString?): ByteString? =

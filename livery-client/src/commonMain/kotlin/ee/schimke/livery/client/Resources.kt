@@ -32,7 +32,7 @@ class ImageResolver(
     when (val ref = ImageRef.parse(value)) {
       null -> null
       is ImageRef.Asset -> repository.asset(ref.sha256)
-      is ImageRef.App -> app?.invoke(ref.key, widthPx, heightPx)
+      is ImageRef.App -> app?.let { LiveryDevOptions.beforeBackgroundWork(); it(ref.key, widthPx, heightPx) }
       is ImageRef.Remote -> remote(ref.url, widthPx, heightPx)
     }
 
@@ -55,6 +55,7 @@ class ImageResolver(
     val key = crypto.sha256Hex(target.encodeUtf8())
     cache.get(key)?.let { return it }
     if (!network) return null
+    LiveryDevOptions.beforeBackgroundWork()
     val r = fetcher.get(target, null, maxBytes.toLong()) { to -> redirectAllowed(proxy, directHosts, target, to) } as? FetchResult.Ok ?: return null
     cache.put(key, r.bytes)
     return r.bytes

@@ -181,6 +181,13 @@ rejects), and the slot then plans the usual way.
 
 `PagingActivity` in [`livery-baselineprofile/host`](https://github.com/yschimke/livery/tree/main/livery-baselineprofile/host) is a working example.
 
+**See what waits (development only).** Reading templates, fetching and preparing them is usually too quick to see, so a
+frame that waits on it is easy to miss. In a debug build, set `LiveryDevOptions.backgroundDelay = 500.milliseconds` to add
+that much to each piece of background work Livery does that isn't already in memory: reading a template's or an asset's
+bytes, each fetch, preparing a document, loading a remote or app image. Nothing on the main thread or in composition is
+delayed, so a card that should draw from memory still draws on its first frame, and whatever you now see flash (a
+placeholder, your fallback, one design replaced by another) is a path that waited.
+
 **Emoji load after the first screen (Android).** Compose's text brings in `androidx.emoji2`, whose
 initializer runs at process start, on the main thread, before the first frame. Livery's manifest turns
 it off, and Livery loads emoji itself, off the main thread, two frames after the app's first template
