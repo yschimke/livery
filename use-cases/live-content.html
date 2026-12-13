@@ -91,6 +91,8 @@ and the plain query draws everything else.</p>
   data,
 )
 </code></pre>
+<p><code>planner.forAppDataNow(queries, data, lessSpecific = true)</code> plans from memory: an item with no design of its own draws in the
+frame it appears, as every other does, and one with its own draws the usual design until its own has been planned.</p>
 <p>Give each tagged design a variant of its own (<code>variant = "track"</code>), so the plain query's <code>default</code>
 design still wins for every other item. See <a href="https://github.com/yschimke/livery/blob/main/docs/PROTOCOL.md#54-most-specific-first">PROTOCOL.md §5.4</a>.</p>
 <h2 id="4-bundle-a-fallback-catalog">4. Bundle a fallback catalog<a class="headerlink" href="#4-bundle-a-fallback-catalog" title="Permanent link">#</a></h2>

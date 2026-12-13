@@ -180,8 +180,16 @@ such a slot ahead, <code>LiveryPrepareAhead</code>'s <code>key</code> is <code>L
 <p>New data lands a frame after it arrives by default: planning runs off the main thread. When the template is already in memory (it is
 after the first card of it), pass <code>planNow</code> and the slot draws the new answer in the frame the data arrives in:
 <code>LiverySlot(item = id, data = version, host = host, planNow = { planner.forAppDataNow(query, data) }) { planner.forAppData(query, data) }</code>.
-<code>forAppDataNow</code> plans from memory and returns null when it cannot (the first plan of a query, a changed catalog, data the contract
-rejects), and the slot then plans the usual way.</p>
+<code>forAppDataNow</code> plans from memory and returns null when it cannot (no plan of that kind of slot yet, a changed catalog, data the
+contract rejects), and the slot then plans the usual way. It answers for an experiment's arm too: a plan an arm shaped is
+remembered with its arm until an experiment over the contract starts or ends.</p>
+<p>The same memory draws a card scrolling into a list on its first frame: every card of a kind (the same queries) shares one
+choice, so the second card on is planned from memory. A slot that asks most specific first passes the same list to both:
+<code>planNow = { planner.forAppDataNow(queries, data) }</code>. A query no design carries the tags of chooses nothing, so a card asking
+first for a design of its own (<code>session=&lt;id&gt;</code>) is the same kind as every other card until the catalog has one for it. To have a
+slot ready before its screen opens (a detail page's header), <code>planner.prepareAppData(queries)</code> chooses its template without
+data and returns it, for <code>LiveryResources.readyToDraw</code>. With <code>lessSpecific = true</code>, a card whose own design was not planned yet
+(a keynote's) draws the slot's usual design for those frames rather than your fallback, and changes to its own when it is ready.</p>
 <p><code>PagingActivity</code> in <a href="https://github.com/yschimke/livery/tree/main/livery-baselineprofile/host"><code>livery-baselineprofile/host</code></a> is a working example.</p>
 <p><strong>Emoji load after the first screen (Android).</strong> Compose's text brings in <code>androidx.emoji2</code>, whose
 initializer runs at process start, on the main thread, before the first frame. Livery's manifest turns
