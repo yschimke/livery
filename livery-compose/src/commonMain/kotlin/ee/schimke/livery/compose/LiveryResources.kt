@@ -24,6 +24,7 @@ import ee.schimke.livery.client.LiveryTrace
 import ee.schimke.livery.client.LoadedTemplate
 import ee.schimke.livery.client.PlanResult
 import ee.schimke.livery.client.RenderPlan
+import ee.schimke.livery.client.SlotPlanner
 import ee.schimke.livery.client.TemplateQuery
 import ee.schimke.livery.client.TemplateRepository
 import ee.schimke.livery.protocol.AssetKind
@@ -313,6 +314,30 @@ class LiveryResources(
   suspend fun warm(queries: Iterable<TemplateQuery>, display: RcDisplay? = this.display) {
     coroutineScope {
       for (query in queries) launch { repository.resolve(query)?.let { readyToDraw(it, display) } }
+    }
+  }
+
+  /**
+   * Gets a catalog's designs ready before its screens show: for each of [queries] (a kind of slot's plain query), the template
+   * it chooses and that of every design the catalog has for one of its items ([SlotPlanner.prepareTagged]), each prepared with
+   * its fonts in memory. Slots that then plan from memory (`planNow = { planner.forAppDataNow(queries, data) }`) draw their
+   * designs on their first frame, an item with a design of its own (a keynote's) included, not only kinds already planned.
+   *
+   * For a splash screen, run it in [startup], whose time limit bounds the wait:
+   * `resources.startup(lifecycleScope) { warmCatalog(planner, queries) }`. Call it again when the catalog changes
+   * (`repository.revision`): what it prepared holds for one revision. Returns the templates it readied.
+   */
+  suspend fun warmCatalog(
+    planner: SlotPlanner,
+    queries: Iterable<TemplateQuery>,
+    display: RcDisplay? = this.display,
+  ): List<LoadedTemplate> = LiveryTrace.async({ "livery:warm-catalog" }) {
+    coroutineScope {
+      val chosen = queries.map { query -> async { planner.prepareTagged(query) } }.flatMap { it.await() }
+        // A document once per set of assets: designs sharing a document's bytes can still differ in their fonts.
+        .distinctBy { it.entry.sha256 to it.assets }
+      chosen.map { template -> launch { readyToDraw(template, display) } }.forEach { it.join() }
+      chosen
     }
   }
 
