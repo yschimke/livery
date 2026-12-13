@@ -204,6 +204,24 @@ class PlanNowTest {
     assertEquals("tile-keynote", assertNotNull(p.forAppDataNow(queries("keynote"), data("Main"))).plan.template.entry.designId)
   }
 
+  @Test fun anArmsOwnDocumentForATagIsReturnedToReady() = runTest {
+    // The arm's design is picked only by the arm (not automatic), and has a document of its own for keynotes.
+    val ab = Experiment("tile-look", listOf(Arm("retro", 1, designs = mapOf("live/status-tile@1" to "tile-retro"))), endEpochMs = 5_000)
+    val catalog = m.copy(
+      designs = m.designs.map { if (it.id == "tile-retro") it.copy(install = InstallPolicy.Always, automatic = false) else it },
+      templates = m.templates + Fx.entry("tile-retro", "keynote-v7", Fx.inAppV7).copy(tags = mapOf("item" to "keynote")),
+      experiments = listOf(ab),
+    )
+    val r = repo(catalog)
+    val experiments = Experiments({ r.current() }, { DecisionContext(1_000, "android", "en", 1, "user") })
+    val p = SlotPlanner(r, experiments.sink, { 1_000 }, experiments)
+    val ready = p.prepareTagged(query)
+    // A slot asking only for keynotes draws the arm's keynote document: it was readied with the rest.
+    val keynoteOnly = assertNotNull(p.forAppDataNow(listOf(query.copy(tags = mapOf("item" to "keynote"))), data("Main")))
+    assertEquals(FakeCrypto.sha(Fx.blob("keynote-v7")), keynoteOnly.plan.template.entry.sha256)
+    assertEquals(true, ready.any { it.entry.sha256 == keynoteOnly.plan.template.entry.sha256 }, "readied: ${ready.map { it.entry.designId }}")
+  }
+
   @Test fun anArmsPlanIsRememberedWithItsArmUntilTheExperimentEnds() = runTest {
     var now = 1_000L
     val ab = Experiment(
