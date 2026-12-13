@@ -1,5 +1,6 @@
 package ee.schimke.livery.client
 
+import ee.schimke.livery.protocol.AssetEntry
 import ee.schimke.livery.protocol.Contract
 import ee.schimke.livery.protocol.Decision
 import ee.schimke.livery.protocol.FeedItem
@@ -182,17 +183,19 @@ class SlotPlanner(
   suspend fun prepareTagged(query: TemplateQuery): List<LoadedTemplate> {
     val revision = repository.revision.value
     val carried = carried(revision)
-    val variants = listOf(query) + carried.of(query.contract)
+    // [query] last: the answers are bounded, oldest out first, and every slot of the kind needs its answer.
+    val variants = carried.of(query.contract)
       .filter { (name, _) -> name !in query.tags }
-      .map { (name, value) -> query.copy(tags = query.tags + (name to value)) }
-    val ready = LinkedHashMap<String, LoadedTemplate>()
+      .map { (name, value) -> query.copy(tags = query.tags + (name to value)) } + query
+    // Each document once per set of assets it draws with: two designs can share a document's bytes but not its fonts.
+    val ready = LinkedHashMap<Pair<String, List<AssetEntry>>, LoadedTemplate>()
     for (q in variants) {
       val found = repository.resolve(q)
       val choice = choose(q, found)?.copy(revision = revision)
       // A query with no template of its own still answers: a slot asking for it draws the next query's choice.
       val deadline = choice?.deadline ?: minOf(repository.validUntilEpochMs(), experiments?.changesAfter(q.contract) ?: Long.MAX_VALUE)
       answer(q, Answer(revision, deadline, found != null, found?.origin == LoadedTemplate.Origin.Bundled, choice))
-      if (found != null || q == query) choice?.template?.let { ready.getOrPut(it.entry.sha256) { it } }
+      if (found != null || q == query) choice?.template?.let { ready.getOrPut(it.entry.sha256 to it.assets) { it } }
     }
     return ready.values.toList()
   }
@@ -207,8 +210,14 @@ class SlotPlanner(
   private fun composed(kind: List<TemplateQuery>, last: TemplateQuery, revision: Long, now: Long): Chosen? {
     val known = answers.load()
     fun valid(q: TemplateQuery) = known[q]?.takeIf { it.revision == revision && now < it.deadline }
-    val each = kind.map { valid(it) ?: return null }
-    (each.firstOrNull { it.found && !it.bundled } ?: each.firstOrNull { it.found })?.let { return it.choice }
+    // Only the queries before the answer need answers: the first the downloaded catalog has decides at once.
+    val each = ArrayList<Answer>(kind.size)
+    for (q in kind) {
+      val a = valid(q) ?: return null
+      if (a.found && !a.bundled) return a.choice
+      each += a
+    }
+    each.firstOrNull { it.found }?.let { return it.choice }
     return valid(last)?.choice
   }
 
