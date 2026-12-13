@@ -136,6 +136,32 @@ class PlanNowTest {
     assertEquals("tile-keynote", assertIs<PlanResult.Ready>(p.forAppData(queries("keynote"), data("Main"))).plan.template.entry.designId)
   }
 
+  @Test fun aDownloadedUsualDesignWinsOverABundledItemsOwnAsInTheUsualPlan() = runTest {
+    // Downloaded: only the usual design. Bundled: a keynote design too. The downloaded catalog answers every query first.
+    val downloadedManifest = m.copy(serial = m.serial + 1)
+    val json = kotlinx.serialization.json.Json { encodeDefaults = false }
+    val names = listOf("default-v7", "retro-v7", "keynote-v7")
+    fun blob(sha: String) = names.map(Fx::blob).firstOrNull { FakeCrypto.sha(it) == sha }
+    val fetcher = Fetcher { url, _ ->
+      when {
+        url.endsWith("manifest.json") ->
+          FetchResult.Ok(json.encodeToString(Manifest.serializer(), downloadedManifest).encodeToByteArray().let { okio.ByteString.Companion.run { it.toByteString() } }, "e")
+        else -> blob(url.substringAfterLast('/').removeSuffix(".rc"))?.let { FetchResult.Ok(it, null) } ?: FetchResult.Failed(404, "no blob")
+      }
+    }
+    val r = TemplateRepository(
+      StaticSource("https://cdn.example/c"), fetcher, FakeCrypto, TrustPolicy.AllowUnsigned,
+      MemoryBlobStore(), MemoryKeyValueStore(), { 1_000 }, listOf(Fx.inApp),
+      TemplateRepository.Bundled(keynote) { sha -> blob(sha) },
+    )
+    assertIs<RefreshResult.Updated>(r.refresh())
+    val p = SlotPlanner(r, {}, { 1_000 })
+    p.prepareTagged(query)
+    val usual = assertIs<PlanResult.Ready>(SlotPlanner(r, {}, { 1_000 }).forAppData(queries("keynote"), data("Main")))
+    assertEquals("tile-default", usual.plan.template.entry.designId)
+    assertEquals(usual.plan.template, assertNotNull(p.forAppDataNow(queries("keynote"), data("Main"))).plan.template)
+  }
+
   @Test fun aTagAlreadyNamedIsNotReplacedWhenPreparing() = runTest {
     val p = SlotPlanner(repo(keynote), {}, { 1_000 })
     // A query for another item already names `item`: no variant swaps it for the keynote's.

@@ -191,24 +191,25 @@ class SlotPlanner(
       val choice = choose(q, found)?.copy(revision = revision)
       // A query with no template of its own still answers: a slot asking for it draws the next query's choice.
       val deadline = choice?.deadline ?: minOf(repository.validUntilEpochMs(), experiments?.changesAfter(q.contract) ?: Long.MAX_VALUE)
-      answer(q, Answer(revision, deadline, found != null, choice))
+      answer(q, Answer(revision, deadline, found != null, found?.origin == LoadedTemplate.Origin.Bundled, choice))
       if (found != null || q == query) choice?.template?.let { ready.getOrPut(it.entry.sha256) { it } }
     }
     return ready.values.toList()
   }
 
   /**
-   * [kind]'s choice from the single queries [prepareTagged] answered, when every query up to the first with a template of its
-   * own was answered at [revision]: the choice [forAppData] makes for it, query by query. With none of its own, the slot's
-   * [last] query decides, as there; null when it wasn't answered.
+   * [kind]'s choice from the single queries [prepareTagged] answered, when every one of them was answered at [revision]: the
+   * choice [forAppData] makes for it. As in [TemplateRepository.resolveFirst], the downloaded catalog answers every query
+   * before the bundled one is asked: a query the downloaded catalog has wins over a more specific one only the bundled catalog
+   * has. A query answered from the downloaded catalog says nothing of the bundled one, which is never asked then. With no
+   * template for any, the slot's [last] query decides, as there; null when something wasn't answered.
    */
   private fun composed(kind: List<TemplateQuery>, last: TemplateQuery, revision: Long, now: Long): Chosen? {
     val known = answers.load()
-    for (q in kind) {
-      val a = known[q]?.takeIf { it.revision == revision && now < it.deadline } ?: return null
-      if (a.found) return a.choice
-    }
-    return known[last]?.takeIf { it.revision == revision && now < it.deadline }?.choice
+    fun valid(q: TemplateQuery) = known[q]?.takeIf { it.revision == revision && now < it.deadline }
+    val each = kind.map { valid(it) ?: return null }
+    (each.firstOrNull { it.found && !it.bundled } ?: each.firstOrNull { it.found })?.let { return it.choice }
+    return valid(last)?.choice
   }
 
   /**
@@ -347,8 +348,11 @@ private const val MAX_ANSWERS = 256
 /** A kind of slot's choice: the catalog revision and deadline it holds until, the template, and the arms that chose it. */
 private data class Chosen(val revision: Long, val deadline: Long, val template: LoadedTemplate, val arms: Map<String, String>)
 
-/** One query's answer from [SlotPlanner.prepareTagged]: whether it has a template of its own ([found]), and what it chooses. */
-private class Answer(val revision: Long, val deadline: Long, val found: Boolean, val choice: Chosen?)
+/**
+ * One query's answer from [SlotPlanner.prepareTagged]: whether it has a template of its own ([found]), from the bundled catalog
+ * only ([bundled]), and what it chooses.
+ */
+private class Answer(val revision: Long, val deadline: Long, val found: Boolean, val bundled: Boolean, val choice: Chosen?)
 
 /** The tags (name to value) each contract's live designs and templates carry, at one catalog revision. */
 private class Carried(val revision: Long, private val tags: Map<String, Set<Pair<String, String>>>) {
