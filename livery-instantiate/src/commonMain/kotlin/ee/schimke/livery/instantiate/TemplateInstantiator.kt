@@ -5,8 +5,13 @@ import okio.ByteString
 import ee.schimke.composeai.rcplayer.edit.RcDisplay
 import ee.schimke.composeai.rcplayer.edit.RcHardcodedValue
 import ee.schimke.composeai.rcplayer.edit.bitmapUrls
+import ee.schimke.composeai.rcplayer.edit.hardcodeLayoutSpacing
 import ee.schimke.composeai.rcplayer.edit.namedVariables
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
+import ee.schimke.composeai.rcplayer.protocol.RcSystemVariables
+import ee.schimke.composeai.rcplayer.protocol.RcRowLayout
+import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
+import ee.schimke.composeai.rcplayer.protocol.RcColumnLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcWireLimits
@@ -95,7 +100,7 @@ class TemplateInstantiator(
   ): InstantiateResult = attempt {
     val w = (frame.outerWidthDp * display.density).toInt()
     val h = (frame.outerHeightDp * display.density).toInt()
-    val baked = bake(template, bindings, w, h)
+    val baked = bake(template, bindings, w, h).literalLayoutSpacing(display)
     val adapted = RcWearTemplates.instantiate(baked, frame, display, containerArgb = containerArgb, header = header)
     if (!adapted.isPlayable) return@attempt InstantiateResult.Failed("not playable as a Wear widget: ${adapted.violations.take(3)}")
     val rewritten = WearActions.rewrite(adapted.document)
@@ -173,4 +178,26 @@ class TemplateInstantiator(
       }
     }
   }
+}
+
+/**
+ * This document with every column's and row's `spacedBy` written for [display]: Glance Wear's
+ * player reads only a literal there, and RcWearTemplates.instantiate leaves a capture's as it is.
+ * A capture lays out at 160 dpi, so `n.rdp` is `n * DENSITY` (an expression, which
+ * rc-player-edit's hardcodeLayoutSpacing folds) and `1.rdp` is the DENSITY variable itself (which
+ * it does not).
+ */
+internal fun RcDocument.literalLayoutSpacing(display: RcDisplay): RcDocument {
+  val folded = hardcodeLayoutSpacing(display.density, display.fontScale)
+  val density = RcFloatWord.literal(display.density)
+  fun RcFloatWord.isDensity() = isNaNEncoded && referencedId == RcSystemVariables.DENSITY
+  return folded.copy(
+    operations = folded.operations.map { op ->
+      when {
+        op is RcColumnLayout && op.spacedBy.isDensity() -> op.copy(spacedBy = density)
+        op is RcRowLayout && op.spacedBy.isDensity() -> op.copy(spacedBy = density)
+        else -> op
+      }
+    },
+  )
 }
