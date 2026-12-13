@@ -1,5 +1,6 @@
 package ee.schimke.livery.client
 
+import ee.schimke.livery.protocol.AssetEntry
 import ee.schimke.livery.protocol.Contract
 import ee.schimke.livery.protocol.Decision
 import ee.schimke.livery.protocol.FeedItem
@@ -69,6 +70,24 @@ class SlotPlanner(
   /** The tags the catalog's live designs carry, per contract, at one revision: what reduces queries to a kind. */
   private val carried = AtomicReference<Carried?>(null)
 
+  /**
+   * What single queries choose, from [prepareTagged]: whether each has a template of its own, and the choice it makes. What
+   * [forAppDataNow] composes a kind from when no slot of that kind was planned yet.
+   */
+  private val answers = AtomicReference<Map<TemplateQuery, Answer>>(emptyMap())
+
+  private fun answer(query: TemplateQuery, answer: Answer) {
+    while (true) {
+      val current = answers.load()
+      val next = LinkedHashMap<TemplateQuery, Answer>(current.size + 1)
+      next.putAll(current)
+      next.remove(query)
+      next[query] = answer
+      while (next.size > MAX_ANSWERS) next.remove(next.keys.first())
+      if (answers.compareAndSet(current, next)) return
+    }
+  }
+
   private fun keep(kind: List<TemplateQuery>, choice: Chosen) {
     while (true) {
       val current = chosen.load()
@@ -125,7 +144,9 @@ class SlotPlanner(
     val known = chosen.load()
     val now = clock.nowEpochMs()
     val candidates = if (lessSpecific) kind.indices.map { kind.subList(it, kind.size) } else listOf(kind)
-    val choice = candidates.firstNotNullOfOrNull { k -> known[k]?.takeIf { it.revision == revision && now < it.deadline } } ?: return null
+    val choice = candidates.firstNotNullOfOrNull { k ->
+      known[k]?.takeIf { it.revision == revision && now < it.deadline } ?: composed(k, queries.last(), revision, now)
+    } ?: return null
     val template = choice.template
     val contract = template.contract ?: return null
     val bound = ContractBinder.bind(contract, data) as? BindResult.Ok ?: return null
@@ -146,6 +167,59 @@ class SlotPlanner(
     val choice = choose(found?.let { queries[it.index] } ?: queries.last(), found?.value) ?: return null
     keep(kind, choice.copy(revision = revision))
     return choice.template
+  }
+
+  /**
+   * [prepareAppData] for [query] and for every design the catalog has for one tag more: [query] with each tag (name to value)
+   * a live design or template of its contract carries, beyond the tags [query] already names. Call it when a catalog loads or a
+   * screen is coming, for a slot that asks first for a design made for its item, then its track, then the usual one
+   * ([forAppData] with queries): afterwards [forAppDataNow] plans any such slot from memory, a keynote's card in the keynote's
+   * own design, not only the kinds of slot already planned.
+   *
+   * Returns the templates those queries choose, each once, for the host to ready ([LiveryResources.readyToDraw]); a tag whose
+   * query chooses nothing (its design is for another player) adds none. Once per catalog revision is enough: a refreshed
+   * catalog, an uninstall, or an experiment starting or ending over the contract means preparing again.
+   */
+  suspend fun prepareTagged(query: TemplateQuery): List<LoadedTemplate> {
+    val revision = repository.revision.value
+    val carried = carried(revision)
+    // [query] last: the answers are bounded, oldest out first, and every slot of the kind needs its answer.
+    val variants = carried.of(query.contract)
+      .filter { (name, _) -> name !in query.tags }
+      .map { (name, value) -> query.copy(tags = query.tags + (name to value)) } + query
+    // Each document once per set of assets it draws with: two designs can share a document's bytes but not its fonts.
+    val ready = LinkedHashMap<Pair<String, List<AssetEntry>>, LoadedTemplate>()
+    for (q in variants) {
+      val found = repository.resolve(q)
+      val choice = choose(q, found)?.copy(revision = revision)
+      // A query with no template of its own still answers: a slot asking for it draws the next query's choice.
+      val deadline = choice?.deadline ?: minOf(repository.validUntilEpochMs(), experiments?.changesAfter(q.contract) ?: Long.MAX_VALUE)
+      answer(q, Answer(revision, deadline, found != null, found?.origin == LoadedTemplate.Origin.Bundled, choice))
+      // Every choice, an arm's for a tag with no usual template of its own included: a slot asking only for it draws it.
+      choice?.template?.let { ready.getOrPut(it.entry.sha256 to it.assets) { it } }
+    }
+    return ready.values.toList()
+  }
+
+  /**
+   * [kind]'s choice from the single queries [prepareTagged] answered, when every one of them was answered at [revision]: the
+   * choice [forAppData] makes for it. As in [TemplateRepository.resolveFirst], the downloaded catalog answers every query
+   * before the bundled one is asked: a query the downloaded catalog has wins over a more specific one only the bundled catalog
+   * has. A query answered from the downloaded catalog says nothing of the bundled one, which is never asked then. With no
+   * template for any, the slot's [last] query decides, as there; null when something wasn't answered.
+   */
+  private fun composed(kind: List<TemplateQuery>, last: TemplateQuery, revision: Long, now: Long): Chosen? {
+    val known = answers.load()
+    fun valid(q: TemplateQuery) = known[q]?.takeIf { it.revision == revision && now < it.deadline }
+    // Only the queries before the answer need answers: the first the downloaded catalog has decides at once.
+    val each = ArrayList<Answer>(kind.size)
+    for (q in kind) {
+      val a = valid(q) ?: return null
+      if (a.found && !a.bundled) return a.choice
+      each += a
+    }
+    each.firstOrNull { it.found }?.let { return it.choice }
+    return valid(last)?.choice
   }
 
   /**
@@ -279,12 +353,22 @@ class ActionRouter(
 }
 
 private const val MAX_CHOSEN = 64
+private const val MAX_ANSWERS = 256
 
 /** A kind of slot's choice: the catalog revision and deadline it holds until, the template, and the arms that chose it. */
 private data class Chosen(val revision: Long, val deadline: Long, val template: LoadedTemplate, val arms: Map<String, String>)
 
+/**
+ * One query's answer from [SlotPlanner.prepareTagged]: whether it has a template of its own ([found]), from the bundled catalog
+ * only ([bundled]), and what it chooses.
+ */
+private class Answer(val revision: Long, val deadline: Long, val found: Boolean, val bundled: Boolean, val choice: Chosen?)
+
 /** The tags (name to value) each contract's live designs and templates carry, at one catalog revision. */
 private class Carried(val revision: Long, private val tags: Map<String, Set<Pair<String, String>>>) {
+  /** The tags [contract]'s live designs and templates carry. */
+  fun of(contract: String): Set<Pair<String, String>> = tags[contract].orEmpty()
+
   /**
    * [queries] less those no template can answer: a query naming no design whose tags are not all carried by the contract's
    * designs and templates (a template matches only with every tag, on it or its design) chooses nothing, here or in

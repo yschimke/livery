@@ -1,6 +1,9 @@
 package ee.schimke.livery.client
 
 import ee.schimke.livery.protocol.Arm
+import ee.schimke.livery.protocol.AssetEntry
+import ee.schimke.livery.protocol.AssetKind
+import ee.schimke.livery.protocol.FontFace
 import ee.schimke.livery.protocol.Design
 import ee.schimke.livery.protocol.Experiment
 import ee.schimke.livery.protocol.InstallPolicy
@@ -122,6 +125,101 @@ class PlanNowTest {
     val p = SlotPlanner(repo(keynote), {}, { 1_000 })
     assertEquals("tile-default", p.prepareAppData(listOf(query))?.entry?.designId)
     assertEquals("tile-default", assertNotNull(p.forAppDataNow(queries("talk-9"), data("Hall"))).plan.template.entry.designId)
+  }
+
+  @Test fun preparingEveryTaggedDesignPlansAnItemsOwnDesignFromMemoryBeforeAnyPlan() = runTest {
+    val p = SlotPlanner(repo(keynote), {}, { 1_000 })
+    val ready = p.prepareTagged(query)
+    assertEquals(setOf("tile-default", "tile-keynote"), ready.map { it.entry.designId }.toSet())
+    // The keynote's card draws its own design on its first frame, not the usual one and not the app's fallback.
+    assertEquals("tile-keynote", assertNotNull(p.forAppDataNow(queries("keynote"), data("Main"))).plan.template.entry.designId)
+    // Any other item has no design of its own: the usual one.
+    assertEquals("tile-default", assertNotNull(p.forAppDataNow(queries("talk-3"), data("Hall"))).plan.template.entry.designId)
+    // The same choices the usual plan makes.
+    assertEquals("tile-keynote", assertIs<PlanResult.Ready>(p.forAppData(queries("keynote"), data("Main"))).plan.template.entry.designId)
+  }
+
+  @Test fun aDownloadedUsualDesignWinsOverABundledItemsOwnAsInTheUsualPlan() = runTest {
+    // Downloaded: only the usual design. Bundled: a keynote design too. The downloaded catalog answers every query first.
+    val downloadedManifest = m.copy(serial = m.serial + 1)
+    val json = kotlinx.serialization.json.Json { encodeDefaults = false }
+    val names = listOf("default-v7", "retro-v7", "keynote-v7")
+    fun blob(sha: String) = names.map(Fx::blob).firstOrNull { FakeCrypto.sha(it) == sha }
+    val fetcher = Fetcher { url, _ ->
+      when {
+        url.endsWith("manifest.json") ->
+          FetchResult.Ok(json.encodeToString(Manifest.serializer(), downloadedManifest).encodeToByteArray().let { okio.ByteString.Companion.run { it.toByteString() } }, "e")
+        else -> blob(url.substringAfterLast('/').removeSuffix(".rc"))?.let { FetchResult.Ok(it, null) } ?: FetchResult.Failed(404, "no blob")
+      }
+    }
+    val r = TemplateRepository(
+      StaticSource("https://cdn.example/c"), fetcher, FakeCrypto, TrustPolicy.AllowUnsigned,
+      MemoryBlobStore(), MemoryKeyValueStore(), { 1_000 }, listOf(Fx.inApp),
+      TemplateRepository.Bundled(keynote) { sha -> blob(sha) },
+    )
+    assertIs<RefreshResult.Updated>(r.refresh())
+    val p = SlotPlanner(r, {}, { 1_000 })
+    p.prepareTagged(query)
+    val usual = assertIs<PlanResult.Ready>(SlotPlanner(r, {}, { 1_000 }).forAppData(queries("keynote"), data("Main")))
+    assertEquals("tile-default", usual.plan.template.entry.designId)
+    assertEquals(usual.plan.template, assertNotNull(p.forAppDataNow(queries("keynote"), data("Main"))).plan.template)
+  }
+
+  @Test fun aContractWithMoreTaggedDesignsThanAreRememberedStillPlansItsSlotsFromMemory() = runTest {
+    // More designs for single items than the planner remembers answers for (256): the plain query's answer must survive.
+    val items = (1..300).map { "talk-$it" }
+    val many = keynote.copy(designs = keynote.designs + items.map { Design("tile-$it", "live/status-tile@1", it, tags = mapOf("item" to it)) })
+    val p = SlotPlanner(repo(many), {}, { 1_000 })
+    p.prepareTagged(query)
+    assertEquals("tile-default", assertNotNull(p.forAppDataNow(queries("talk-9999"), data("Hall"))).plan.template.entry.designId)
+  }
+
+  @Test fun designsSharingADocumentButNotItsFontsAreEachReturnedToReady() = runTest {
+    // The keynote design draws the usual document with a font of its own: both need readying, not one per document.
+    val font = AssetEntry("f".repeat(64), 1, "font/ttf", AssetKind.Font, font = FontFace("Display"), license = "OFL-1.1")
+    val sameBytes = m.copy(
+      designs = keynote.designs,
+      templates = m.templates + Fx.entry("tile-keynote", "default-v7", Fx.inAppV7).copy(assets = listOf(font.sha256)),
+      assets = listOf(font),
+    )
+    val ready = SlotPlanner(repo(sameBytes), {}, { 1_000 }).prepareTagged(query)
+    assertEquals(setOf("tile-default", "tile-keynote"), ready.map { it.entry.designId }.toSet())
+  }
+
+  @Test fun aTagAlreadyNamedIsNotReplacedWhenPreparing() = runTest {
+    val p = SlotPlanner(repo(keynote), {}, { 1_000 })
+    // A query for another item already names `item`: no variant swaps it for the keynote's.
+    assertEquals(emptyList(), p.prepareTagged(query.copy(tags = mapOf("item" to "talk-1"))).map { it.entry.designId })
+    assertNull(p.forAppDataNow(queries("keynote"), data("Main")))
+  }
+
+  @Test fun preparedTagsHoldOnlyForTheirCatalogRevision() = runTest {
+    val r = repo(keynote)
+    val p = SlotPlanner(r, {}, { 1_000 })
+    p.prepareTagged(query)
+    assertNotNull(p.forAppDataNow(queries("keynote"), data("Main")))
+    r.uninstall("tile-retro")
+    assertNull(p.forAppDataNow(queries("keynote"), data("Main")))
+    p.prepareTagged(query)
+    assertEquals("tile-keynote", assertNotNull(p.forAppDataNow(queries("keynote"), data("Main"))).plan.template.entry.designId)
+  }
+
+  @Test fun anArmsOwnDocumentForATagIsReturnedToReady() = runTest {
+    // The arm's design is picked only by the arm (not automatic), and has a document of its own for keynotes.
+    val ab = Experiment("tile-look", listOf(Arm("retro", 1, designs = mapOf("live/status-tile@1" to "tile-retro"))), endEpochMs = 5_000)
+    val catalog = m.copy(
+      designs = m.designs.map { if (it.id == "tile-retro") it.copy(install = InstallPolicy.Always, automatic = false) else it },
+      templates = m.templates + Fx.entry("tile-retro", "keynote-v7", Fx.inAppV7).copy(tags = mapOf("item" to "keynote")),
+      experiments = listOf(ab),
+    )
+    val r = repo(catalog)
+    val experiments = Experiments({ r.current() }, { DecisionContext(1_000, "android", "en", 1, "user") })
+    val p = SlotPlanner(r, experiments.sink, { 1_000 }, experiments)
+    val ready = p.prepareTagged(query)
+    // A slot asking only for keynotes draws the arm's keynote document: it was readied with the rest.
+    val keynoteOnly = assertNotNull(p.forAppDataNow(listOf(query.copy(tags = mapOf("item" to "keynote"))), data("Main")))
+    assertEquals(FakeCrypto.sha(Fx.blob("keynote-v7")), keynoteOnly.plan.template.entry.sha256)
+    assertEquals(true, ready.any { it.entry.sha256 == keynoteOnly.plan.template.entry.sha256 }, "readied: ${ready.map { it.entry.designId }}")
   }
 
   @Test fun anArmsPlanIsRememberedWithItsArmUntilTheExperimentEnds() = runTest {

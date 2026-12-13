@@ -187,6 +187,9 @@ first for a design of its own (`session=<id>`) is the same kind as every other c
 slot ready before its screen opens (a detail page's header), `planner.prepareAppData(queries)` chooses its template without
 data and returns it, for `LiveryResources.readyToDraw`. With `lessSpecific = true`, a card whose own design was not planned yet
 (a keynote's) draws the slot's usual design for those frames rather than your fallback, and changes to its own when it is ready.
+To have every item's own design ready too, call `planner.prepareTagged(query)` when the catalog loads: it prepares the plain
+query and the query with each tag the catalog's designs for that contract carry, and returns their templates for
+`readyToDraw`. A keynote's card then draws in the keynote's design on its first frame, before any keynote was planned.
 
 `PagingActivity` in [`livery-baselineprofile/host`](https://github.com/yschimke/livery/tree/main/livery-baselineprofile/host) is a working example.
 
