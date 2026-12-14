@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.33.0](https://github.com/yschimke/livery/compare/v0.32.0...v0.33.0) (2026-12-14)
+
+
+### Bug Fixes
+
+* **deps:** update rc-players to 4.13.2, so a template's texts reach accessibility services ([#249](https://github.com/yschimke/livery/issues/249)) ([eb89339](https://github.com/yschimke/livery/commit/eb89339a96d6a73e12b1d316118d43846a5d994f))
+
 ## [0.32.0](https://github.com/yschimke/livery/compare/v0.31.0...v0.32.0) (2026-12-13)
 
 
