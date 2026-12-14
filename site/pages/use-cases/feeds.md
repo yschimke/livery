@@ -95,8 +95,9 @@ anything has composed, pass one: `host.resources.warm(queries, rememberLiveryDis
 While a list scrolls, the work that remains is per card on screen. One host setting cuts it:
 `LiveryHost.flattenLayout` (on by default): a template's plain boxes, rows, columns and texts are
 laid out and drawn by their container in one node, rather than one composable each. Tap targets,
-data-driven badges and custom components stay components of their own, the texts stay in the
-semantics tree, and anything the flat layout cannot draw exactly as the components would stays on
+data-driven badges and custom components stay components of their own, each text keeps a semantics
+node of its own (so TalkBack reads it, and a UI test or automation finds it by its text, as with a
+card written in Compose UI), and anything the flat layout cannot draw exactly as the components would stays on
 the per-component path. It renders the same pixels, and applies to a template that takes no
 lookahead pass: every one the catalog published without layout animations, which is the default (one
 built with `--default-animations` takes the pass and stays on the per-component path). Pass `false`

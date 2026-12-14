@@ -82,8 +82,9 @@ class LiveryHost(
    * Whether a template's plain boxes, rows, columns and texts are laid out and drawn by their
    * container in one node (rc-players' experimental `LocalRcFlattenLayout`), rather than one
    * composable each: fewer layout nodes and less composition per card in a feed. Every tap target,
-   * data-driven badge and custom component stays a component of its own, and the texts stay in the
-   * semantics tree, and anything the flat layout cannot draw exactly as the components would (a
+   * data-driven badge and custom component stays a component of its own, each text keeps a semantics
+   * node of its own (Android gives an accessibility node one text, so TalkBack and UI automation find
+   * each, and a clickable still reads the texts it holds), and anything the flat layout cannot draw exactly as the components would (a
    * row aligned by baseline, a clip around a composed child, auto-sized text) stays on the
    * per-component path. Applies to a template that takes no lookahead pass: every one the catalog
    * published without layout animations, the default; one that keeps AndroidX's (`--default-animations`)
