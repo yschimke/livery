@@ -125,9 +125,10 @@ class ReviewPreviews(
           return drawn.png.also { File(out, file(design, name, side)).writeBytes(it.toByteArray()) }
         }
         val after = draw(a, afterContract, "after")
-        // The same template, contract and assets on both sides draw the same: render it once.
+        // The same template, contract and assets on both sides draw the same: render it once. Its
+        // checks are the same too, unless a target change checks it at another size (forChecks).
         val same = a != null && b != null && a.first.sha256 == b.first.sha256 && beforeContract == afterContract &&
-          sameResources(a, b)
+          sameResources(a, b) && (checks.isEmpty() || spec.forChecks(a.first.target) == spec.forChecks(b.first.target))
         val before = if (same) after else draw(b, beforeContract, "before")
         val was = (if (same) seen["after"] else seen["before"]).orEmpty().map { it.check to it.message }.toSet()
         seen["after"].orEmpty().distinctBy { it.check to it.message }.forEach {

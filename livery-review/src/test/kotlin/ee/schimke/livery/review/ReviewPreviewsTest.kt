@@ -213,6 +213,28 @@ class ReviewPreviewsTest {
     assertTrue("(before too)" in ReviewFinding.markdown(listOf(EveryText), reviewer.findings))
   }
 
+  /** The height a design is checked at, for the test. */
+  private object CheckedHeight : TemplateCheck {
+    override val id = "checked-height"
+    override val summary = "the height checked at, for the test"
+    override fun check(played: PlayedTemplate) = listOf(Finding(id, Severity.Warning, "${played.heightDp} dp", null))
+  }
+
+  /**
+   * A target given a maximum height draws the same picture, but is checked at its drawn height
+   * rather than with room to grow: what that finds is new, not there before.
+   */
+  @Test fun aTargetChangeIsCheckedOnEachSide() {
+    val tree = temp("tree").also { sample.copyRecursively(it) }
+    File(tree, "designs/tile-default/in-app.json").let { f ->
+      f.writeText(f.readText().replace("\"profiles\": [\"androidx\"] }", "\"profiles\": [\"androidx\"], \"size\": { \"maxHeightDp\": 1000 } }"))
+    }
+    val reviewer = ReviewPreviews(temp("previews"), checks = listOf(CheckedHeight))
+    reviewer.render(CompatibilityCheck.compareTrees(tree, sample, "main"))
+    val tile = reviewer.findings.filter { it.design == "tile-default" }
+    assertTrue(tile.isNotEmpty() && tile.none { it.before }, reviewer.findings.toString())
+  }
+
   /** The sample catalog's real designs fit, with every example, given the room a slot gives them. */
   @Test fun theSamplesTextFits() {
     val reviewer = ReviewPreviews(temp("previews"), checks = listOf(TextFit))

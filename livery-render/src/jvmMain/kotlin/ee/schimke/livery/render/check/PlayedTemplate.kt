@@ -1,5 +1,6 @@
 package ee.schimke.livery.render.check
 
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsOwner
@@ -7,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.toSize
 import ee.schimke.composeai.rcplayer.compose.RcComponentIdKey
 import ee.schimke.composeai.rcplayer.compose.RcComponentKindKey
 import kotlinx.serialization.Serializable
@@ -23,29 +25,36 @@ data class PlayedTemplate(val widthDp: Int, val heightDp: Int, val nodes: List<P
     /**
      * The nodes of [owners] (a scene's semantics, unmerged: each text its own node) at [density].
      * A node with no area was laid out but not drawn (hidden, or squeezed to nothing), so it isn't
-     * one.
+     * one, except a text laid out with a size whose parents clip all of it: a label that a box cut
+     * off entirely, with nothing of it left to see.
      */
     fun of(owners: Collection<SemanticsOwner>, widthDp: Int, heightDp: Int, density: Float): PlayedTemplate =
       PlayedTemplate(
         widthDp,
         heightDp,
         owners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
-          .filter { it.boundsInRoot.width > 0f && it.boundsInRoot.height > 0f }
+          .filter { it.boundsInRoot.width > 0f && it.boundsInRoot.height > 0f || it.clippedAway() }
           .map { it.played(density) },
       )
 
     private fun SemanticsNode.played(density: Float): PlayedNode {
-      val b = boundsInRoot
+      // Where it shows; for a text clipped away, where it was laid out, with nothing of it showing.
+      val shown = boundsInRoot.takeIf { it.width > 0f && it.height > 0f }
+      val b = shown ?: Rect(positionInRoot, size.toSize())
       return PlayedNode(
         componentId = config.getOrNull(RcComponentIdKey),
         kind = config.getOrNull(RcComponentKindKey),
         left = b.left / density, top = b.top / density, right = b.right / density, bottom = b.bottom / density,
         clickable = config.getOrNull(SemanticsActions.OnClick) != null,
         text = config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }?.let { text ->
-          layout()?.let { PlayedText.of(text, it, visibleWidthPx = b.width, visibleHeightPx = b.height) }
+          layout()?.let { PlayedText.of(text, it, visibleWidthPx = shown?.width ?: 0f, visibleHeightPx = shown?.height ?: 0f) }
         },
       )
     }
+
+    /** A text with a size of its own that its parents show none of. */
+    private fun SemanticsNode.clippedAway(): Boolean =
+      size.width > 0 && size.height > 0 && !config.getOrNull(SemanticsProperties.Text).isNullOrEmpty()
 
     private fun SemanticsNode.layout(): TextLayoutResult? {
       val results = mutableListOf<TextLayoutResult>()

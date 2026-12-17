@@ -1,5 +1,16 @@
 package ee.schimke.livery.render.check
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -8,6 +19,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ee.schimke.livery.client.Bindings
 import ee.schimke.livery.protocol.SizeRange
@@ -53,6 +65,28 @@ class TextFitTest {
     assertEquals("CoreText", typeScript.node?.kind)
   }
 
+  /** A text its box cuts off entirely is still checked: clipped, with nothing of it showing. */
+  @Test fun aTextClippedAwayIsClipped() {
+    val scene = ImageComposeScene(200, 40, Density(2f)) {
+      Box(Modifier.size(100.dp, 20.dp).clipToBounds()) {
+        Column(Modifier.wrapContentHeight(Alignment.Top, unbounded = true)) {
+          BasicText("Shown")
+          Spacer(Modifier.height(40.dp))
+          BasicText("Gone")
+        }
+      }
+    }
+    val played = try {
+      scene.render(0)
+      PlayedTemplate.of(scene.semanticsOwners, 100, 20, 2f)
+    } finally {
+      scene.close()
+    }
+    val gone = played.texts.single { it.text!!.text == "Gone" }
+    assertTrue(gone.text!!.clipped && gone.text!!.shown == "…" && gone.top >= 40f, gone.toString())
+    assertTrue(TextFit.check(played).any { it.severity == Severity.Error && it.node == gone })
+  }
+
   /**
    * Drawn at its picture's height, the banner's long example runs out of room and its call to
    * action is cut through; in a slot it grows to fit, and so does it for a check.
@@ -80,7 +114,11 @@ class TextFitTest {
     assertTrue(spec.forChecks(Target(Surfaces.IN_APP, 7)).heightDp > spec.heightDp)
   }
 
-  private val measurer = TextMeasurer(createFontFamilyResolver(), Density(2f), LayoutDirection.Ltr)
+  /** A measurer as the player's: a scene first, which registers Compose's text for the JVM. */
+  private val measurer by lazy {
+    ImageComposeScene(1, 1).close()
+    TextMeasurer(createFontFamilyResolver(), Density(2f), LayoutDirection.Ltr)
+  }
 
   private fun layout(text: String, widthPx: Int, maxLines: Int = Int.MAX_VALUE): TextLayoutResult =
     measurer.measure(text, TextStyle(fontSize = 14.sp), TextOverflow.Ellipsis, maxLines = maxLines, constraints = Constraints(maxWidth = widthPx))
