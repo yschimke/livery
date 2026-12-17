@@ -214,6 +214,16 @@ jobs:
 <td>draw the templates covering this size, <code>&lt;w&gt;x&lt;h&gt;</code> in dp; default each design's largest</td>
 </tr>
 <tr>
+<td><code>channel</code></td>
+<td>review</td>
+<td>build the pull request's catalog, unsigned, and publish it on the preview branch so an app can draw it before it merges; default <code>false</code>. Needs <code>contents: write</code> (below)</td>
+</tr>
+<tr>
+<td><code>try-link</code></td>
+<td>review</td>
+<td>with <code>channel</code>, a link the comment offers for opening that catalog in an app; <code>{pr}</code>, <code>{name}</code> and <code>{channel}</code> are replaced (below)</td>
+</tr>
+<tr>
 <td><code>key-id</code></td>
 <td>publish</td>
 <td>the key id apps trust</td>
@@ -292,6 +302,30 @@ own, <code>livery-previews/pr-&lt;number&gt;</code>, replaced on every push, and
 </code></pre>
 <p>Without it (or from a fork) the comment names the files instead, and the run's <code>livery-previews</code>
 artifact has them. Delete the branches of closed pull requests whenever you like.</p>
+<h3 id="trying-a-pull-request-in-the-app">Trying a pull request in the app<a class="headerlink" href="#trying-a-pull-request-in-the-app" title="Permanent link">#</a></h3>
+<p><code>channel: true</code> also builds the pull request's catalog (<code>livery build</code>, unsigned) and publishes it
+on the same branch, under <code>channel/</code>, at a URL that stays the same across pushes:</p>
+<pre><code>https://raw.githubusercontent.com/&lt;owner&gt;/&lt;repo&gt;/refs/heads/livery-previews/pr-&lt;n&gt;[-&lt;name&gt;]/channel/manifest.json
+</code></pre>
+<p><code>try-link</code> puts a link to it in the comment: an address your app opens (an App Link or universal
+link), with <code>{pr}</code>, <code>{name}</code> and <code>{channel}</code> (the channel's URL) replaced. The app then points that
+catalog's <code>StaticSource</code> at the channel for a while, with its own cache (a new source <code>id</code>) so its
+usual catalog is untouched, and goes back when the time is up:</p>
+<pre><code class="language-yaml">  review:
+    uses: yschimke/livery/.github/workflows/catalog-review.yml@v0.3.0
+    with:
+      source: catalog
+      livery-version: 0.3.0
+      previews: true
+      channel: true
+      try-link: https://example.com/livery/pr/{pr}
+    permissions: { contents: write, pull-requests: write }
+</code></pre>
+<p>The channel is unsigned, so an app with a <a href="signing.html">signed</a> catalog takes it only through a
+path it chose for testing (<code>TrustPolicy.AllowUnsigned</code> on that source alone, behind a developer
+setting or a confirmation), never its release trust. Only a pull request from the repository
+itself gets one: a fork's would be published under the repository's name. GitHub can take a few
+minutes to serve a new push's files at a branch URL.</p>
 <h3 id="a-generated-catalog-or-several">A generated catalog, or several<a class="headerlink" href="#a-generated-catalog-or-several" title="Permanent link">#</a></h3>
 <p>A catalog whose templates a build captures from Kotlin is never committed, so git has no base for
 the review to compare it with. Build it twice, at the pull request's head and at its base, upload
