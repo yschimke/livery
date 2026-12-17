@@ -23,6 +23,16 @@ name: Livery catalog review
 # experiment, season or placement rule, and no problem) gets no comment, unless `comment-unchanged`
 # is set or an earlier push already left one, which is then updated rather than left stale.
 #
+# With `channel: true` the pull request's catalog is also built (`livery build`, unsigned) and
+# published beside the previews, under `channel/` on the same branch, so an app can draw the pull
+# request's designs before they merge:
+#
+#   https://raw.githubusercontent.com/<repo>/refs/heads/<preview-branch>/pr-<n>[-<name>]/channel/manifest.json
+#
+# `try-link` adds a link to it to the comment, one an app opens (an App Link or universal link) to
+# switch to that channel for a while; `{pr}`, `{name}` and `{channel}` in it are replaced. The
+# channel is unsigned: an app takes it only where it chose to, never through its release trust.
+#
 # Several catalogs in one repository each call this with their own `name`, so their comments,
 # preview branches and artifacts stay apart.
 on:
@@ -74,6 +84,14 @@ on:
         default: false
       preview-size:
         description: Draw the templates covering this size, <w>x<h> in dp; empty for each design's largest.
+        type: string
+        default: ''
+      channel:
+        description: Build the pull request's catalog (unsigned) and publish it under `channel/` on the preview branch, so an app can draw it before it merges (needs contents write).
+        type: boolean
+        default: false
+      try-link:
+        description: With `channel`, a link the comment offers for opening the pull request's channel in an app; `{pr}`, `{name}` and `{channel}` (the channel's URL) are replaced. Empty names the channel's URL only.
         type: string
         default: ''
 
@@ -179,8 +197,15 @@ jobs:
             # The report names what it compared with: the base, not the runner's download folder.
             sed -i "s#$RUNNER_TEMP/livery-base#the base${BASE:+ (${BASE:0:7})}#g" "$RUNNER_TEMP/review.md"
           fi
+      # Only a pull request from this repository: a fork's would be published under this one's name.
+      - name: Build the pull request's channel
+        if: ${{ inputs.channel && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+        continue-on-error: true
+        env:
+          SOURCE: ${{ inputs.source }}
+        run: '"$LIVERY" build "$SOURCE" "$RUNNER_TEMP/channel"'
       - name: Publish the previews
-        if: ${{ inputs.previews && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+        if: ${{ (inputs.previews || inputs.channel) && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
         id: previews
         continue-on-error: true
         env:
@@ -190,9 +215,14 @@ jobs:
           NAME: ${{ inputs.name }}
           BRANCH: ${{ inputs.preview-branch }}
         run: |
-          dir="$RUNNER_TEMP/previews"
-          if [ -z "$(ls -A "$dir" 2>/dev/null)" ]; then exit 0; fi
-          # One commit holding only the images, on a branch of their own; the comment cites it by hash.
+          # The images at the top, as the comment cites them, and the channel (with `channel`) under channel/.
+          dir="$RUNNER_TEMP/publish"
+          mkdir -p "$dir"
+          if [ -n "$(ls -A "$RUNNER_TEMP/previews" 2>/dev/null)" ]; then cp -R "$RUNNER_TEMP/previews/." "$dir/"; fi
+          if [ -f "$RUNNER_TEMP/channel/manifest.json" ]; then cp -R "$RUNNER_TEMP/channel" "$dir/channel"; fi
+          if [ -z "$(ls -A "$dir")" ]; then exit 0; fi
+          ref="$BRANCH/pr-$PR${NAME:+-$NAME}"
+          # One commit holding only these, on a branch of their own; the comment cites it by hash.
           export GIT_DIR="$RUNNER_TEMP/previews-repo/.git" GIT_WORK_TREE="$dir"
           git init -q "$RUNNER_TEMP/previews-repo"
           git add -A
@@ -201,13 +231,30 @@ jobs:
             GIT_COMMITTER_NAME='github-actions[bot]' GIT_COMMITTER_EMAIL='41898282+github-actions[bot]@users.noreply.github.com' \
             git commit-tree "$tree" -m "Livery previews for #$PR${NAME:+ ($NAME)}")"
           auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          git -c http.extraheader="AUTHORIZATION: basic $auth" push -q -f "https://github.com/$REPO.git" "$sha:refs/heads/$BRANCH/pr-$PR${NAME:+-$NAME}"
+          git -c http.extraheader="AUTHORIZATION: basic $auth" push -q -f "https://github.com/$REPO.git" "$sha:refs/heads/$ref"
           echo "base=https://raw.githubusercontent.com/$REPO/$sha" >> "$GITHUB_OUTPUT"
+          # By branch, not commit: the same URL serves each push's channel, so an app keeps one.
+          if [ -d "$dir/channel" ]; then
+            echo "channel=https://raw.githubusercontent.com/$REPO/refs/heads/$ref/channel/" >> "$GITHUB_OUTPUT"
+          fi
       - name: Report
         env:
           BASE_URL: ${{ steps.previews.outputs.base }}
+          CHANNEL_URL: ${{ steps.previews.outputs.channel }}
+          TRY_LINK: ${{ inputs.try-link }}
+          PR: ${{ github.event.pull_request.number }}
           NAME: ${{ inputs.name }}
         run: |
+          if [ -n "$CHANNEL_URL" ]; then
+            if [ -n "$TRY_LINK" ]; then
+              link="${TRY_LINK//\{pr\}/$PR}"
+              link="${link//\{name\}/$NAME}"
+              link="${link//\{channel\}/$CHANNEL_URL}"
+              printf '\n**Try it in the app:** [open this pull request'"'"'s catalog](%s) (unsigned, from `%s`; a new push can take a few minutes to be served).\n' "$link" "$CHANNEL_URL" >> "$RUNNER_TEMP/review.md"
+            else
+              printf '\n**This pull request'"'"'s catalog** (unsigned): `%s`\n' "$CHANNEL_URL" >> "$RUNNER_TEMP/review.md"
+            fi
+          fi
           if grep -q '@@LIVERY_PREVIEWS@@' "$RUNNER_TEMP/review.md"; then
             if [ -n "$BASE_URL" ]; then
               sed -i "s#@@LIVERY_PREVIEWS@@#$BASE_URL#g" "$RUNNER_TEMP/review.md"

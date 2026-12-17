@@ -99,6 +99,8 @@ jobs:
 | `comment-unchanged` | review | comment even when the pull request changes nothing the report covers (no contract, template, design, experiment, season or placement rule, and no problem); default `false`, so such a pull request gets no comment, though one an earlier push left is still updated |
 | `previews` | review | draw each changed design before and after with its contract's examples; default `false`. Needs `contents: write` (below) |
 | `preview-size` | review | draw the templates covering this size, `<w>x<h>` in dp; default each design's largest |
+| `channel` | review | build the pull request's catalog, unsigned, and publish it on the preview branch so an app can draw it before it merges; default `false`. Needs `contents: write` (below) |
+| `try-link` | review | with `channel`, a link the comment offers for opening that catalog in an app; `{pr}`, `{name}` and `{channel}` are replaced (below) |
 | `key-id` | publish | the key id apps trust |
 | `tag` | publish | a rolling release tag (below); empty for a new `catalog-<run>` release marked latest |
 
@@ -184,6 +186,38 @@ own, `livery-previews/pr-<number>`, replaced on every push, and cites that commi
 
 Without it (or from a fork) the comment names the files instead, and the run's `livery-previews`
 artifact has them. Delete the branches of closed pull requests whenever you like.
+
+### Trying a pull request in the app
+
+`channel: true` also builds the pull request's catalog (`livery build`, unsigned) and publishes it
+on the same branch, under `channel/`, at a URL that stays the same across pushes:
+
+```
+https://raw.githubusercontent.com/<owner>/<repo>/refs/heads/livery-previews/pr-<n>[-<name>]/channel/manifest.json
+```
+
+`try-link` puts a link to it in the comment: an address your app opens (an App Link or universal
+link), with `{pr}`, `{name}` and `{channel}` (the channel's URL) replaced. The app then points that
+catalog's `StaticSource` at the channel for a while, with its own cache (a new source `id`) so its
+usual catalog is untouched, and goes back when the time is up:
+
+```yaml
+  review:
+    uses: yschimke/livery/.github/workflows/catalog-review.yml@v0.3.0
+    with:
+      source: catalog
+      livery-version: 0.3.0
+      previews: true
+      channel: true
+      try-link: https://example.com/livery/pr/{pr}
+    permissions: { contents: write, pull-requests: write }
+```
+
+The channel is unsigned, so an app with a [signed](signing.md) catalog takes it only through a
+path it chose for testing (`TrustPolicy.AllowUnsigned` on that source alone, behind a developer
+setting or a confirmation), never its release trust. Only a pull request from the repository
+itself gets one: a fork's would be published under the repository's name. GitHub can take a few
+minutes to serve a new push's files at a branch URL.
 
 ### A generated catalog, or several
 
