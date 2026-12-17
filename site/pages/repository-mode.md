@@ -201,7 +201,11 @@ they never fail the review.
 
 | Check | Finds |
 |---|---|
-| `text-fit` | text cut off. **Error**: clipped with no ellipsis (a box, or a parent's, shorter or narrower than its lines, so a line shows in part or not at all), which no design means. **Warning**: ended in "…" after its lines, which a design may mean (a card's title) or not (the title of the screen that is there to show it) |
+| `text-fit` | text cut off. **Error**: clipped (a box, or a parent's, shorter or narrower than its lines, so a line shows in part or not at all, an ellipsis among them), which no design means. **Warning**: ended in "…" after its lines, which a design may mean (a card's title) or not (the title of the screen that is there to show it) |
+
+A template that grows to fit (no maximum height, on a surface its host sizes by its content, such
+as a card in an app's list) is checked with room to grow, as its slot gives it; a widget, a snapshot
+or a Wear host's container is checked at the height it is drawn at.
 
 The data is the contract's examples, so give each field's limit an example: a "long" one at
 `maxLength` is the text a design promises to show. `all` runs every check, including ones added in

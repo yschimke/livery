@@ -17,6 +17,7 @@ import ee.schimke.composeai.rcplayer.compose.RcPlayerTheme
 import ee.schimke.composeai.rcplayer.compose.RcTypefaceLoader
 import ee.schimke.livery.client.Bindings
 import ee.schimke.livery.compose.toPlayerValues
+import ee.schimke.livery.protocol.Surfaces
 import ee.schimke.livery.protocol.Target
 import ee.schimke.livery.render.check.PlayedTemplate
 import ee.schimke.livery.render.check.TemplateCheck
@@ -41,15 +42,23 @@ data class RenderSpec(
 
   /**
    * This spec for [TemplateCheck]s on a template for [target]: as drawn, except that a template
-   * whose target sets no maximum height (a card in a list, which grows to fit) gets room to grow,
-   * as a slot gives it. Drawn at a picture's fixed height, a long example's last lines would run
-   * out of room that no app takes from it.
+   * that grows to fit gets room to grow, as its slot gives it. That is one whose target sets no
+   * maximum height, on a surface whose host sizes it by its content (a card in an app's list),
+   * drawn at its own size rather than in a host's [frame]. Drawn at a picture's fixed height, a
+   * long example's last lines would run out of room that no app takes from it. A widget, a
+   * snapshot or a host's container keeps the height it is drawn at, so what it clips is checked.
    */
-  fun forChecks(target: Target): RenderSpec =
-    if (target.size.maxHeightDp == null) copy(heightDp = maxOf(heightDp, GROWN_HEIGHT_DP)) else this
+  fun forChecks(target: Target, frame: String? = null): RenderSpec =
+    if (frame == null && target.size.maxHeightDp == null && target.container == null && target.surface !in FIXED_HEIGHT_SURFACES) {
+      copy(heightDp = maxOf(heightDp, GROWN_HEIGHT_DP))
+    } else {
+      this
+    }
 
   private companion object {
     const val GROWN_HEIGHT_DP = 2000
+    /** Surfaces whose host, not the content, sets the height. */
+    val FIXED_HEIGHT_SURFACES = setOf(Surfaces.LAUNCHER_WIDGET, Surfaces.WEAR_WIDGET, Surfaces.SNAPSHOT)
   }
 }
 

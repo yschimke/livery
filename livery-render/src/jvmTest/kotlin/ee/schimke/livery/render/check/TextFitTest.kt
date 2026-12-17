@@ -1,6 +1,18 @@
 package ee.schimke.livery.render.check
 
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.createFontFamilyResolver
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.sp
 import ee.schimke.livery.client.Bindings
+import ee.schimke.livery.protocol.SizeRange
+import ee.schimke.livery.protocol.Surfaces
+import ee.schimke.livery.protocol.Target
 import ee.schimke.livery.render.CatalogPreviews
 import ee.schimke.livery.render.PreviewCase
 import ee.schimke.livery.render.RenderSpec
@@ -10,6 +22,7 @@ import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import okio.ByteString.Companion.toByteString
 
@@ -53,6 +66,43 @@ class TextFitTest {
     val grown = spec.forChecks(c.target)
     assertTrue(grown.heightDp > c.heightDp, "banner-classic's in-app target sets no maximum height: $grown")
     assertEquals(emptyList(), TextFit.check(TemplateRenderer.play(rc, Bindings(c.values), grown)))
+  }
+
+  /** A widget, a snapshot or a host's container is checked at the height it is drawn at. */
+  @Test fun aFixedHostKeepsItsHeightForChecks() {
+    val spec = RenderSpec(192, 192)
+    assertEquals(spec, spec.forChecks(Target(Surfaces.WEAR_WIDGET, 7)))
+    assertEquals(spec, spec.forChecks(Target(Surfaces.WEAR_WIDGET, 7, container = "wear:large")))
+    assertEquals(spec, spec.forChecks(Target(Surfaces.LAUNCHER_WIDGET, 7)))
+    assertEquals(spec, spec.forChecks(Target(Surfaces.SNAPSHOT, 7)))
+    assertEquals(spec, spec.forChecks(Target(Surfaces.IN_APP, 7), frame = "pixel"))
+    assertEquals(spec, spec.forChecks(Target(Surfaces.IN_APP, 7, size = SizeRange(maxHeightDp = 300))))
+    assertTrue(spec.forChecks(Target(Surfaces.IN_APP, 7)).heightDp > spec.heightDp)
+  }
+
+  private val measurer = TextMeasurer(createFontFamilyResolver(), Density(2f), LayoutDirection.Ltr)
+
+  private fun layout(text: String, widthPx: Int, maxLines: Int = Int.MAX_VALUE): TextLayoutResult =
+    measurer.measure(text, TextStyle(fontSize = 14.sp), TextOverflow.Ellipsis, maxLines = maxLines, constraints = Constraints(maxWidth = widthPx))
+
+  /** A parent that shows fewer lines than an ellipsized text laid out hides its ellipsis: clipped. */
+  @Test fun anEllipsizedTextAParentCutsIsClipped() {
+    val title = "A session title long enough to wrap onto three lines and then some more words"
+    val l = layout(title, widthPx = 200, maxLines = 3)
+    assertTrue((0 until l.lineCount).any { l.isLineEllipsized(it) }, "lays out with an ellipsis")
+    val whole = PlayedText.of(title, l, l.size.width.toFloat(), l.size.height.toFloat())
+    assertTrue(whole.ellipsized && !whole.clipped, whole.toString())
+    val oneLine = PlayedText.of(title, l, l.size.width.toFloat(), l.getLineBottom(0))
+    assertTrue(oneLine.ellipsized && oneLine.clipped, oneLine.toString())
+    assertEquals(title.take(l.getLineEnd(0, visibleEnd = true)).trimEnd() + "…", oneLine.shown)
+  }
+
+  /** A parent narrower than a line cuts its end off: clipped, though the text's own layout fits. */
+  @Test fun aParentNarrowerThanALineClipsIt() {
+    val l = layout("Kitchen", widthPx = 1000)
+    assertFalse(PlayedText.of("Kitchen", l, l.size.width.toFloat(), l.size.height.toFloat()).clipped)
+    val cut = PlayedText.of("Kitchen", l, l.getLineRight(0) / 2, l.size.height.toFloat())
+    assertTrue(cut.clipped && !cut.ellipsized, cut.toString())
   }
 
   /** An ellipsis is what a design may mean: a warning, with what shows. */

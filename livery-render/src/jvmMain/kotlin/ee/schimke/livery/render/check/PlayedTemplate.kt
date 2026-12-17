@@ -42,7 +42,7 @@ data class PlayedTemplate(val widthDp: Int, val heightDp: Int, val nodes: List<P
         left = b.left / density, top = b.top / density, right = b.right / density, bottom = b.bottom / density,
         clickable = config.getOrNull(SemanticsActions.OnClick) != null,
         text = config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }?.let { text ->
-          layout()?.let { PlayedText.of(text, it, visibleHeightPx = b.height) }
+          layout()?.let { PlayedText.of(text, it, visibleWidthPx = b.width, visibleHeightPx = b.height) }
         },
       )
     }
@@ -81,19 +81,23 @@ data class PlayedText(
   /** What a person sees: the text up to the last line that shows whole, with "…" when cut. */
   val shown: String,
   val lines: Int,
-  /** The text was cut with an ellipsis: its lines ran out (`maxLines`), so the design chose to cut it. */
+  /** The text was laid out with an ellipsis: its lines ran out (`maxLines`), so the design chose to cut it. */
   val ellipsized: Boolean,
   /**
    * The text was cut with no ellipsis: its box (or a parent's) is shorter or narrower than its
-   * lines, so a line shows in part or not at all. Never a design's choice.
+   * lines, so a line shows in part or not at all (an ellipsis among them). Never a design's choice.
    */
   val clipped: Boolean,
 ) {
   val cut: Boolean get() = ellipsized || clipped
 
   companion object {
-    /** [layout] of [text], drawn in a box [visibleHeightPx] tall after its parents' clips. */
-    fun of(text: String, layout: TextLayoutResult, visibleHeightPx: Float): PlayedText {
+    /**
+     * [layout] of [text], drawn in a box [visibleWidthPx] by [visibleHeightPx] after its parents'
+     * clips. Clipping is measured apart from the ellipsis: an ellipsized title whose parent shows
+     * fewer lines than it laid out is clipped too, and its ellipsis never shows.
+     */
+    fun of(text: String, layout: TextLayoutResult, visibleWidthPx: Float, visibleHeightPx: Float): PlayedText {
       val count = layout.lineCount
       val ellipsized = (0 until count).any { layout.isLineEllipsized(it) }
       // The lines that show: inside the text's own box and inside what its parents let show. A
@@ -105,13 +109,21 @@ data class PlayedText(
         val height = layout.getLineBottom(line) - layout.getLineTop(line)
         layout.getLineBottom(line) - room <= maxOf(SLACK_PX, height * LINE_SLACK)
       }
+      // Across: a line that shows is wider than what its parents let show. The node's box is its
+      // lines' width, not its layout's (centred text sits inside a wider layout), so a line's
+      // width is compared, not where it sits, with the same allowance for the player's metrics.
+      val tooWide = (0 until whole).any { line ->
+        val height = layout.getLineBottom(line) - layout.getLineTop(line)
+        layout.getLineRight(line) - layout.getLineLeft(line) - visibleWidthPx > maxOf(SLACK_PX, height * LINE_SLACK)
+      }
       val visibleEnd = if (whole == 0) 0 else layout.getLineEnd(whole - 1, visibleEnd = true)
-      val clipped = !ellipsized && (whole < count || layout.didOverflowWidth || visibleEnd < text.trimEnd().length)
+      val clipped = whole < count || tooWide || layout.didOverflowWidth ||
+        (!ellipsized && visibleEnd < text.trimEnd().length)
       val cut = ellipsized || clipped
       return PlayedText(text, if (cut) text.take(visibleEnd).trimEnd() + "…" else text, count, ellipsized, clipped)
     }
 
-    /** Below its box, a line may reach this much of its height, or [SLACK_PX], and still show. */
+    /** Past its box, a line may reach this much of its height, or [SLACK_PX], and still show. */
     private const val LINE_SLACK = 0.2f
     private const val SLACK_PX = 2f
   }

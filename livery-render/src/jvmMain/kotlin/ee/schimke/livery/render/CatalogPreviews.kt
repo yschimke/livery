@@ -247,7 +247,7 @@ object CatalogPreviews {
         runCatching {
           val rc = out.resolve(c.document).readBytes().toByteString()
           // Checked as drawn, unless the template can grow taller than its picture (RenderSpec.forChecks).
-          val checkSpec = spec.forChecks(c.target)
+          val checkSpec = spec.forChecks(c.target, c.frame)
           val r = TemplateRenderer.render(rc, Bindings(c.values), spec, PlaceholderImages, typefaces, played = checks.isNotEmpty() && checkSpec == spec)
           val played = if (checks.isEmpty()) null else r.played ?: TemplateRenderer.play(rc, Bindings(c.values), checkSpec, PlaceholderImages, typefaces)
           r to played?.let { TemplateChecks.run(checks, it) }.orEmpty()
