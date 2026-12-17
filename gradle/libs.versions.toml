@@ -21,7 +21,7 @@ ktor = "3.6.2"
 okio = "3.18.2"
 maven-publish = "0.37.0"
 # Glance Wear moves in lockstep with the Remote Compose alphas rc-players builds on.
-glance-wear = "1.0.0-alpha24"
+glance-wear = "1.0.0-alpha25"
 firebase-bom = "35.3.0"
 sentry = "8.67.0"
 datadog = "3.17.0"
