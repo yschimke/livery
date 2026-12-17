@@ -99,8 +99,7 @@ jobs:
 | `comment-unchanged` | review | comment even when the pull request changes nothing the report covers (no contract, template, design, experiment, season or placement rule, and no problem); default `false`, so such a pull request gets no comment, though one an earlier push left is still updated |
 | `previews` | review | draw each changed design before and after with its contract's examples; default `false`. Needs `contents: write` (below) |
 | `preview-size` | review | draw the templates covering this size, `<w>x<h>` in dp; default each design's largest |
-| `channel` | review | build the pull request's catalog, unsigned, and publish it on the preview branch so an app can draw it before it merges; default `false`. Needs `contents: write` (below) |
-| `try-link` | review | with `channel`, a link the comment offers for opening that catalog in an app; `{pr}`, `{name}` and `{channel}` are replaced (below) |
+| `channel` | review | when the pull request changes the catalog, build it, unsigned, and publish it on the preview branch so an app can draw it before it merges; default `false`. Needs `contents: write` (below) |
 | `key-id` | publish | the key id apps trust |
 | `tag` | publish | a rolling release tag (below); empty for a new `catalog-<run>` release marked latest |
 
@@ -189,29 +188,52 @@ artifact has them. Delete the branches of closed pull requests whenever you like
 
 ### Trying a pull request in the app
 
-`channel: true` also builds the pull request's catalog (`livery build`, unsigned) and publishes it
-on the same branch, under `channel/`, at a URL that stays the same across pushes:
+`channel: true` builds the pull request's catalog (`livery build`, unsigned) whenever the pull
+request changes it (the same test as for the comment), and publishes it on the same branch, under
+`channel/`, at a URL that stays the same across pushes:
 
 ```
 https://raw.githubusercontent.com/<owner>/<repo>/refs/heads/livery-previews/pr-<n>[-<name>]/channel/manifest.json
 ```
 
-`try-link` puts a link to it in the comment: an address your app opens (an App Link or universal
-link), with `{pr}`, `{name}` and `{channel}` (the channel's URL) replaced. The app then points that
-catalog's `StaticSource` at the channel for a while, with its own cache (a new source `id`) so its
-usual catalog is untouched, and goes back when the time is up:
+A push that no longer changes the catalog removes the branch, so there is a channel only while the
+latest push changes that catalog. With several catalogs, only the changed ones have one: an app
+draws the others from their usual source.
+
+`catalog-try-link.yml`, run once after the reviews, keeps one comment on the pull request with a
+link your app opens (an App Link or universal link, `{pr}` replaced), listing the catalogs this push
+changed. A push that changes none deletes it. The app then points each changed catalog's
+`StaticSource` at its channel for a while, with its own cache (a new source `id`) so its usual
+catalog is untouched, and goes back when the time is up:
 
 ```yaml
   review:
+    strategy:
+      matrix:
+        catalog: [one, two]
     uses: yschimke/livery/.github/workflows/catalog-review.yml@v0.3.0
     with:
-      source: catalog
+      source: catalogs/${{ matrix.catalog }}
+      name: ${{ matrix.catalog }}
       livery-version: 0.3.0
       previews: true
       channel: true
-      try-link: https://example.com/livery/pr/{pr}
     permissions: { contents: write, pull-requests: write }
+
+  try-link:
+    needs: review
+    # After every review, even one that failed: the catalogs that did publish still get a link.
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    uses: yschimke/livery/.github/workflows/catalog-try-link.yml@v0.3.0
+    with:
+      names: one two
+      link: https://example.com/livery/pr/{pr}
+    permissions: { contents: read, pull-requests: write }
 ```
+
+For a repository with one catalog, leave out `name` and `names`. A catalog counts only when its
+branch was published for the pull request's head commit, so a review that failed this push, or a
+channel left from an earlier one, never gets a link.
 
 The channel is unsigned, so an app with a [signed](signing.md) catalog takes it only through a
 path it chose for testing (`TrustPolicy.AllowUnsigned` on that source alone, behind a developer

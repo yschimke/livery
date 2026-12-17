@@ -1,0 +1,87 @@
+name: Livery catalog try link
+
+# Reusable: after catalog-review.yml's reviews (with `channel: true`), one sticky comment on the
+# pull request with a link that opens its catalogs in an app: an App Link or universal link the app
+# handles by drawing the pull request's channels for a while. Only while the pull request's latest
+# push changes a catalog: otherwise there is no comment, and an earlier one is deleted.
+#
+#   jobs:
+#     review:
+#       strategy: { matrix: { catalog: [one, two] } }
+#       uses: yschimke/livery/.github/workflows/catalog-review.yml@v0.3.0
+#       with: { source: catalogs/${{ matrix.catalog }}, name: ${{ matrix.catalog }}, channel: true, livery-version: 0.3.0 }
+#       permissions: { contents: write, pull-requests: write }
+#     try-link:
+#       needs: review
+#       if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+#       uses: yschimke/livery/.github/workflows/catalog-try-link.yml@v0.3.0
+#       with: { names: one two, link: 'https://example.com/livery/pr/{pr}' }
+#       permissions: { contents: read, pull-requests: write }
+#
+# It runs once, after every review, so there is one comment however many catalogs were reviewed. A
+# catalog counts when its preview branch has a channel published for the pull request's head commit:
+# a review that failed before publishing, or an earlier push's channel, doesn't.
+on:
+  workflow_call:
+    inputs:
+      names:
+        description: The reviews' `name`s, separated by spaces; empty for a repository with one catalog (an unnamed review).
+        type: string
+        default: ''
+      preview-branch:
+        description: The reviews' `preview-branch`.
+        type: string
+        default: livery-previews
+      link:
+        description: The link to offer; `{pr}` is replaced with the pull request's number.
+        type: string
+        required: true
+
+# The caller grants the token's permissions: contents: read and pull-requests: write.
+jobs:
+  try-link:
+    name: Try link
+    # Only a pull request from this repository has channels (see catalog-review.yml).
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Comment on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          NAMES: ${{ inputs.names }}
+          BRANCH: ${{ inputs.preview-branch }}
+          LINK: ${{ inputs.link }}
+        run: |
+          # The catalogs whose channel this push published: the branch's commit names the head commit.
+          read -ra names <<< "$NAMES"
+          [ "${#names[@]}" -gt 0 ] || names=("")
+          changed=()
+          for name in "${names[@]}"; do
+            ref="$BRANCH/pr-$PR${name:+-$name}"
+            message="$(gh api "repos/$REPO/commits/$ref" --jq .commit.message 2> /dev/null || true)"
+            [[ "$message" == *" at $HEAD_SHA"* ]] || continue
+            gh api "repos/$REPO/contents/channel/manifest.json?ref=$ref" --silent 2> /dev/null || continue
+            changed+=("${name:-catalog}")
+          done
+          marker="<!-- livery-try-link -->"
+          ids="$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq ".[] | select(.body | startswith(\"$marker\")) | .id")"
+          id="${ids%%$'\n'*}"
+          if [ "${#changed[@]}" = 0 ]; then
+            echo "No catalog changed in this push: no try link."
+            if [ -n "$id" ]; then gh api -X DELETE "repos/$REPO/issues/comments/$id"; fi
+            exit 0
+          fi
+          link="${LINK//\{pr\}/$PR}"
+          list="$(printf '`%s`, ' "${changed[@]}")"
+          body="$(printf '%s\n### Try it in the app\n\n**[Open this pull request'"'"'s designs](%s)** on a device with the app installed.\n\nChanged: %s. Unsigned and unreviewed; a new push can take a few minutes to be served (%s).\n' \
+            "$marker" "$link" "${list%, }" "${HEAD_SHA:0:7}")"
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -f body="$body" > /dev/null
+          else
+            gh api "repos/$REPO/issues/$PR/comments" -f body="$body" > /dev/null
+          fi
+          printf '%s\n' "$body" >> "$GITHUB_STEP_SUMMARY"
