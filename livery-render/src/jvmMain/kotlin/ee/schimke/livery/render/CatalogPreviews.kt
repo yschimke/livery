@@ -36,6 +36,9 @@ import ee.schimke.livery.protocol.ThemePack
 import ee.schimke.livery.protocol.ThemeRoles
 import ee.schimke.livery.publisher.FontFile
 import ee.schimke.livery.publisher.TemplateSpec
+import ee.schimke.livery.render.check.Finding
+import ee.schimke.livery.render.check.TemplateCheck
+import ee.schimke.livery.render.check.TemplateChecks
 import java.io.File
 import kotlin.system.exitProcess
 import kotlinx.serialization.Serializable
@@ -63,6 +66,8 @@ data class CatalogPreview(
   val heightDp: Int,
   /** The Wear widget host whose container it is drawn in ([PreviewCase.frame]); null at the document's own size. */
   val frame: String? = null,
+  /** What the [TemplateCheck]s asked for found in it; empty when none were. */
+  val findings: List<Finding> = emptyList(),
 )
 
 /**
@@ -216,6 +221,8 @@ object CatalogPreviews {
     draw: Boolean = true,
     wearHosts: List<RcWearHost> = RcWearHost.All,
     modes: List<PreviewMode> = emptyList(),
+    /** Optional [TemplateCheck]s, run on each drawn preview: its [CatalogPreview.findings]. */
+    checks: List<TemplateCheck> = emptyList(),
   ): PreviewIndex {
     val matrix = cases(source, wearHosts, modes)
     out.deleteRecursively()
@@ -237,10 +244,17 @@ object CatalogPreviews {
         // A directory per dimension: names may hold hyphens, and a pack is never named like a built-in mode.
         val file = id(c) + ".png"
         val spec = RenderSpec(c.widthDp, c.heightDp, density, c.dark, background = c.background)
-        runCatching { TemplateRenderer.png(out.resolve(c.document).readBytes().toByteString(), Bindings(c.values), spec, PlaceholderImages, typefaces) }
-          .onSuccess { png ->
-            out.resolve(file).apply { parentFile.mkdirs() }.writeBytes(png.toByteArray())
-            previews += CatalogPreview(c.design, c.template, c.target.surface, c.example, c.mode, file, c.widthDp, c.heightDp, c.frame)
+        runCatching {
+          val rc = out.resolve(c.document).readBytes().toByteString()
+          // Checked as drawn, unless the template can grow taller than its picture (RenderSpec.forChecks).
+          val checkSpec = spec.forChecks(c.target)
+          val r = TemplateRenderer.render(rc, Bindings(c.values), spec, PlaceholderImages, typefaces, played = checks.isNotEmpty() && checkSpec == spec)
+          val played = if (checks.isEmpty()) null else r.played ?: TemplateRenderer.play(rc, Bindings(c.values), checkSpec, PlaceholderImages, typefaces)
+          r to played?.let { TemplateChecks.run(checks, it) }.orEmpty()
+        }
+          .onSuccess { (r, findings) ->
+            out.resolve(file).apply { parentFile.mkdirs() }.writeBytes(r.png.toByteArray())
+            previews += CatalogPreview(c.design, c.template, c.target.surface, c.example, c.mode, file, c.widthDp, c.heightDp, c.frame, findings)
           }
           .onFailure { problems += PreviewProblem(c.design, c.template, c.example, "${c.mode}: ${it.message}") }
       }
@@ -448,7 +462,7 @@ object CatalogPreviews {
     fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
     append("<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>Catalog previews</title>")
     append("<style>body{font:14px system-ui,sans-serif;margin:16px;background:#eee}h2{margin:24px 0 8px}h3{margin:12px 0 4px;font-size:13px;color:#555}")
-    append(".row{display:flex;flex-wrap:wrap;gap:12px}figure{margin:0}figcaption{font-size:11px;color:#666}img{display:block;max-width:100%;border:1px solid #ccc}</style>")
+    append(".row{display:flex;flex-wrap:wrap;gap:12px}figure{margin:0}figcaption{font-size:11px;color:#666}img{display:block;max-width:100%;border:1px solid #ccc}.error{color:#b00020}.warning{color:#8a5a00}</style>")
     append("<h1>Catalog previews</h1>")
     if (index.problems.isNotEmpty()) {
       append("<h2>Problems</h2><ul>")
@@ -461,7 +475,9 @@ object CatalogPreviews {
         append("<h3>${esc(template)} · ${esc(byTemplate.first().surface)} · ${byTemplate.first().widthDp}×${byTemplate.first().heightDp} dp</h3><div class=row>")
         byTemplate.forEach {
           append("<figure><img src=\"${esc(url(it.file))}\" width=${it.widthDp} alt=\"${esc(listOfNotNull(design, template, it.example, it.mode, it.frame).joinToString(" "))}\">")
-          append("<figcaption>${esc(listOfNotNull(it.example, it.mode, it.frame).joinToString(" · "))}</figcaption></figure>")
+          append("<figcaption>${esc(listOfNotNull(it.example, it.mode, it.frame).joinToString(" · "))}")
+          it.findings.forEach { f -> append("<br><span class=${f.severity.name.lowercase()}>${esc(f.check)}: ${esc(f.message)}</span>") }
+          append("</figcaption></figure>")
         }
         append("</div>")
       }
@@ -478,13 +494,16 @@ object CatalogPreviews {
  */
 fun main(args: Array<String>) {
   val draw = "--no-draw" !in args
-  val paths = args.filterNot { it == "--no-draw" }
-  require(paths.size == 2) { "usage: <catalog source tree> <out> [--no-draw]" }
+  val check = args.indexOf("--check").takeIf { it >= 0 }?.let { args.getOrNull(it + 1) ?: "" }
+  val paths = args.filterIndexed { i, a -> a != "--no-draw" && a != "--check" && args.getOrNull(i - 1) != "--check" }
+  require(paths.size == 2) { "usage: <catalog source tree> <out> [--no-draw] [--check <ids|all>]; checks: ${TemplateChecks.all.joinToString { it.id }}" }
+  val checks = TemplateChecks.named(check.orEmpty())
   val out = File(paths[1])
-  val index = CatalogPreviews.render(File(paths[0]), out, draw = draw)
+  val index = CatalogPreviews.render(File(paths[0]), out, draw = draw, checks = checks)
   val cases = out.resolve("cases.json").absolutePath
   if (draw) println("previews: ${index.previews.size} in ${out.resolve("index.html").absolutePath}; cases: $cases")
   else println("cases: $cases")
+  index.previews.forEach { p -> p.findings.forEach { println("${p.file.removeSuffix(".png")}: ${it.severity.name.lowercase()} ${it.check}: ${it.message}") } }
   index.problems.forEach { System.err.println("${listOfNotNull(it.design, it.template, it.example).joinToString("/")}: ${it.message}") }
   if (index.problems.isNotEmpty()) exitProcess(1)
 }

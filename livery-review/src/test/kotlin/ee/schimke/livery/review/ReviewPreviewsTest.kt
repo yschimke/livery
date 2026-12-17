@@ -3,6 +3,11 @@ package ee.schimke.livery.review
 import ee.schimke.livery.publisher.compareTrees
 import ee.schimke.livery.publisher.CompatibilityCheck
 import ee.schimke.livery.render.CatalogPreviews
+import ee.schimke.livery.render.check.Finding
+import ee.schimke.livery.render.check.PlayedTemplate
+import ee.schimke.livery.render.check.Severity
+import ee.schimke.livery.render.check.TemplateCheck
+import ee.schimke.livery.render.check.TextFit
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
@@ -173,6 +178,53 @@ class ReviewPreviewsTest {
     assertEquals(listOf("on", "off", "unavailable"), tile.shots.take(3).map { it.example })
     assertTrue(tile.shots.single { it.example.startsWith("dim (kept ") }.after != null, tile.toString())
     assertNull(tile.failure)
+  }
+
+  /** A check of the test's own: every text it is given, as a warning. */
+  private object EveryText : TemplateCheck {
+    override val id = "every-text"
+    override val summary = "every text, for the test"
+    override fun check(played: PlayedTemplate) = played.texts.map { Finding(id, Severity.Warning, "\"${it.text!!.text}\"", it) }
+  }
+
+  /** Checks run on what each changed design draws, with each example: here, all of it is new. */
+  @Test fun checksReportWhatAChangedDesignDraws() {
+    val reviewer = ReviewPreviews(temp("previews"), checks = listOf(EveryText))
+    reviewer.render(CompatibilityCheck.compareTrees(sample, temp("empty"), "nothing"))
+    val poll = reviewer.findings.filter { it.design == "poll-card" && it.example == "open" }.map { it.finding.message }
+    assertTrue("\"TypeScript\"" in poll, reviewer.findings.toString())
+    assertTrue(reviewer.findings.none { it.before }, "a new catalog had nothing before: ${reviewer.findings}")
+
+    val md = ReviewFinding.markdown(listOf(EveryText), reviewer.findings)
+    assertTrue(md.contains("**Checks** (`every-text`): ") && md.contains("Report only"), md)
+    assertTrue(md.contains("| `poll-card` | open | warning | every-text: \"TypeScript\" |"), md)
+  }
+
+  /** A design that drew the same before the change is marked, so a reviewer sees what is new. */
+  @Test fun aFindingTheDesignHadBeforeIsMarked() {
+    val tree = temp("tree").also { sample.copyRecursively(it) }
+    File(tree, "contracts/status-tile.json").let { f ->
+      f.writeText(f.readText().replace("\"available\": { \"type\": \"bool\", \"default\": true }", "\"available\": { \"type\": \"bool\", \"default\": false }"))
+    }
+    val reviewer = ReviewPreviews(temp("previews"), checks = listOf(EveryText))
+    reviewer.render(CompatibilityCheck.compareTrees(tree, sample, "main"))
+    val kitchen = reviewer.findings.filter { it.design == "tile-default" && it.finding.message == "\"Kitchen\"" }
+    assertTrue(kitchen.isNotEmpty() && kitchen.all { it.before }, reviewer.findings.toString())
+    assertTrue("(before too)" in ReviewFinding.markdown(listOf(EveryText), reviewer.findings))
+  }
+
+  /** The sample catalog's real designs fit, with every example, given the room a slot gives them. */
+  @Test fun theSamplesTextFits() {
+    val reviewer = ReviewPreviews(temp("previews"), checks = listOf(TextFit))
+    reviewer.render(CompatibilityCheck.compareTrees(sample, temp("empty"), "nothing"))
+    assertEquals(emptyList(), reviewer.findings)
+  }
+
+  @Test fun noChecksNoFindings() {
+    val reviewer = ReviewPreviews(temp("previews"))
+    reviewer.render(CompatibilityCheck.compareTrees(sample, temp("empty"), "nothing"))
+    assertEquals(emptyList(), reviewer.findings)
+    assertEquals("\n**Checks** (`text-fit`): nothing found in the changed designs.\n", ReviewFinding.markdown(listOf(TextFit), emptyList()))
   }
 
   @Test fun anUnchangedTreeDrawsNothing() {

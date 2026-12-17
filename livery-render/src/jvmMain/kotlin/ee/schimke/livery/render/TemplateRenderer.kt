@@ -3,18 +3,23 @@ package ee.schimke.livery.render
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.foundation.background
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Density
+import ee.schimke.composeai.rcplayer.compose.LocalRcInspection
 import ee.schimke.composeai.rcplayer.compose.RcComposePlayer
 import ee.schimke.composeai.rcplayer.compose.RcImageLoader
 import ee.schimke.composeai.rcplayer.compose.RcPlayerTheme
 import ee.schimke.composeai.rcplayer.compose.RcTypefaceLoader
 import ee.schimke.livery.client.Bindings
 import ee.schimke.livery.compose.toPlayerValues
+import ee.schimke.livery.protocol.Target
+import ee.schimke.livery.render.check.PlayedTemplate
+import ee.schimke.livery.render.check.TemplateCheck
 import org.jetbrains.skia.EncodedImageFormat
 
 /** How to render: the size in dp, the screen density, and the player's theme. */
@@ -33,6 +38,19 @@ data class RenderSpec(
   init { require(widthDp in 1..4096 && heightDp in 1..4096 && density in 0.5f..4f) { "render size out of range" } }
   val widthPx: Int get() = (widthDp * density).toInt()
   val heightPx: Int get() = (heightDp * density).toInt()
+
+  /**
+   * This spec for [TemplateCheck]s on a template for [target]: as drawn, except that a template
+   * whose target sets no maximum height (a card in a list, which grows to fit) gets room to grow,
+   * as a slot gives it. Drawn at a picture's fixed height, a long example's last lines would run
+   * out of room that no app takes from it.
+   */
+  fun forChecks(target: Target): RenderSpec =
+    if (target.size.maxHeightDp == null) copy(heightDp = maxOf(heightDp, GROWN_HEIGHT_DP)) else this
+
+  private companion object {
+    const val GROWN_HEIGHT_DP = 2000
+  }
 }
 
 /**
@@ -50,24 +68,68 @@ object TemplateRenderer {
     spec: RenderSpec,
     images: RcImageLoader = RcImageLoader.Default,
     typefaces: RcTypefaceLoader = RcTypefaceLoader.Default,
-  ): ByteString {
+  ): ByteString = render(template, bindings, spec, images, typefaces, played = false).png
+
+  /**
+   * What [template] draws at [spec] ([PlayedTemplate]: every node, each text as laid out), for
+   * [TemplateCheck]s, with no picture. Use [RenderSpec.forChecks] for the size.
+   */
+  fun play(
+    template: ByteString,
+    bindings: Bindings,
+    spec: RenderSpec,
+    images: RcImageLoader = RcImageLoader.Default,
+    typefaces: RcTypefaceLoader = RcTypefaceLoader.Default,
+  ): PlayedTemplate = scene(template, bindings, spec, images, typefaces, inspect = true) { _, played -> played!! }
+
+  /** A template drawn: its PNG and, when asked for, what it drew, for [TemplateCheck]s. */
+  class Rendered(val png: ByteString, val played: PlayedTemplate?)
+
+  /**
+   * [png], and with [played] what the template drew ([PlayedTemplate]: every node, each text as
+   * laid out), read from the same frame.
+   */
+  fun render(
+    template: ByteString,
+    bindings: Bindings,
+    spec: RenderSpec,
+    images: RcImageLoader = RcImageLoader.Default,
+    typefaces: RcTypefaceLoader = RcTypefaceLoader.Default,
+    played: Boolean = true,
+  ): Rendered = scene(template, bindings, spec, images, typefaces, inspect = played) { image, p ->
+    Rendered((image().encodeToData(EncodedImageFormat.PNG)?.bytes ?: error("PNG encoding failed")).toByteString(), p)
+  }
+
+  /** [template] played in a headless scene, two frames in; [read] its image and nodes before it closes. */
+  private fun <T> scene(
+    template: ByteString,
+    bindings: Bindings,
+    spec: RenderSpec,
+    images: RcImageLoader,
+    typefaces: RcTypefaceLoader,
+    inspect: Boolean,
+    read: (image: () -> org.jetbrains.skia.Image, played: PlayedTemplate?) -> T,
+  ): T {
     val values = mutableStateMapOf<String, ee.schimke.composeai.rcplayer.runtime.RcNamedValue>().apply { putAll(bindings.toPlayerValues()) }
     val scene = ImageComposeScene(spec.widthPx, spec.heightPx, Density(spec.density)) {
-      RcComposePlayer(
-        bytes = template.toByteArray(),
-        imageLoader = images,
-        modifier = Modifier.fillMaxSize().let { m -> spec.background?.let { m.background(Color(it.toInt())) } ?: m },
-        theme = if (spec.dark) RcPlayerTheme.Dark else RcPlayerTheme.Light,
-        namedValues = values,
-        onEvent = {},
-        typefaces = typefaces,
-      )
+      // The player tags each node with its component ([LocalRcInspection]), which draws nothing different.
+      CompositionLocalProvider(LocalRcInspection provides inspect) {
+        RcComposePlayer(
+          bytes = template.toByteArray(),
+          imageLoader = images,
+          modifier = Modifier.fillMaxSize().let { m -> spec.background?.let { m.background(Color(it.toInt())) } ?: m },
+          theme = if (spec.dark) RcPlayerTheme.Dark else RcPlayerTheme.Light,
+          namedValues = values,
+          onEvent = {},
+          typefaces = typefaces,
+        )
+      }
     }
     try {
       // The first frame lays out and decodes; the second draws anything that arrived in it.
       scene.render(0)
       val image = scene.render(FRAME_NANOS)
-      return (image.encodeToData(EncodedImageFormat.PNG)?.bytes ?: error("PNG encoding failed")).toByteString()
+      return read({ image }, if (inspect) PlayedTemplate.of(scene.semanticsOwners, spec.widthDp, spec.heightDp, spec.density) else null)
     } finally {
       scene.close()
     }

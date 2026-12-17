@@ -16,6 +16,9 @@ import ee.schimke.livery.publisher.CompatibilityCheck.DesignPreview
 import ee.schimke.livery.render.CatalogPreviews
 import ee.schimke.livery.render.RenderSpec
 import ee.schimke.livery.render.TemplateRenderer
+import ee.schimke.livery.render.check.Finding
+import ee.schimke.livery.render.check.TemplateCheck
+import ee.schimke.livery.render.check.TemplateChecks
 import java.io.File
 
 /**
@@ -37,11 +40,21 @@ class ReviewPreviews(
   private val density: Float = 2f,
   private val maxExamples: Int = 4,
   private val maxKept: Int = 4,
-  private val render: (ByteString, Bindings, RenderSpec, RcImageLoader, RcTypefaceLoader) -> ByteString =
-    { rc, b, spec, images, fonts -> TemplateRenderer.png(rc, b, spec, images, fonts) },
+  /** Optional [TemplateCheck]s, run on each drawn example: [findings]. */
+  private val checks: List<TemplateCheck> = emptyList(),
+  private val render: (ByteString, Bindings, RenderSpec, RcImageLoader, RcTypefaceLoader, Boolean) -> TemplateRenderer.Rendered =
+    { rc, b, spec, images, fonts, played -> TemplateRenderer.render(rc, b, spec, images, fonts, played) },
 ) {
+  /**
+   * What [checks] found in each changed design's examples after the change, in the last [render]:
+   * each said once per design, example and message, marked when the design drew it before too.
+   */
+  val findings: List<ReviewFinding> get() = found.toList()
+  private val found = mutableListOf<ReviewFinding>()
+
   fun render(c: CompatibilityCheck.Comparison): List<DesignPreview> {
     out.mkdirs()
+    found.clear()
     val touched = c.report.templates.filter { it.status != "unchanged" }.map { it.design }.distinct()
     return (touched + drawnDifferently(c.before, c.after).filter { it !in touched }).map { design -> preview(design, c.before, c.after, c.kept) }
   }
@@ -96,18 +109,30 @@ class ReviewPreviews(
           is BindResult.Ok -> r.bindings
           is BindResult.Invalid -> throw NotBound("example '$name' doesn't bind to ${c.ref}: ${r.problems.map { it.name }}")
         }
+        val seen = mutableMapOf<String, List<Finding>>()
         fun draw(pair: Pair<TemplateEntry, CatalogBuilder.Output>?, c: Contract?, side: String): ByteString? {
           val (t, output) = pair ?: return null
           val bound = bindings(c) ?: return null
           val rc = output.files["blobs/${t.sha256}.rc"] ?: return null
-          return render(rc, bound, spec, CatalogImages(output, bound), CatalogFonts.forTemplate(output, t))
-            .also { File(out, file(design, name, side)).writeBytes(it.toByteArray()) }
+          val images = CatalogImages(output, bound)
+          val fonts = CatalogFonts.forTemplate(output, t)
+          // Checked as drawn, unless the template can grow taller than its picture (RenderSpec.forChecks).
+          val checkSpec = spec.forChecks(t.target)
+          val drawn = render(rc, bound, spec, images, fonts, checks.isNotEmpty() && checkSpec == spec)
+          if (checks.isNotEmpty()) {
+            seen[side] = TemplateChecks.run(checks, drawn.played ?: TemplateRenderer.play(rc, bound, checkSpec, images, fonts))
+          }
+          return drawn.png.also { File(out, file(design, name, side)).writeBytes(it.toByteArray()) }
         }
         val after = draw(a, afterContract, "after")
         // The same template, contract and assets on both sides draw the same: render it once.
         val same = a != null && b != null && a.first.sha256 == b.first.sha256 && beforeContract == afterContract &&
           sameResources(a, b)
         val before = if (same) after else draw(b, beforeContract, "before")
+        val was = (if (same) seen["after"] else seen["before"]).orEmpty().map { it.check to it.message }.toSet()
+        seen["after"].orEmpty().distinctBy { it.check to it.message }.forEach {
+          found += ReviewFinding(design, name, it, before = (it.check to it.message) in was)
+        }
         DesignPreview.Shot(
           example = name,
           before = before?.let { url(design, name, if (same) "after" else "before") },
