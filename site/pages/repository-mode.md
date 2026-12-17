@@ -99,6 +99,7 @@ jobs:
 | `comment-unchanged` | review | comment even when the pull request changes nothing the report covers (no contract, template, design, experiment, season or placement rule, and no problem); default `false`, so such a pull request gets no comment, though one an earlier push left is still updated |
 | `previews` | review | draw each changed design before and after with its contract's examples; default `false`. Needs `contents: write` (below) |
 | `preview-size` | review | draw the templates covering this size, `<w>x<h>` in dp; default each design's largest |
+| `checks` | review | optional checks on what each changed design draws, comma separated (`text-fit`, or `all`); default none. Needs `previews`. Report only (see [Checks](#checks)) |
 | `channel` | review | when the pull request changes the catalog, build it, unsigned, and publish it on the preview branch so an app can draw it before it merges; default `false`. Needs `contents: write` (below) |
 | `key-id` | publish | the key id apps trust |
 | `tag` | publish | a rolling release tag (below); empty for a new `catalog-<run>` release marked latest |
@@ -185,6 +186,31 @@ own, `livery-previews/pr-<number>`, replaced on every push, and cites that commi
 
 Without it (or from a fork) the comment names the files instead, and the run's `livery-previews`
 artifact has them. Delete the branches of closed pull requests whenever you like.
+
+### Checks
+
+`checks` looks at what the previews draw, as the player laid it out (each text's lines, whether it
+ended in "…", whether its box cut it), and adds a **Checks** section to the comment: what each
+check found, per design and example, with a finding the design drew before the change too marked
+`(before too)`, so a reviewer sees what the change brings. Checks are optional and report only:
+they never fail the review.
+
+```yaml
+    with: { source: catalog, livery-version: 0.3.0, previews: true, checks: text-fit }
+```
+
+| Check | Finds |
+|---|---|
+| `text-fit` | text cut off. **Error**: clipped (a box, or a parent's, shorter or narrower than its lines, so a line shows in part or not at all, an ellipsis among them), which no design means. **Warning**: ended in "…" after its lines, which a design may mean (a card's title) or not (the title of the screen that is there to show it) |
+
+A template that grows to fit (no maximum height, on a surface its host sizes by its content, such
+as a card in an app's list) is checked with room to grow, as its slot gives it; a widget, a snapshot
+or a Wear host's container is checked at the height it is drawn at.
+
+The data is the contract's examples, so give each field's limit an example: a "long" one at
+`maxLength` is the text a design promises to show. `all` runs every check, including ones added in
+later releases. `livery review --check <ids>` runs them locally, and the catalog previews
+(`livery-render`'s `CatalogPreviews`, `--check <ids>`) check every template, example and mode.
 
 ### Trying a pull request in the app
 
@@ -324,7 +350,7 @@ against their published SHA-1, into `LIVERY_CACHE` (default `~/.cache/livery`).
 | Tool | |
 |---|---|
 | `livery check <src> --against origin/main --inspect` | the review report in a terminal; `--markdown` for a comment, `--json` for other tools; `--deny-new-features` fails when a template gains a risky feature |
-| `livery review <src> --against origin/main --previews <dir>` | the markdown report with pictures: each changed design drawn with its contract's examples, before and after, as PNGs in `<dir>` (`--image-base <url>` for where they will be served, `--size <w>x<h>` to choose the template) |
+| `livery review <src> --against origin/main --previews <dir>` | the markdown report with pictures: each changed design drawn with its contract's examples, before and after, as PNGs in `<dir>` (`--image-base <url>` for where they will be served, `--size <w>x<h>` to choose the template, `--check <ids>` for [checks](#checks)) |
 | `livery build <src> <out> --inspect` | everything the publish would refuse |
 | `livery keep-examples <src> --against origin/main` | keeps the example data the base had that the tree no longer has (above) |
 | `livery play <template.rc> --contract <c> --example <e> --surface launcher-widget [--as-is]` | one template, played as this release plays it: a PNG, and exit 1 on a crash (above) |
