@@ -7,6 +7,7 @@ import android.content.Context
 import androidx.compose.remote.creation.compose.capture.RemoteCreationDisplayInfo
 import androidx.compose.remote.creation.compose.capture.RemoteDensity
 import androidx.compose.remote.creation.compose.capture.captureSingleRemoteDocument
+import androidx.compose.remote.creation.compose.capture.toRemoteProfile
 import androidx.compose.remote.creation.profile.Profile
 import androidx.compose.runtime.Composable
 import ee.schimke.composeai.rcwidget.launcher.widgetsProfile
@@ -43,9 +44,9 @@ object LiveryCapture {
   ): CapturedTemplate {
     val display = RemoteCreationDisplayInfo(widthDp, heightDp, 160)
     val bytes = if (profile != null) {
-      captureSingleRemoteDocument(context = context, creationDisplayInfo = display, remoteDensity = RemoteDensity.Host, profile = profile, content = content).bytes
+      captureSingleRemoteDocument(context = context, creationDisplayInfo = display, density = RemoteDensity.Host, profile = profile.toRemoteProfile(), content = content).bytes
     } else {
-      captureSingleRemoteDocument(context = context, creationDisplayInfo = display, remoteDensity = RemoteDensity.Host, content = content).bytes
+      captureSingleRemoteDocument(context = context, creationDisplayInfo = display, density = RemoteDensity.Host, content = content).bytes
     }
     return CapturedTemplate.of(bytes.toByteString(), target, source)
   }
