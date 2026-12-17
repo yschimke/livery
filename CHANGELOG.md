@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.34.0](https://github.com/yschimke/livery/compare/v0.33.0...v0.34.0) (2026-12-17)
+
+
+### Features
+
+* **review:** optional template checks, starting with text-fit ([#254](https://github.com/yschimke/livery/issues/254)) ([4885500](https://github.com/yschimke/livery/commit/48855007376f107a23f1a260a1f1ec1739aefbe9))
+* **review:** publish a channel only when the catalog changes, with one try-link comment ([#253](https://github.com/yschimke/livery/issues/253)) ([faa6b0d](https://github.com/yschimke/livery/commit/faa6b0d6038363f9d444a1df36cb188261616232))
+* **review:** publish a pull request's catalog for apps to try ([#251](https://github.com/yschimke/livery/issues/251)) ([bd684eb](https://github.com/yschimke/livery/commit/bd684eb177e9dc8a0ce81210f91edb632ff63e32))
+
+
+### Bug Fixes
+
+* **deps:** update AndroidX Remote Compose to 1.0.0-alpha26 and Glance Wear to 1.0.0-alpha25 ([#264](https://github.com/yschimke/livery/issues/264)) ([c8f3b24](https://github.com/yschimke/livery/commit/c8f3b24c048f070db575bec3b2379353dce8d71a))
+* **deps:** update androidx to v1.0.0-alpha25 ([#256](https://github.com/yschimke/livery/issues/256)) ([318d639](https://github.com/yschimke/livery/commit/318d6390ccbf7f36e135e0477f747f436375973c))
+* **deps:** update angular monorepo to v21.2.28 ([#258](https://github.com/yschimke/livery/issues/258)) ([8153f3a](https://github.com/yschimke/livery/commit/8153f3a28e0a336697780fdf454ff52c0c9cbb65))
+* **deps:** update dependency ee.schimke.composeai:rc-players-bom to v4.13.3 ([#259](https://github.com/yschimke/livery/issues/259)) ([bd5e776](https://github.com/yschimke/livery/commit/bd5e776f94eaf39909e4c075e1849d193ce71963))
+* **deps:** update dependency ee.schimke.composeai:remotecompose-json to v2.111.0 ([#261](https://github.com/yschimke/livery/issues/261)) ([cd44a4a](https://github.com/yschimke/livery/commit/cd44a4acf0324cdc00906836d2462492814bb44c))
+* **deps:** update dependency io.sentry:sentry-compose-android to v8.69.0 ([#263](https://github.com/yschimke/livery/issues/263)) ([575bbce](https://github.com/yschimke/livery/commit/575bbce71b11f0c7f97d180bdc2cef3b88cfa2f7))
+* **deps:** update ktor to v3.6.3 ([#260](https://github.com/yschimke/livery/issues/260)) ([e727f81](https://github.com/yschimke/livery/commit/e727f819b70a108eace44b53761e6ed1c2dfe172))
+* **deps:** update sentry ([#262](https://github.com/yschimke/livery/issues/262)) ([01aa853](https://github.com/yschimke/livery/commit/01aa853a93d282b4a282e66c03ce63dec7520e2c))
+
 ## [0.33.0](https://github.com/yschimke/livery/compare/v0.32.0...v0.33.0) (2026-12-14)
 
 
