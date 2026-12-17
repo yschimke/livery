@@ -216,12 +216,7 @@ jobs:
 <tr>
 <td><code>channel</code></td>
 <td>review</td>
-<td>build the pull request's catalog, unsigned, and publish it on the preview branch so an app can draw it before it merges; default <code>false</code>. Needs <code>contents: write</code> (below)</td>
-</tr>
-<tr>
-<td><code>try-link</code></td>
-<td>review</td>
-<td>with <code>channel</code>, a link the comment offers for opening that catalog in an app; <code>{pr}</code>, <code>{name}</code> and <code>{channel}</code> are replaced (below)</td>
+<td>when the pull request changes the catalog, build it, unsigned, and publish it on the preview branch so an app can draw it before it merges; default <code>false</code>. Needs <code>contents: write</code> (below)</td>
 </tr>
 <tr>
 <td><code>key-id</code></td>
@@ -303,24 +298,45 @@ own, <code>livery-previews/pr-&lt;number&gt;</code>, replaced on every push, and
 <p>Without it (or from a fork) the comment names the files instead, and the run's <code>livery-previews</code>
 artifact has them. Delete the branches of closed pull requests whenever you like.</p>
 <h3 id="trying-a-pull-request-in-the-app">Trying a pull request in the app<a class="headerlink" href="#trying-a-pull-request-in-the-app" title="Permanent link">#</a></h3>
-<p><code>channel: true</code> also builds the pull request's catalog (<code>livery build</code>, unsigned) and publishes it
-on the same branch, under <code>channel/</code>, at a URL that stays the same across pushes:</p>
+<p><code>channel: true</code> builds the pull request's catalog (<code>livery build</code>, unsigned) whenever the pull
+request changes it (the same test as for the comment), and publishes it on the same branch, under
+<code>channel/</code>, at a URL that stays the same across pushes:</p>
 <pre><code>https://raw.githubusercontent.com/&lt;owner&gt;/&lt;repo&gt;/refs/heads/livery-previews/pr-&lt;n&gt;[-&lt;name&gt;]/channel/manifest.json
 </code></pre>
-<p><code>try-link</code> puts a link to it in the comment: an address your app opens (an App Link or universal
-link), with <code>{pr}</code>, <code>{name}</code> and <code>{channel}</code> (the channel's URL) replaced. The app then points that
-catalog's <code>StaticSource</code> at the channel for a while, with its own cache (a new source <code>id</code>) so its
-usual catalog is untouched, and goes back when the time is up:</p>
+<p>A push that no longer changes the catalog removes the branch, so there is a channel only while the
+latest push changes that catalog. With several catalogs, only the changed ones have one: an app
+draws the others from their usual source.</p>
+<p><code>catalog-try-link.yml</code>, run once after the reviews, keeps one comment on the pull request with a
+link your app opens (an App Link or universal link, <code>{pr}</code> replaced), listing the catalogs this push
+changed. A push that changes none deletes it. The app then points each changed catalog's
+<code>StaticSource</code> at its channel for a while, with its own cache (a new source <code>id</code>) so its usual
+catalog is untouched, and goes back when the time is up:</p>
 <pre><code class="language-yaml">  review:
+    strategy:
+      matrix:
+        catalog: [one, two]
     uses: yschimke/livery/.github/workflows/catalog-review.yml@v0.3.0
     with:
-      source: catalog
+      source: catalogs/${{ matrix.catalog }}
+      name: ${{ matrix.catalog }}
       livery-version: 0.3.0
       previews: true
       channel: true
-      try-link: https://example.com/livery/pr/{pr}
     permissions: { contents: write, pull-requests: write }
+
+  try-link:
+    needs: review
+    # After every review, even one that failed: the catalogs that did publish still get a link.
+    if: ${{ !cancelled() &amp;&amp; github.event_name == 'pull_request' }}
+    uses: yschimke/livery/.github/workflows/catalog-try-link.yml@v0.3.0
+    with:
+      names: one two
+      link: https://example.com/livery/pr/{pr}
+    permissions: { contents: read, pull-requests: write }
 </code></pre>
+<p>For a repository with one catalog, leave out <code>name</code> and <code>names</code>. A catalog counts only when its
+branch was published for the pull request's head commit, so a review that failed this push, or a
+channel left from an earlier one, never gets a link.</p>
 <p>The channel is unsigned, so an app with a <a href="signing.html">signed</a> catalog takes it only through a
 path it chose for testing (<code>TrustPolicy.AllowUnsigned</code> on that source alone, behind a developer
 setting or a confirmation), never its release trust. Only a pull request from the repository
