@@ -165,7 +165,9 @@ A season swaps the design a contract's slots draw, for everyone, between two dat
 ## Pictures in the review
 
 `previews: true` draws, for each design the change adds, changes or removes, one of its templates
-with every example in its contract (up to four), before and after: the template covering
+with the examples its `design.json` names in `examples` (the data it was made for, such as one
+conference's for a design with that conference's audience), or else the first four of its
+contract, and the contract's `long` example whenever it has one, before and after: the template covering
 `preview-size` drawn at that size, or else the one with the largest smallest size, drawn at the size
 it was authored at inside its target's range (as the catalog's previews are). A template that grows
 to fit (no maximum height, on a surface whose host sizes it by its content, such as a card in an
@@ -173,7 +175,8 @@ app's list or a page's header) is drawn at that width and as tall as each exampl
 slot lays it out, so a long example shows all it has room for in the app; a widget, a snapshot or a
 Wear host's container is drawn at the height its host gives it. The data is the
 contract's own examples, so the same picture means the same pixels: a design whose templates
-changed but draw the same (an optimisation) shows one row marked unchanged. Placeholders and
+changed but draw the same (an optimisation) shows one row marked unchanged, and a design whose
+`examples` alone changed is drawn too. Placeholders and
 documents that don't decode are listed as not drawn.
 
 The comment shows images from GitHub, so the workflow commits them, alone, to a branch of their

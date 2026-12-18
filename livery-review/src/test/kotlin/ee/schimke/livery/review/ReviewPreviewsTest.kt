@@ -50,11 +50,13 @@ class ReviewPreviewsTest {
   }
 
   @Test fun aDesignThatNamesItsExamplesIsDrawnWithThose() {
-    val tree = temp("tree").also { sample.copyRecursively(it) }
-    javaClass.getResourceAsStream("/demo-tile.rc")!!.use { File(tree, "designs/tile-default/in-app.rc").writeBytes(it.readBytes()) }
+    // Only the design's list changes: its documents are the sample's, and it is drawn all the same.
+    val base = temp("base").also { sample.copyRecursively(it) }
+    javaClass.getResourceAsStream("/demo-tile.rc")!!.use { File(base, "designs/tile-default/in-app.rc").writeBytes(it.readBytes()) }
+    val tree = temp("tree").also { base.copyRecursively(it) }
     val design = File(tree, "designs/tile-default/design.json")
     design.writeText(design.readText().trimEnd().removeSuffix("}").trimEnd() + ",\n  \"examples\": [\"off\", \"missing\"]\n}\n")
-    val c = CompatibilityCheck.compareTrees(tree, sample, "main")
+    val c = CompatibilityCheck.compareTrees(tree, base, "main")
     assertEquals(listOf("off"), ReviewPreviews(temp("previews")).render(c).single().shots.map { it.example })
   }
 

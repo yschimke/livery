@@ -61,14 +61,17 @@ class ReviewPreviews(
 
   /**
    * Designs whose documents are the same but would draw differently: a contract (its defaults and
-   * examples) or a template's images or fonts changed. The report counts their templates unchanged.
+   * examples), a template's images or fonts, or the examples the design names changed. The report
+   * counts their templates unchanged.
    */
   private fun drawnDifferently(before: CatalogBuilder.Output?, after: CatalogBuilder.Output?): List<String> {
     if (before == null || after == null) return emptyList()
     val was = before.manifest.templates.associateBy { it.designId to it.target }
+    val examplesWere = before.manifest.designs.associate { it.id to it.examples }
     return after.manifest.templates.filter { t ->
       val old = was[t.designId to t.target] ?: return@filter false
-      contract(after, t) != contract(before, old) || !sameResources(t to after, old to before)
+      contract(after, t) != contract(before, old) || !sameResources(t to after, old to before) ||
+        after.manifest.designs.firstOrNull { it.id == t.designId }?.examples.orEmpty() != examplesWere[t.designId].orEmpty()
     }.map { it.designId }.distinct().sorted()
   }
 
