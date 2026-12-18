@@ -4,6 +4,10 @@ import ee.schimke.livery.protocol.ActionSpec
 import ee.schimke.livery.protocol.Contract
 import ee.schimke.livery.protocol.InputSpec
 import ee.schimke.livery.protocol.ListSpec
+import ee.schimke.livery.protocol.NamedValue
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import ee.schimke.livery.protocol.ValueType
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -83,6 +87,28 @@ class EvolutionTest {
     assertEquals(2, ContractEvolution.requiresMinor(v3, listOf("title", "subtitle"), listOf("open")))
     assertEquals(2, ContractEvolution.requiresMinor(v3, listOf("title"), listOf("share")))
     assertEquals(3, ContractEvolution.requiresMinor(v3, listOf("rows.1.icon"), emptyList()))
+  }
+
+  @Test fun aNewerInputWithADefaultNeedsNoNewerMinor() {
+    val v2 = v1.copy(
+      minor = 2,
+      inputs = v1.inputs + ("compact" to InputSpec(ValueType.Bool, default = JsonPrimitive(false), since = 2)) +
+        ("subtitle" to InputSpec(ValueType.String, since = 2)),
+      lists = mapOf(
+        "rows" to ListSpec(mapOf("label" to InputSpec(ValueType.String), "pinned" to InputSpec(ValueType.Bool, default = JsonPrimitive(false), since = 2)), max = 3),
+        "tags" to ListSpec(mapOf("name" to InputSpec(ValueType.String, default = JsonPrimitive("x"))), max = 3, since = 2),
+      ),
+    )
+    // An older app doesn't send them; it binds the defaults, so the template still plays there.
+    assertEquals(0, ContractEvolution.requiresMinor(v2, listOf("title", "compact", "rows.count", "rows.0.pinned"), emptyList()))
+    // Without a default, or in a newer list, it still needs the newer minor.
+    assertEquals(2, ContractEvolution.requiresMinor(v2, listOf("subtitle"), emptyList()))
+    assertEquals(2, ContractEvolution.requiresMinor(v2, listOf("tags.0.name"), emptyList()))
+    // sinceOf still reports when each was added.
+    assertEquals(2, ContractEvolution.sinceOf(v2, "compact"))
+    // And an older app's data does bind against the newer contract, with the default.
+    val bound = ContractBinder.bind(v2, buildJsonObject { put("title", "Hi") }) as BindResult.Ok
+    assertEquals(NamedValue.B(false), bound.bindings.values["compact"])
   }
 
   @Test fun actionArgsFollowTheInputRules() {

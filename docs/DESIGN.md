@@ -348,7 +348,8 @@ a builder with no processors publishes the tree's bytes unchanged.
 
 Contracts evolve within a major only by minor changes (PROTOCOL.md §4.3): additions carry `since`,
 and the build refuses two minors of one major whose difference isn't a minor change. Each template
-entry gets `requiresMinor`, the newest `since` it reads or emits, and `TemplateQuery.minor` keeps a
+entry gets `requiresMinor`, the newest `since` it reads or emits (an optional input with a
+`default` doesn't count: an older app binds the default), and `TemplateQuery.minor` keeps a
 template from an app that doesn't implement that minor. `ContractEvolution` (in `livery-client`) is
 the one gate for this, like `ContractBinder` for data. `livery check --against <rev|dir>`
 (`CompatibilityCheck`, and the MCP server's `check_compatibility`) compares a tree with an earlier

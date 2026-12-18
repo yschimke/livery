@@ -94,7 +94,9 @@ what an old app can ignore, and each addition says when it arrived with `since`:
 | Tighten a limit | | ✓ |
 
 The publisher refuses a catalog that breaks these rules. It also gives every template a
-`requiresMinor`: the newest `since` among what it reads and emits. An app says which minor it
+`requiresMinor`: the newest `since` among what it reads and emits, leaving out optional inputs with
+a `default`, which an older app binds as that default. So adding a flag whose default keeps the old
+look lets every design read it without dropping older apps. An app says which minor it
 implements, and is never offered a template that needs a newer one; an older version of the same
 design plays instead:
 

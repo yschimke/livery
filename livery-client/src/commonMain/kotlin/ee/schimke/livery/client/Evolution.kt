@@ -68,12 +68,31 @@ object ContractEvolution {
   /**
    * The lowest minor of [c] an app must implement to play a template that [reads] and [emits]
    * these: the highest `since` among them. Names [c] doesn't declare (theme roles) count as 0.
+   *
+   * An optional input or list field with a `default` doesn't count: an app that doesn't fill it
+   * binds the default ([ContractBinder] reads the catalog's contract), so a template that reads it
+   * still plays there, as the default says. A newer list, or an input without a default, counts.
    */
   fun requiresMinor(c: Contract, reads: Collection<String>, emits: Collection<String>): Int {
-    val r = reads.maxOfOrNull { sinceOf(c, it) } ?: 0
+    val r = reads.maxOfOrNull { neededSinceOf(c, it) } ?: 0
     val e = emits.maxOfOrNull { c.actions[it]?.since ?: 0 } ?: 0
     return maxOf(r, e)
   }
+
+  /** [sinceOf], except that a value an older app's binding fills with its default needs no minor. */
+  private fun neededSinceOf(c: Contract, read: String): Int {
+    c.inputs[read]?.let { return if (it.coveredByDefault) 0 else it.since }
+    for ((name, list) in c.lists) {
+      if (read == "$name.count") return list.since
+      if (read.startsWith("$name.")) {
+        val field = read.removePrefix("$name.").substringAfter('.', "")
+        list.item[field]?.let { return maxOf(list.since, if (it.coveredByDefault) 0 else it.since) }
+      }
+    }
+    return 0
+  }
+
+  private val InputSpec.coveredByDefault: Boolean get() = !required && default != null
 
   /** The `since` of a value a template reads: an input, a list's count, or a list field. */
   fun sinceOf(c: Contract, read: String): Int {

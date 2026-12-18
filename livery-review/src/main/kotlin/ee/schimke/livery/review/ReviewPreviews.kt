@@ -10,6 +10,7 @@ import ee.schimke.livery.client.ContractBinder
 import ee.schimke.livery.instantiate.TemplateInspector
 import ee.schimke.livery.protocol.Contract
 import ee.schimke.livery.protocol.TemplateEntry
+import kotlinx.serialization.json.JsonObject
 import ee.schimke.livery.publisher.CatalogBuilder
 import ee.schimke.livery.publisher.CompatibilityCheck
 import ee.schimke.livery.publisher.CompatibilityCheck.DesignPreview
@@ -109,7 +110,12 @@ class ReviewPreviews(
       val afterContract = a?.let { (t, output) -> contract(output, t) }
       val shots = examples.map { (name, data) ->
         // Each side binds the example with its own tree's contract: a changed default draws as it was.
-        fun bindings(c: Contract?): Bindings? = when (val r = c?.let { ContractBinder.bind(it, it.examples[name] ?: data) }) {
+        // An example only the new tree has may set inputs the old contract doesn't declare yet: the
+        // before side leaves those out, as an app on the old minor would never send them.
+        fun bindings(c: Contract?): Bindings? = when (val r = c?.let {
+          val example = it.examples[name] ?: if (it === beforeContract && it !== afterContract) data.knownTo(it) else data
+          ContractBinder.bind(it, example)
+        }) {
           null -> null
           is BindResult.Ok -> r.bindings
           is BindResult.Invalid -> throw NotBound("example '$name' doesn't bind to ${c.ref}: ${r.problems.map { it.name }}")
@@ -227,3 +233,6 @@ class ReviewPreviews(
   private class NotBound(override val message: String) : Exception(message)
 
 }
+
+/** This data without the keys [c] doesn't declare (inputs added by a later minor). */
+private fun JsonObject.knownTo(c: Contract): JsonObject = JsonObject(filterKeys { it in c.inputs || it in c.lists })
