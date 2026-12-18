@@ -243,18 +243,17 @@ object CatalogPreviews {
       matrix.cases.forEach { c ->
         // A directory per dimension: names may hold hyphens, and a pack is never named like a built-in mode.
         val file = id(c) + ".png"
-        val spec = RenderSpec(c.widthDp, c.heightDp, density, c.dark, background = c.background)
+        // As its host lays it out: a template that grows to fit is as tall as its content (RenderSpec.inSlot).
+        val spec = RenderSpec(c.widthDp, c.heightDp, density, c.dark, background = c.background).inSlot(c.target, c.frame)
         runCatching {
           val rc = out.resolve(c.document).readBytes().toByteString()
-          // Checked as drawn, unless the template can grow taller than its picture (RenderSpec.forChecks).
-          val checkSpec = spec.forChecks(c.target, c.frame)
-          val r = TemplateRenderer.render(rc, Bindings(c.values), spec, PlaceholderImages, typefaces, played = checks.isNotEmpty() && checkSpec == spec)
-          val played = if (checks.isEmpty()) null else r.played ?: TemplateRenderer.play(rc, Bindings(c.values), checkSpec, PlaceholderImages, typefaces)
-          r to played?.let { TemplateChecks.run(checks, it) }.orEmpty()
+          // Checked as drawn: the same frame.
+          val r = TemplateRenderer.render(rc, Bindings(c.values), spec, PlaceholderImages, typefaces, played = checks.isNotEmpty())
+          r to r.played?.let { TemplateChecks.run(checks, it) }.orEmpty()
         }
           .onSuccess { (r, findings) ->
             out.resolve(file).apply { parentFile.mkdirs() }.writeBytes(r.png.toByteArray())
-            previews += CatalogPreview(c.design, c.template, c.target.surface, c.example, c.mode, file, c.widthDp, c.heightDp, c.frame, findings)
+            previews += CatalogPreview(c.design, c.template, c.target.surface, c.example, c.mode, file, c.widthDp, r.heightDp, c.frame, findings)
           }
           .onFailure { problems += PreviewProblem(c.design, c.template, c.example, "${c.mode}: ${it.message}") }
       }

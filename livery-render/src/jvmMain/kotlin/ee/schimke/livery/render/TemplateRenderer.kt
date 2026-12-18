@@ -3,6 +3,13 @@ package ee.schimke.livery.render
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.dp
+import kotlin.math.ceil
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.ImageComposeScene
@@ -22,6 +29,8 @@ import ee.schimke.livery.protocol.Target
 import ee.schimke.livery.render.check.PlayedTemplate
 import ee.schimke.livery.render.check.TemplateCheck
 import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Image
+import org.jetbrains.skia.Surface
 
 /** How to render: the size in dp, the screen density, and the player's theme. */
 data class RenderSpec(
@@ -35,25 +44,35 @@ data class RenderSpec(
    * surface it will sit on: [CatalogPreviews] passes the theme's `theme.surface`.
    */
   val background: Long? = null,
+  /**
+   * Drawn as tall as its content, from [minHeightDp] up to [heightDp], as a slot in an app's list
+   * lays it out (full width, its own height), rather than filling [heightDp]. See [inSlot].
+   */
+  val fitHeight: Boolean = false,
+  val minHeightDp: Int = 0,
 ) {
   init { require(widthDp in 1..4096 && heightDp in 1..4096 && density in 0.5f..4f) { "render size out of range" } }
   val widthPx: Int get() = (widthDp * density).toInt()
   val heightPx: Int get() = (heightDp * density).toInt()
 
   /**
-   * This spec for [TemplateCheck]s on a template for [target]: as drawn, except that a template
-   * that grows to fit gets room to grow, as its slot gives it. That is one whose target sets no
-   * maximum height, on a surface whose host sizes it by its content (a card in an app's list),
-   * drawn at its own size rather than in a host's [frame]. Drawn at a picture's fixed height, a
-   * long example's last lines would run out of room that no app takes from it. A widget, a
-   * snapshot or a host's container keeps the height it is drawn at, so what it clips is checked.
+   * This spec for a template for [target], as its host lays it out. A template that grows to fit
+   * is drawn as tall as its content ([fitHeight]): one whose target sets no maximum height, on a
+   * surface whose host sizes it by its content (a card in an app's list, a page's header), drawn
+   * at its own size rather than in a host's [frame]. At its authored height, a long example would
+   * run out of room that no app takes from it, and a short one would sit in room no app gives it.
+   * A widget, a snapshot or a host's container keeps the height it is drawn at.
    */
-  fun forChecks(target: Target, frame: String? = null): RenderSpec =
+  fun inSlot(target: Target, frame: String? = null): RenderSpec =
     if (frame == null && target.size.maxHeightDp == null && target.container == null && target.surface !in FIXED_HEIGHT_SURFACES) {
-      copy(heightDp = maxOf(heightDp, GROWN_HEIGHT_DP))
+      copy(heightDp = maxOf(heightDp, GROWN_HEIGHT_DP), fitHeight = true, minHeightDp = target.size.minHeightDp ?: 0)
     } else {
       this
     }
+
+  /** As [inSlot]: checks read the picture as its host lays it out. */
+  @Deprecated("A template is drawn and checked as its host lays it out", ReplaceWith("inSlot(target, frame)"))
+  fun forChecks(target: Target, frame: String? = null): RenderSpec = inSlot(target, frame)
 
   private companion object {
     const val GROWN_HEIGHT_DP = 2000
@@ -81,7 +100,7 @@ object TemplateRenderer {
 
   /**
    * What [template] draws at [spec] ([PlayedTemplate]: every node, each text as laid out), for
-   * [TemplateCheck]s, with no picture. Use [RenderSpec.forChecks] for the size.
+   * [TemplateCheck]s, with no picture. Use [RenderSpec.inSlot] for the size.
    */
   fun play(
     template: ByteString,
@@ -89,10 +108,13 @@ object TemplateRenderer {
     spec: RenderSpec,
     images: RcImageLoader = RcImageLoader.Default,
     typefaces: RcTypefaceLoader = RcTypefaceLoader.Default,
-  ): PlayedTemplate = scene(template, bindings, spec, images, typefaces, inspect = true) { _, played -> played!! }
+  ): PlayedTemplate = scene(template, bindings, spec, images, typefaces, inspect = true) { _, _, played -> played!! }
 
-  /** A template drawn: its PNG and, when asked for, what it drew, for [TemplateCheck]s. */
-  class Rendered(val png: ByteString, val played: PlayedTemplate?)
+  /**
+   * A template drawn: its PNG, its height in dp (its content's, for a [RenderSpec.fitHeight] spec)
+   * and, when asked for, what it drew, for [TemplateCheck]s.
+   */
+  class Rendered(val png: ByteString, val heightDp: Int, val played: PlayedTemplate?)
 
   /**
    * [png], and with [played] what the template drew ([PlayedTemplate]: every node, each text as
@@ -105,11 +127,14 @@ object TemplateRenderer {
     images: RcImageLoader = RcImageLoader.Default,
     typefaces: RcTypefaceLoader = RcTypefaceLoader.Default,
     played: Boolean = true,
-  ): Rendered = scene(template, bindings, spec, images, typefaces, inspect = played) { image, p ->
-    Rendered((image().encodeToData(EncodedImageFormat.PNG)?.bytes ?: error("PNG encoding failed")).toByteString(), p)
+  ): Rendered = scene(template, bindings, spec, images, typefaces, inspect = played) { image, heightDp, p ->
+    Rendered((image().encodeToData(EncodedImageFormat.PNG)?.bytes ?: error("PNG encoding failed")).toByteString(), heightDp, p)
   }
 
-  /** [template] played in a headless scene, two frames in; [read] its image and nodes before it closes. */
+  /**
+   * [template] played in a headless scene, two frames in; [read] its image, its height in dp and
+   * its nodes before it closes. A [RenderSpec.fitHeight] spec's picture is cut to its content's height.
+   */
   private fun <T> scene(
     template: ByteString,
     bindings: Bindings,
@@ -117,16 +142,24 @@ object TemplateRenderer {
     images: RcImageLoader,
     typefaces: RcTypefaceLoader,
     inspect: Boolean,
-    read: (image: () -> org.jetbrains.skia.Image, played: PlayedTemplate?) -> T,
+    read: (image: () -> Image, heightDp: Int, played: PlayedTemplate?) -> T,
   ): T {
     val values = mutableStateMapOf<String, ee.schimke.composeai.rcplayer.runtime.RcNamedValue>().apply { putAll(bindings.toPlayerValues()) }
+    var contentPx = spec.heightPx
+    val size = if (spec.fitHeight) {
+      // Full width and its own height, as a slot in a list lays it out: no maximum height, so a
+      // template that fills what it is given takes its own size, as it does there.
+      Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).heightIn(min = spec.minHeightDp.dp).onSizeChanged { contentPx = it.height }
+    } else {
+      Modifier.fillMaxSize()
+    }
     val scene = ImageComposeScene(spec.widthPx, spec.heightPx, Density(spec.density)) {
       // The player tags each node with its component ([LocalRcInspection]), which draws nothing different.
       CompositionLocalProvider(LocalRcInspection provides inspect) {
         RcComposePlayer(
           bytes = template.toByteArray(),
           imageLoader = images,
-          modifier = Modifier.fillMaxSize().let { m -> spec.background?.let { m.background(Color(it.toInt())) } ?: m },
+          modifier = size.let { m -> spec.background?.let { m.background(Color(it.toInt())) } ?: m },
           theme = if (spec.dark) RcPlayerTheme.Dark else RcPlayerTheme.Light,
           namedValues = values,
           onEvent = {},
@@ -137,12 +170,23 @@ object TemplateRenderer {
     try {
       // The first frame lays out and decodes; the second draws anything that arrived in it.
       scene.render(0)
-      val image = scene.render(FRAME_NANOS)
-      return read({ image }, if (inspect) PlayedTemplate.of(scene.semanticsOwners, spec.widthDp, spec.heightDp, spec.density) else null)
+      val drawn = scene.render(FRAME_NANOS)
+      // Whole dp, rounded up, so a picture is its size in dp at its density, as every other is.
+      val heightDp = if (spec.fitHeight) ceil(contentPx.coerceIn(1, spec.heightPx) / spec.density).toInt().coerceAtMost(spec.heightDp) else spec.heightDp
+      val heightPx = (heightDp * spec.density).toInt()
+      val image = if (heightPx == drawn.height) drawn else crop(drawn, heightPx)
+      return read({ image }, heightDp, if (inspect) PlayedTemplate.of(scene.semanticsOwners, spec.widthDp, heightDp, spec.density) else null)
     } finally {
       scene.close()
     }
   }
+
+  /** The top [heightPx] of [image]. */
+  private fun crop(image: Image, heightPx: Int): Image =
+    Surface.makeRasterN32Premul(image.width, heightPx).use { surface ->
+      surface.canvas.drawImage(image, 0f, 0f)
+      surface.makeImageSnapshot()
+    }
 
   private const val FRAME_NANOS = 16_000_000L
 }

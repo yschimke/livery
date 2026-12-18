@@ -116,19 +116,17 @@ class ReviewPreviews(
           val rc = output.files["blobs/${t.sha256}.rc"] ?: return null
           val images = CatalogImages(output, bound)
           val fonts = CatalogFonts.forTemplate(output, t)
-          // Checked as drawn, unless the template can grow taller than its picture (RenderSpec.forChecks).
-          val checkSpec = spec.forChecks(t.target)
-          val drawn = render(rc, bound, spec, images, fonts, checks.isNotEmpty() && checkSpec == spec)
-          if (checks.isNotEmpty()) {
-            seen[side] = TemplateChecks.run(checks, drawn.played ?: TemplateRenderer.play(rc, bound, checkSpec, images, fonts))
-          }
+          // As its host lays it out: a template that grows to fit is as tall as its content
+          // (RenderSpec.inSlot), and checked as drawn, in the same frame.
+          val drawn = render(rc, bound, spec.inSlot(t.target), images, fonts, checks.isNotEmpty())
+          drawn.played?.let { seen[side] = TemplateChecks.run(checks, it) }
           return drawn.png.also { File(out, file(design, name, side)).writeBytes(it.toByteArray()) }
         }
         val after = draw(a, afterContract, "after")
-        // The same template, contract and assets on both sides draw the same: render it once. Its
-        // checks are the same too, unless a target change checks it at another size (forChecks).
+        // The same template, contract and assets on both sides, laid out the same, draw the same:
+        // render it once. A target change can lay it out differently (RenderSpec.inSlot).
         val same = a != null && b != null && a.first.sha256 == b.first.sha256 && beforeContract == afterContract &&
-          sameResources(a, b) && (checks.isEmpty() || spec.forChecks(a.first.target) == spec.forChecks(b.first.target))
+          sameResources(a, b) && spec.inSlot(a.first.target) == spec.inSlot(b.first.target)
         val before = if (same) after else draw(b, beforeContract, "before")
         val was = (if (same) seen["after"] else seen["before"]).orEmpty().map { it.check to it.message }.toSet()
         seen["after"].orEmpty().distinctBy { it.check to it.message }.forEach {
@@ -141,7 +139,7 @@ class ReviewPreviews(
           unchanged = before != null && after != null && before == after,
         )
       }
-      DesignPreview(design, describe(chosen), w, h, shots)
+      DesignPreview(design, describe(chosen), w, h, shots, fitsContent = spec.inSlot(chosen.target).fitHeight)
     } catch (e: NotBound) {
       DesignPreview(design, describe(chosen), w, h, emptyList(), e.message)
     } catch (e: Throwable) {
