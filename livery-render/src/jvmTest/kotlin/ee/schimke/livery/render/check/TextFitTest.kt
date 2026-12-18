@@ -37,6 +37,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import okio.ByteString.Companion.toByteString
+import org.jetbrains.skia.Image
 
 /** [TextFit] on the sample catalog's templates, played as the review plays them. */
 class TextFitTest {
@@ -89,32 +90,44 @@ class TextFitTest {
 
   /**
    * Drawn at its picture's height, the banner's long example runs out of room and its call to
-   * action is cut through; in a slot it grows to fit, and so does it for a check.
+   * action is cut through; in a slot it grows to fit, and so does its picture, cut to its content.
    */
-  @Test fun aCardThatCanGrowIsCheckedWithRoomToGrow() {
+  @Test fun aCardThatCanGrowIsDrawnAsTallAsItsContent() {
     val c = CatalogPreviews.cases(samples).cases.first { it.design == "banner-classic" && it.example == "long" && it.mode == "light" && it.frame == null }
     val rc = out.resolve(c.document).readBytes().toByteString()
     val spec = RenderSpec(c.widthDp, c.heightDp)
     val atItsHeight = TextFit.check(TemplateRenderer.render(rc, Bindings(c.values), spec).played!!)
     assertEquals(listOf("Eighteen chars cta"), atItsHeight.map { it.node?.text?.text }, atItsHeight.toString())
-    val grown = spec.forChecks(c.target)
-    assertTrue(grown.heightDp > c.heightDp, "banner-classic's in-app target sets no maximum height: $grown")
-    assertEquals(emptyList(), TextFit.check(TemplateRenderer.play(rc, Bindings(c.values), grown)))
+    val slot = spec.inSlot(c.target)
+    assertTrue(slot.fitHeight, "banner-classic's in-app target sets no maximum height: $slot")
+    val drawn = TemplateRenderer.render(rc, Bindings(c.values), slot)
+    assertTrue(drawn.heightDp in (c.heightDp + 1) until slot.heightDp, "as tall as its content: ${drawn.heightDp}")
+    assertEquals(drawn.heightDp, drawn.played!!.heightDp)
+    val image = Image.makeFromEncoded(drawn.png.toByteArray())
+    assertEquals(c.widthDp * 2 to drawn.heightDp * 2, image.width to image.height)
+    assertEquals(emptyList(), TextFit.check(drawn.played!!))
   }
 
-  /** A widget, a snapshot or a host's container is checked at the height it is drawn at. */
-  @Test fun aFixedHostKeepsItsHeightForChecks() {
+  /** A short example's card is as short as its content, not its authored height. */
+  @Test fun aShortCardIsDrawnAsShortAsItsContent() {
+    val c = CatalogPreviews.cases(samples).cases.first { it.design == "banner-classic" && it.example != "long" && it.mode == "light" && it.frame == null }
+    val drawn = TemplateRenderer.render(out.resolve(c.document).readBytes().toByteString(), Bindings(c.values), RenderSpec(c.widthDp, c.heightDp).inSlot(c.target))
+    assertTrue(drawn.heightDp in 1..c.heightDp, "${drawn.heightDp} of ${c.heightDp}")
+  }
+
+  /** A widget, a snapshot or a host's container is drawn and checked at the height it has. */
+  @Test fun aFixedHostKeepsItsHeight() {
     val spec = RenderSpec(192, 192)
-    assertEquals(spec, spec.forChecks(Target(Surfaces.WEAR_WIDGET, 7)))
-    assertEquals(spec, spec.forChecks(Target(Surfaces.WEAR_WIDGET, 7, container = "wear:large")))
-    assertEquals(spec, spec.forChecks(Target(Surfaces.LAUNCHER_WIDGET, 7)))
-    assertEquals(spec, spec.forChecks(Target(Surfaces.SNAPSHOT, 7)))
-    assertEquals(spec, spec.forChecks(Target(Surfaces.IN_APP, 7), frame = "pixel"))
-    assertEquals(spec, spec.forChecks(Target(Surfaces.IN_APP, 7, size = SizeRange(maxHeightDp = 300))))
-    assertTrue(spec.forChecks(Target(Surfaces.IN_APP, 7)).heightDp > spec.heightDp)
+    assertEquals(spec, spec.inSlot(Target(Surfaces.WEAR_WIDGET, 7)))
+    assertEquals(spec, spec.inSlot(Target(Surfaces.WEAR_WIDGET, 7, container = "wear:large")))
+    assertEquals(spec, spec.inSlot(Target(Surfaces.LAUNCHER_WIDGET, 7)))
+    assertEquals(spec, spec.inSlot(Target(Surfaces.SNAPSHOT, 7)))
+    assertEquals(spec, spec.inSlot(Target(Surfaces.IN_APP, 7), frame = "pixel"))
+    assertEquals(spec, spec.inSlot(Target(Surfaces.IN_APP, 7, size = SizeRange(maxHeightDp = 300))))
+    val slot = spec.inSlot(Target(Surfaces.IN_APP, 7, size = SizeRange(minHeightDp = 48)))
+    assertTrue(slot.fitHeight && slot.heightDp > spec.heightDp && slot.minHeightDp == 48, slot.toString())
   }
 
-  /** A measurer as the player's: a scene first, which registers Compose's text for the JVM. */
   private val measurer by lazy {
     ImageComposeScene(1, 1).close()
     TextMeasurer(createFontFamilyResolver(), Density(2f), LayoutDirection.Ltr)

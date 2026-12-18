@@ -167,8 +167,11 @@ A season swaps the design a contract's slots draw, for everyone, between two dat
 `previews: true` draws, for each design the change adds, changes or removes, one of its templates
 with every example in its contract (up to four), before and after: the template covering
 `preview-size` drawn at that size, or else the one with the largest smallest size, drawn at the size
-it was authored at inside its target's range (as the catalog's previews are), so a template whose
-target sets only a width is drawn as tall as it was made. The data is the
+it was authored at inside its target's range (as the catalog's previews are). A template that grows
+to fit (no maximum height, on a surface whose host sizes it by its content, such as a card in an
+app's list or a page's header) is drawn at that width and as tall as each example's content, as its
+slot lays it out, so a long example shows all it has room for in the app; a widget, a snapshot or a
+Wear host's container is drawn at the height its host gives it. The data is the
 contract's own examples, so the same picture means the same pixels: a design whose templates
 changed but draw the same (an optimisation) shows one row marked unchanged. Placeholders and
 documents that don't decode are listed as not drawn.
@@ -203,9 +206,8 @@ they never fail the review.
 |---|---|
 | `text-fit` | text cut off. **Error**: clipped (a box, or a parent's, shorter or narrower than its lines, so a line shows in part or not at all, an ellipsis among them), which no design means. **Warning**: ended in "…" after its lines, which a design may mean (a card's title) or not (the title of the screen that is there to show it) |
 
-A template that grows to fit (no maximum height, on a surface its host sizes by its content, such
-as a card in an app's list) is checked with room to grow, as its slot gives it; a widget, a snapshot
-or a Wear host's container is checked at the height it is drawn at.
+Checks read the pictures as drawn: a template that grows to fit at its content's height, a widget,
+a snapshot or a Wear host's container at the height its host gives it.
 
 The data is the contract's examples, so give each field's limit an example: a "long" one at
 `maxLength` is the text a design promises to show. `all` runs every check, including ones added in

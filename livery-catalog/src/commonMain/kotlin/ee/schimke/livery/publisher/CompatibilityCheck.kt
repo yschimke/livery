@@ -386,6 +386,8 @@ object CompatibilityCheck {
     val shots: List<Shot>,
     /** Why nothing could be drawn, when nothing was. */
     val failure: String? = null,
+    /** Drawn as tall as each example's content, from [widthDp] wide, as its slot lays it out: [heightDp] is its authored height. */
+    val fitsContent: Boolean = false,
   ) {
     data class Shot(val example: String, val before: String?, val after: String?, val unchanged: Boolean = false)
   }
@@ -454,7 +456,7 @@ object CompatibilityCheck {
       appendLine("**Previews** (the contract's examples)")
       appendLine()
       for (p in previews) {
-        appendLine("`${p.design}` · ${p.target} at ${p.widthDp}×${p.heightDp} dp")
+        appendLine("`${p.design}` · ${p.target} at " + if (p.fitsContent) "${p.widthDp} dp wide, as tall as its content" else "${p.widthDp}×${p.heightDp} dp")
         appendLine()
         if (p.failure != null || p.shots.isEmpty()) { appendLine("_not drawn: ${p.failure ?: "no examples"}_"); appendLine(); continue }
         val same = p.shots.all { it.unchanged }
