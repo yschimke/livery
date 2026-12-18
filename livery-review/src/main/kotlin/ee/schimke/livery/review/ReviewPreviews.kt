@@ -61,14 +61,17 @@ class ReviewPreviews(
 
   /**
    * Designs whose documents are the same but would draw differently: a contract (its defaults and
-   * examples) or a template's images or fonts changed. The report counts their templates unchanged.
+   * examples), a template's images or fonts, or the examples the design names changed. The report
+   * counts their templates unchanged.
    */
   private fun drawnDifferently(before: CatalogBuilder.Output?, after: CatalogBuilder.Output?): List<String> {
     if (before == null || after == null) return emptyList()
     val was = before.manifest.templates.associateBy { it.designId to it.target }
+    val examplesWere = before.manifest.designs.associate { it.id to it.examples }
     return after.manifest.templates.filter { t ->
       val old = was[t.designId to t.target] ?: return@filter false
-      contract(after, t) != contract(before, old) || !sameResources(t to after, old to before)
+      contract(after, t) != contract(before, old) || !sameResources(t to after, old to before) ||
+        after.manifest.designs.firstOrNull { it.id == t.designId }?.examples.orEmpty() != examplesWere[t.designId].orEmpty()
     }.map { it.designId }.distinct().sorted()
   }
 
@@ -95,8 +98,10 @@ class ReviewPreviews(
     val b = same(was)?.let { it to before!! }
     val contract = (a ?: b)!!.let { (t, output) -> contract(output, t) }
       ?: return DesignPreview(design, describe(chosen), w, h, emptyList(), "no contract ${chosen.contract}")
-    // The current examples, then the kept older data (KeptExamples): installed apps may still send it.
-    val examples = contract.examples.entries.take(maxExamples) + kept[contract.ref].orEmpty().entries.take(maxKept)
+    // The design's own examples where it names them (the data it was made for), else the contract's
+    // first; then the kept older data (KeptExamples): installed apps may still send it.
+    val named = ((a ?: b)!!.second.manifest.designs.firstOrNull { it.id == design }?.examples).orEmpty()
+    val examples = chooseExamples(contract.examples, named, maxExamples) + kept[contract.ref].orEmpty().entries.take(maxKept)
     if (examples.isEmpty()) return DesignPreview(design, describe(chosen), w, h, emptyList(), "${contract.ref} has no examples")
     val spec = runCatching { RenderSpec(w, h, density) }.getOrElse { return DesignPreview(design, describe(chosen), w, h, emptyList(), "size out of range") }
     return try {
@@ -146,6 +151,25 @@ class ReviewPreviews(
       val link = generateSequence(e) { it.cause }.firstOrNull { it is UnsatisfiedLinkError }
       DesignPreview(design, describe(chosen), w, h, emptyList(),
         if (link != null) "Skia's native library didn't load on this host (${link.message})" else "${e::class.simpleName}: ${e.message}")
+    }
+  }
+
+  internal companion object {
+    private const val DEFAULT_W = 360
+    private const val DEFAULT_H = 200
+
+    /** The example that holds every input at its limit: always drawn, so a cut line shows. */
+    const val LONG = "long"
+
+    /**
+     * The examples to draw a design with: those it [named] that the contract has, else the
+     * contract's first [max]; and its [LONG] example after them whenever the contract has one.
+     */
+    fun <V> chooseExamples(examples: Map<String, V>, named: List<String>, max: Int): List<Map.Entry<String, V>> {
+      val own = named.distinct().mapNotNull { n -> examples.entries.firstOrNull { it.key == n } }
+      val chosen = own.ifEmpty { examples.entries.take(max) }
+      val long = examples.entries.firstOrNull { it.key == LONG }
+      return if (long == null || chosen.any { it.key == LONG }) chosen else chosen + long
     }
   }
 
@@ -202,8 +226,4 @@ class ReviewPreviews(
 
   private class NotBound(override val message: String) : Exception(message)
 
-  private companion object {
-    const val DEFAULT_W = 360
-    const val DEFAULT_H = 200
-  }
 }
