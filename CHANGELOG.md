@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.36.0](https://github.com/yschimke/livery/compare/v0.35.0...v0.36.0) (2026-12-18)
+
+
+### Features
+
+* **review:** draw a design with the examples it names, and always the long one ([#268](https://github.com/yschimke/livery/issues/268)) ([e6679dd](https://github.com/yschimke/livery/commit/e6679ddd6a2f86719537d3f5ce735c35addd8611))
+
 ## [0.35.0](https://github.com/yschimke/livery/compare/v0.34.0...v0.35.0) (2026-12-18)
 
 
