@@ -103,7 +103,8 @@ container such as `wear:small`, or none).
 
 A design is one look for one contract: `id`, `contract`, `title`, `description`, `author`,
 `variant` (`default` if absent), `tags`, `previews`, `forkedFrom`, `revision`, `revoked`,
-`install`, `automatic` (`true` if absent) and `audience` (empty if absent):
+`install`, `automatic` (`true` if absent), `audience` (empty if absent) and `examples` (empty if
+absent):
 
 | `install` | A client downloads it | Automatic selection may pick it |
 | --- | --- | --- |
@@ -126,6 +127,11 @@ matching entries, by `priority` and then by the number of facts in `match`; a de
 entries match has no rank. The publisher chooses priorities to say which audiences are narrower (a
 model over a brand); Livery gives facts and priorities no meaning of its own. A picker given facts
 lists a design with an audience only when it has a rank.
+
+**Examples.** `examples` names the contract examples (§4) a design is drawn with where people look
+at it, such as a review's pictures: the data it was made for, as one conference's for a design with
+that conference's audience. Empty means the contract's own first examples. A client never reads it:
+it plays no part in selection or playback, and needs no `minClient`.
 
 ## 3. Signing and trust
 

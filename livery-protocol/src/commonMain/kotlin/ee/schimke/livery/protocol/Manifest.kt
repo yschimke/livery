@@ -116,6 +116,12 @@ data class Design(
    * picks it only for a query whose facts one of them matches, ahead of designs for everyone.
    */
   val audience: List<Audience> = emptyList(),
+  /**
+   * The contract examples it is drawn with where people look at it (a review's pictures): the data
+   * it was made for, e.g. one conference's for a design with that conference's [audience]. Empty:
+   * the contract's own first examples. Never read for selection or playback.
+   */
+  val examples: List<String> = emptyList(),
 ) {
   companion object {
     const val DEFAULT_VARIANT: String = "default"

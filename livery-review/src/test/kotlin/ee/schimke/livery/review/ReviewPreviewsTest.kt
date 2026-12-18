@@ -49,6 +49,23 @@ class ReviewPreviewsTest {
     assertTrue("<img src=\"https://example.test/tile-default.on." in md, md)
   }
 
+  @Test fun aDesignThatNamesItsExamplesIsDrawnWithThose() {
+    val tree = temp("tree").also { sample.copyRecursively(it) }
+    javaClass.getResourceAsStream("/demo-tile.rc")!!.use { File(tree, "designs/tile-default/in-app.rc").writeBytes(it.readBytes()) }
+    val design = File(tree, "designs/tile-default/design.json")
+    design.writeText(design.readText().trimEnd().removeSuffix("}").trimEnd() + ",\n  \"examples\": [\"off\", \"missing\"]\n}\n")
+    val c = CompatibilityCheck.compareTrees(tree, sample, "main")
+    assertEquals(listOf("off"), ReviewPreviews(temp("previews")).render(c).single().shots.map { it.example })
+  }
+
+  @Test fun theLongExampleIsAlwaysChosen() {
+    val examples = linkedMapOf("default" to 0, "a" to 1, "b" to 2, "c" to 3, "long" to 4)
+    assertEquals(listOf("default", "a", "b", "c", "long"), ReviewPreviews.chooseExamples(examples, emptyList(), 4).map { it.key })
+    assertEquals(listOf("c", "long"), ReviewPreviews.chooseExamples(examples, listOf("c", "nope"), 4).map { it.key })
+    assertEquals(listOf("long", "a"), ReviewPreviews.chooseExamples(examples, listOf("long", "a"), 4).map { it.key })
+    assertEquals(listOf("default", "a"), ReviewPreviews.chooseExamples(linkedMapOf("default" to 0, "a" to 1), emptyList(), 4).map { it.key })
+  }
+
   @Test fun aNewCatalogIsDrawnAfterOnly() {
     val out = keep?.resolve("added") ?: temp("previews")
     val c = CompatibilityCheck.compareTrees(sample, temp("empty"), "nothing")
