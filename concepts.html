@@ -161,7 +161,9 @@ what an old app can ignore, and each addition says when it arrived with <code>si
 </tbody>
 </table>
 <p>The publisher refuses a catalog that breaks these rules. It also gives every template a
-<code>requiresMinor</code>: the newest <code>since</code> among what it reads and emits. An app says which minor it
+<code>requiresMinor</code>: the newest <code>since</code> among what it reads and emits, leaving out optional inputs with
+a <code>default</code>, which an older app binds as that default. So adding a flag whose default keeps the old
+look lets every design read it without dropping older apps. An app says which minor it
 implements, and is never offered a template that needs a newer one; an older version of the same
 design plays instead:</p>
 <pre><code class="language-kotlin">TemplateQuery(&quot;promo/banner@1&quot;, caps, minor = 1)   // or slot.query(&quot;promo/banner@1&quot;, minor = 1)
