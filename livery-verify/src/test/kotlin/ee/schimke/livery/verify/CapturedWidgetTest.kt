@@ -38,6 +38,8 @@ import ee.schimke.composeai.rccreation.compose.state.rsp
 import ee.schimke.composeai.rccreation.compose.text.RemoteFontWeight
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
+import ee.schimke.composeai.rcplayer.protocol.RcHeader
+import ee.schimke.composeai.rcplayer.protocol.RcHeaderValue
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcWireLimits
 import ee.schimke.livery.capture.CapturedTemplate
@@ -163,7 +165,11 @@ class CapturedWidgetTest {
   @Test fun theLauncherCapturesHaveTheSameHeaderAndOperations() {
     val androidx = RcDocumentCodec.decode(androidxTile().bytes.toByteArray(), RcWireLimits())
     val cmp = RcDocumentCodec.decode(cmpTile().bytes.toByteArray(), RcWireLimits())
-    assertEquals(androidx.header, cmp.header, "the header")
+    // rc-players' writer also declares measure version 5 (header key 17), which AndroidX's alpha
+    // writer leaves out; the rest of the header must agree (rc-players' own parity harness does the same).
+    val measureVersions = cmp.header.properties.filter { it.key == RcHeader.FEATURE_MEASURE_VERSION }.map { it.value }
+    assertEquals(listOf<RcHeaderValue>(RcHeaderValue.IntValue(RcHeader.MEASURE_VERSION_COMPOSITIONAL)), measureVersions, "the CMP capture's measure version")
+    assertEquals(androidx.header, cmp.header.copy(properties = cmp.header.properties.filter { it.key != RcHeader.FEATURE_MEASURE_VERSION }), "the header")
     // alpha23's `clickable` also writes an empty AccessibilitySemantics (250), which androidx-main's, and so
     // rc-players', writes only for a role (rc-players' MIGRATING_CREATION.md, and its AndroidxPlayerParityTest).
     val withoutSemantics = { document: RcDocument -> document.operations.map { it.opcode }.toSortedSet() - RcOpcodes.ACCESSIBILITY_SEMANTICS }

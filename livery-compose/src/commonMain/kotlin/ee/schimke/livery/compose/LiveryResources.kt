@@ -134,6 +134,13 @@ class LiveryResources(
     playerCopies[template.entry.sha256] ?: template.bytes.toByteArray().also { playerCopies.put(template.entry.sha256, it) }
   private val heights = BoundedCache<String, Int>(maxTemplates * 4)
   private val unplayable = BoundedCache<String, Unit>(maxTemplates)
+  /** Bumped by [markUnplayable]: the cards that read [cannotPlay] then draw their fallbacks too. */
+  private val unplayableMarks = androidx.compose.runtime.mutableIntStateOf(0)
+  /**
+   * The templates whose player reported a failure under [CardFailurePolicy.Fallback]: kept for the
+   * process, apart from the bounded caches, so an eviction never lets one play again. A few hashes.
+   */
+  private val failedPlayback = AtomicReference<Set<String>>(emptySet())
   private val missCount = AtomicInt(0)
 
   /**
@@ -152,9 +159,32 @@ class LiveryResources(
    * catalog's placeholder, a newer wire format). Its cards draw nothing rather than fail the app.
    */
   fun cannotPlay(template: LoadedTemplate): Boolean =
-    unplayable[template.entry.sha256] != null || repository.crashGuard.quarantinedNow()?.contains(template.entry.sha256) == true
+    // Read in composition, so a card already playing a template recomposes when it is marked.
+    unplayableMarks.intValue.let { unplayable[template.entry.sha256] != null || template.entry.sha256 in failedPlayback.load() } || repository.crashGuard.quarantinedNow()?.contains(template.entry.sha256) == true
 
   private val reportedCrashes = BoundedCache<String, Unit>(maxTemplates)
+  // Kept for the process, apart from the bounded caches, so each failure is reported once. A few hashes.
+  private val reportedFailures = AtomicReference<Set<String>>(emptySet())
+
+  /** Whether [template]'s player has not yet reported a [CardFailure] in this process: true once. */
+  internal fun newFailure(template: LoadedTemplate): Boolean {
+    val sha = template.entry.sha256
+    while (true) {
+      val reported = reportedFailures.load()
+      if (sha in reported) return false
+      if (reportedFailures.compareAndSet(reported, reported + sha)) return true
+    }
+  }
+
+  /** [template] can't play for the rest of the process ([CardFailurePolicy.Fallback]). */
+  internal fun markUnplayable(template: LoadedTemplate) {
+    val sha = template.entry.sha256
+    while (true) {
+      val failed = failedPlayback.load()
+      if (sha in failed || failedPlayback.compareAndSet(failed, failed + sha)) break
+    }
+    unplayableMarks.intValue++
+  }
 
   /**
    * Whether [template] took an earlier process down while its card drew ([CrashGuard]): it then

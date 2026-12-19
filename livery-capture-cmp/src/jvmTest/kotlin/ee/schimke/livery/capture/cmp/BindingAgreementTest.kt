@@ -3,6 +3,8 @@ package ee.schimke.livery.capture.cmp
 import okio.ByteString.Companion.toByteString
 import okio.ByteString
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
+import ee.schimke.composeai.rcplayer.protocol.RcHeader
+import ee.schimke.composeai.rcplayer.protocol.RcHeaderValue
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcWireLimits
 import ee.schimke.livery.capture.CapturedTemplate
@@ -64,6 +66,7 @@ class BindingAgreementTest {
       val cmp = runBlocking { s.cmp(false) }
       val folder = File(androidx, "${s.catalog}/designs/${s.design}")
       val androidxBytes = File(folder, "in-app.rc").readBytes().toByteString()
+      assertEquals(listOf(RcHeader.MEASURE_VERSION_COMPOSITIONAL), measureVersions(cmp.bytes), "${s.design}: the CMP capture declares measure version 5")
       report.appendLine("${s.catalog}/${s.design} (${s.contractRef})")
       report.appendLine("  bytes: androidx ${androidxBytes.size}, cmp ${cmp.bytes.size}, identical ${androidxBytes == cmp.bytes}")
 
@@ -118,7 +121,10 @@ class BindingAgreementTest {
       report.appendLine("${s.catalog}/${s.design} as a launcher widget")
       report.appendLine("  bytes: androidx ${androidxBytes.size}, cmp ${cmpBytes.size}")
       report.appendLine("  operations (opcode x count) only or more often in one: androidx ${surplus(androidxBytes, cmpBytes)}, cmp ${surplus(cmpBytes, androidxBytes)}")
-      assertEquals(a.header, c.header, "${s.design}: the launcher header")
+      // rc-players' writer also declares measure version 5 (header key 17), which AndroidX's alpha
+      // writer leaves out; the rest of the header must agree (rc-players' own parity harness does the same).
+      assertEquals(listOf(RcHeader.MEASURE_VERSION_COMPOSITIONAL), measureVersions(cmpBytes), "${s.design}: the CMP launcher capture declares measure version 5")
+      assertEquals(a.header, c.header.copy(properties = c.header.properties.filter { it.key != RcHeader.FEATURE_MEASURE_VERSION }), "${s.design}: the launcher header")
       // alpha23's `clickable` also writes an empty AccessibilitySemantics (250), which androidx-main's, and so
       // rc-players', writes only for a role (rc-players' MIGRATING_CREATION.md).
       fun used(d: ee.schimke.composeai.rcplayer.protocol.RcDocument) = d.operations.map { it.opcode }.toSortedSet() - RcOpcodes.ACCESSIBILITY_SEMANTICS
@@ -127,6 +133,10 @@ class BindingAgreementTest {
     }
     flush("launcher-report.txt")
   }
+
+  private fun measureVersions(bytes: ByteString): List<Int> =
+    RcDocumentCodec.decode(bytes.toByteArray(), RcWireLimits()).header.properties
+      .filter { it.key == RcHeader.FEATURE_MEASURE_VERSION }.map { (it.value as RcHeaderValue.IntValue).value }
 
   private class Diff(val pixels: Int, val differing: Int, val maxChannelDelta: Int, val inked: Int) {
     override fun toString() = "$differing of $pixels pixels differ, largest channel delta $maxChannelDelta ($inked pixels are not background)"

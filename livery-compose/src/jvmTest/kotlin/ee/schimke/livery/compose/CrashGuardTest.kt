@@ -3,7 +3,9 @@ package ee.schimke.livery.compose
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -39,6 +41,7 @@ import ee.schimke.livery.client.StaticSource
 import ee.schimke.livery.client.TemplateRepository
 import ee.schimke.livery.client.TrustPolicy
 import ee.schimke.livery.protocol.Contract
+import ee.schimke.livery.protocol.NamedValue
 import ee.schimke.livery.protocol.PlayerCapabilities
 import ee.schimke.livery.protocol.Surfaces
 import ee.schimke.livery.protocol.Target
@@ -88,7 +91,12 @@ class CrashGuardTest {
   }
 
   /** A process: a repository and host on [storage]. */
-  private class Launch(val storage: Storage, clock: Clock, firstFrameBudgetMillis: Long = DEFAULT_FIRST_FRAME_BUDGET_MILLIS) {
+  private class Launch(
+    val storage: Storage,
+    clock: Clock,
+    policy: CardFailurePolicy = CardFailurePolicy.Crash,
+    firstFrameBudgetMillis: Long = DEFAULT_FIRST_FRAME_BUDGET_MILLIS,
+  ) {
     init { storage.dead = false }
     val events = mutableListOf<TemplateEvent>()
     val repository = TemplateRepository(
@@ -101,7 +109,10 @@ class CrashGuardTest {
       clock,
       listOf(PlayerCapabilities(Surfaces.IN_APP, maxRcApiLevel = 7, profiles = setOf("androidx"))),
     )
-    val host = LiveryHost(repository, ActionRouter(emptyMap(), { false }, { }, clock), { events += it }, clock, firstFrameBudgetMillis = firstFrameBudgetMillis)
+    val host = LiveryHost(
+      repository, ActionRouter(emptyMap(), { false }, { }, clock), { events += it }, clock,
+      firstFrameBudgetMillis = firstFrameBudgetMillis, failurePolicy = policy,
+    )
   }
 
   private fun capture(content: @androidx.compose.runtime.Composable () -> Unit): LoadedTemplate {
@@ -126,6 +137,17 @@ class CrashGuardTest {
   private val fixed by lazy {
     capture { RemoteCanvas(RemoteModifier.fillMaxSize()) { drawRect(red, RemoteOffset(0f.rf, 0f.rf), RemoteSize(10f.rf, 10f.rf)) } }
   }
+
+  // Past the cap only for some data: its loop runs `n` times, a value the card binds.
+  private val sometimes by lazy {
+    capture {
+      val n = androidx.compose.runtime.remember { ee.schimke.composeai.rccreation.compose.state.RemoteFloat.createNamedRemoteFloat("n", 1f) }
+      RemoteCanvas(RemoteModifier.fillMaxSize()) {
+        loop(0f.rf, n, 1f.rf) { i -> drawRect(red, RemoteOffset(i * 0.001f, 0f.rf), RemoteSize(1f.rf, 1f.rf)) }
+      }
+    }
+  }
+  private fun times(n: Int) = Bindings(mapOf("n" to NamedValue.F(n.toFloat())))
 
   /** Shows [t] in a slot for a few frames; the fallback's reason, null when the card drew. */
   private fun show(
@@ -153,6 +175,88 @@ class CrashGuardTest {
       if (reason == null) assertEquals(0, onAllNodesWithTag("native").fetchSemanticsNodes().size)
     }
     return reason
+  }
+
+  @Test fun theCrashPolicyFailsTheAppWithThePlayersException() {
+    val thrown = assertFails { show(Launch(Storage(), clock), crasher) }
+    assertEquals("Too many operations executed", thrown.message)
+  }
+
+  @Test fun theFallbackPolicyDrawsTheSlotsFallbackInTheSameLaunch() {
+    val store = Storage()
+    val launch = Launch(store, clock, CardFailurePolicy.Fallback)
+    val reason = show(launch, crasher)
+    assertTrue(reason != null && "cannot be played" in reason, "the app's fallback, not the card: $reason")
+    val error = launch.events.single { it.type == TemplateEvent.Type.Error }
+    assertTrue(error.detail.orEmpty().startsWith(CardFailurePolicy.FAILURE_DETAIL_PREFIX), error.detail)
+    assertEquals(crasher.entry.sha256, error.sha256)
+    // It never took the app down, so nothing is quarantined; other templates still play.
+    assertEquals(null, show(launch, fixed))
+    assertEquals(emptySet(), runBlocking { Launch(store, clock).repository.crashGuard.quarantined() })
+  }
+
+  @Test fun theWarningPolicyDrawsAWarningInTheCardsPlace() {
+    val launch = Launch(Storage(), clock, CardFailurePolicy.Warning { Box(Modifier.size(320.dp, 48.dp).testTag("warning")) })
+    val reason = show(launch, crasher) {
+      assertEquals(1, onAllNodesWithTag("warning").fetchSemanticsNodes().size)
+    }
+    assertEquals(null, reason, "the warning, not the app's fallback")
+    assertTrue(launch.events.single { it.type == TemplateEvent.Type.Error }.detail.orEmpty().startsWith(CardFailurePolicy.FAILURE_DETAIL_PREFIX))
+  }
+
+  @Test fun underTheFallbackPolicyEveryCardOfTheTemplateDrawsTheFallback() {
+    val launch = Launch(Storage(), clock, CardFailurePolicy.Fallback)
+    runComposeUiTest {
+      var failing by mutableStateOf(false)
+      setContent {
+        Column {
+          LiverySlot(key = "fine", host = launch.host, modifier = Modifier.width(320.dp), fallback = { Box(Modifier.size(320.dp, 48.dp).testTag("native")) }) {
+            PlanResult.Ready(RenderPlan(sometimes, contract, times(1)))
+          }
+          if (failing) {
+            LiverySlot(key = "failing", host = launch.host, modifier = Modifier.width(320.dp), fallback = { Box(Modifier.size(320.dp, 48.dp).testTag("native")) }) {
+              PlanResult.Ready(RenderPlan(sometimes, contract, times(50_000)))
+            }
+          }
+        }
+      }
+      repeat(4) { mainClock.advanceTimeBy(16); waitForIdle() }
+      assertEquals(0, onAllNodesWithTag("native").fetchSemanticsNodes().size, "the template plays for the first card's data")
+      failing = true
+      repeat(6) { mainClock.advanceTimeBy(16); waitForIdle() }
+      // The card that was already playing it switches too, not only the one that failed.
+      assertEquals(2, onAllNodesWithTag("native").fetchSemanticsNodes().size)
+    }
+  }
+
+  @Test fun aWarningIsForItsOwnItemNotTheNextOneOfTheTemplate() {
+    val launch = Launch(Storage(), clock, CardFailurePolicy.Warning { Box(Modifier.size(320.dp, 48.dp).testTag("warning")) })
+    runComposeUiTest {
+      var plan by mutableStateOf(RenderPlan(sometimes, contract, times(50_000), decisionId = "a"))
+      setContent { LiveryTemplate(plan, launch.host, Modifier.width(320.dp)) }
+      repeat(4) { mainClock.advanceTimeBy(16); waitForIdle() }
+      assertEquals(1, onAllNodesWithTag("warning").fetchSemanticsNodes().size)
+      plan = RenderPlan(sometimes, contract, times(1), decisionId = "b")
+      repeat(4) { mainClock.advanceTimeBy(16); waitForIdle() }
+      assertEquals(0, onAllNodesWithTag("warning").fetchSemanticsNodes().size, "the next item plays")
+    }
+  }
+
+  @Test fun aTemplateThatFailedStaysOutHoweverManyOthersFail() {
+    // Room for one prepared template: the failures must outlast the caches' evictions.
+    val resources = LiveryResources(Launch(Storage(), clock).repository, maxTemplates = 1)
+    resources.markUnplayable(crasher)
+    resources.markUnplayable(other)
+    assertTrue(resources.cannotPlay(crasher))
+    assertTrue(resources.cannotPlay(other))
+    assertTrue(!resources.cannotPlay(fixed))
+  }
+
+  @Test fun aTemplatesFailureIsReportedOnceHoweverManyOthersFail() {
+    val resources = LiveryResources(Launch(Storage(), clock).repository, maxTemplates = 1)
+    assertTrue(resources.newFailure(crasher))
+    assertTrue(resources.newFailure(other))
+    assertTrue(!resources.newFailure(crasher), "reported again after another template's failure")
   }
 
   @Test fun aSlotPreparedAheadOnTheNextLaunchStillDrawsTheFallback() {
@@ -315,10 +419,14 @@ class CrashGuardTest {
       show(launch, crasher, slotId = "feed") {
         // The marker is still being written: the card holds its place rather than draw unrecorded.
         hold.complete(Unit)
-        repeat(4) { mainClock.advanceTimeBy(16); waitForIdle() }
+        // The write finishes off the test's clock, so on a slow machine it can take more than a few
+        // frames: frames until the card draws and takes the app down. A card that never drew would
+        // leave and take its marker with it, so it must get there.
+        val deadline = System.currentTimeMillis() + 10_000
+        while (System.currentTimeMillis() < deadline) { mainClock.advanceTimeBy(16); waitForIdle(); Thread.sleep(5) }
       }
-    }
-    // Whether or not it got to draw, the next launch knows it.
+    }.also { assertTrue(it.isFailure, "the card drew, and took the app down") }
+    // The next launch knows it.
     assertTrue(crasher.entry.sha256 in runBlocking { Launch(store, clock).repository.crashGuard.quarantined() })
   }
 }

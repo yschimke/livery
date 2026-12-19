@@ -101,6 +101,22 @@ first launch of another version starts with an empty quarantine, since an update
 player; a template that still crashes is quarantined again after one more crash.
 `repository.crashGuard.clear()` lets every quarantined template try again (a developer option).
 
+rc-players' Compose player doesn't throw for most documents it can't draw (a frame past its operation
+budget, a value it can't use). It stops that frame and reports what it caught, and the host's
+`failurePolicy` decides what the card does next:
+
+- `CardFailurePolicy.Crash`, the default, throws the player's exception from the frame that failed, so
+  a broken template is found at once and the crash report has its stack trace. The crash guard then
+  keeps it off the next launch.
+- `CardFailurePolicy.Fallback` stops the template playing for the rest of the process, and its slots
+  draw their `fallback`. Use it for release builds that would rather show the app's own card.
+- `CardFailurePolicy.Warning` draws a warning in the card's place (by default a warning sign with the
+  design and reason), for internal testers who should see a broken template without losing the app.
+
+Every policy sends one `Error` per template and process, its `detail` starting with `playback:`.
+The policy covers only failures the player reports: an exception from Livery's own code, the app's
+fallback or a player that throws still fails the app, and the crash guard is the backstop for those.
+
 Preparing also rewrites the template for the display it is drawn on (`LiveryResources.ForDisplay`,
 rc-players' `forDisplay`): the density and font scale are hardcoded, values no card binds are frozen,
 and the expressions that leaves are folded, once per template and display, so every card evaluates

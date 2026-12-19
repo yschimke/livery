@@ -37,6 +37,11 @@ class PlayerRequest(
   /** A named host action the document emitted: Livery's convention, dispatched through the host's router. */
   val onAction: (TemplateAction) -> Unit,
   val modifier: Modifier,
+  /**
+   * The player stopped drawing the document ([CardFailure]): what failed and what it caught. Livery
+   * acts on it by the host's [LiveryHost.failurePolicy], which may throw [cause] from this call.
+   */
+  val onFailure: (reason: String, cause: Throwable?) -> Unit = { _, _ -> },
 )
 
 /**
@@ -75,7 +80,10 @@ interface LiveryPlayer {
         modifier = request.modifier,
         theme = request.theme,
         namedValues = request.values,
-        onEvent = { e: RcPlayerEvent -> e.toTemplateAction(request.template.contract)?.let(request.onAction) },
+        onEvent = { e: RcPlayerEvent ->
+          if (e is RcPlayerEvent.PlaybackFailure) request.onFailure(e.reason, e.cause)
+          else e.toTemplateAction(request.template.contract)?.let(request.onAction)
+        },
         typefaces = request.typefaces,
       )
     }
