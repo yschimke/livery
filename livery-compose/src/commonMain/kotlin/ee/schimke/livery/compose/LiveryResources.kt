@@ -542,8 +542,6 @@ class LiveryResources(
       return
     }
     val document = prepareOrNull(plan.template, display)?.document ?: return
-    // Its first card joins this marker and draws on its first frame ([warmGuardMillis]).
-    warmGuard(plan.template)
     coroutineScope {
       launch { typefaces(plan.template) }
       val loader = imageLoader { plan.bindings }
@@ -552,6 +550,9 @@ class LiveryResources(
         if (loader.cached(bitmap) == null) launch { runCatching { loader.load(bitmap) } }
       }
     }
+    // Once its fonts and images are in memory, so the hold covers the time the card can be shown:
+    // its first card joins this marker and draws on its first frame ([warmGuardMillis]).
+    warmGuard(plan.template)
   }
 
   /**
