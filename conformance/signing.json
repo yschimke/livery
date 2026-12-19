@@ -107,6 +107,132 @@
         }
       ],
       "expect": "rejected"
+    },
+    {
+      "name": "scoped key within its contract scope",
+      "manifestBase64": "eyJjYXRhbG9nIjoiY29uZm9ybWFuY2UiLCJzZXJpYWwiOjcsImdlbmVyYXRlZEF0RXBvY2hNcyI6MCwiZXhwaXJlc0F0RXBvY2hNcyI6MSwiY29udHJhY3RzIjpbeyJpZCI6ImFkcy9iYW5uZXIiLCJtYWpvciI6MX1dLCJkZXNpZ25zIjpbeyJpZCI6ImQiLCJjb250cmFjdCI6ImFkcy9iYW5uZXJAMSIsInRpdGxlIjoiRCJ9XX0=",
+      "signature": {
+        "keyId": "k1",
+        "signature": "6J446oXyE4YQQZs73hbRbxeYkAT55ZWlnTo7udTtpVEhHUV7MBDlAK8ZINuAUZ6cuWQf6Hm3Iv3J+gHU+5V4Ag=="
+      },
+      "trust": [
+        {
+          "keyId": "k1",
+          "publicKey": "6nSLkZ4uBk5m8ojXlSlVxuxPSRrvUqs/4hQWZ71QjD4=",
+          "contractPrefixes": [
+            "ads/"
+          ]
+        }
+      ],
+      "expect": "accepted"
+    },
+    {
+      "name": "scoped key with out-of-scope contract",
+      "manifestBase64": "eyJjYXRhbG9nIjoiY29uZm9ybWFuY2UiLCJzZXJpYWwiOjcsImdlbmVyYXRlZEF0RXBvY2hNcyI6MCwiZXhwaXJlc0F0RXBvY2hNcyI6MSwiY29udHJhY3RzIjpbeyJpZCI6ImxpdmUvdGlsZSIsIm1ham9yIjoxfV19",
+      "signature": {
+        "keyId": "k1",
+        "signature": "ZQkn6FQt3bvF0KnOKptTF63PXIjny0qKZmifERUax4pbAUNvOIvbp/U7o7Muaskg/ZCr2oOdZZXkfzuL4w0yDw=="
+      },
+      "trust": [
+        {
+          "keyId": "k1",
+          "publicKey": "6nSLkZ4uBk5m8ojXlSlVxuxPSRrvUqs/4hQWZ71QjD4=",
+          "contractPrefixes": [
+            "ads/"
+          ]
+        }
+      ],
+      "expect": "rejected"
+    },
+    {
+      "name": "scoped key with imageProxy",
+      "manifestBase64": "eyJjYXRhbG9nIjoiY29uZm9ybWFuY2UiLCJzZXJpYWwiOjcsImdlbmVyYXRlZEF0RXBvY2hNcyI6MCwiZXhwaXJlc0F0RXBvY2hNcyI6MSwiaW1hZ2VQcm94eSI6eyJ1cmxUZW1wbGF0ZSI6Imh0dHBzOi8vaW1nLmV4YW1wbGUve3VybH0ifX0=",
+      "signature": {
+        "keyId": "k1",
+        "signature": "pMMqbuhIyyRawxICsLkYTTuGd2r2lheHv1sdmDN0gYY1oxpEBLzTa9bVEckls3Q7KX8zMn1Ke65GbWdgv2ouAQ=="
+      },
+      "trust": [
+        {
+          "keyId": "k1",
+          "publicKey": "6nSLkZ4uBk5m8ojXlSlVxuxPSRrvUqs/4hQWZ71QjD4=",
+          "contractPrefixes": [
+            "ads/"
+          ]
+        }
+      ],
+      "expect": "rejected"
+    },
+    {
+      "name": "scoped key with themes",
+      "manifestBase64": "eyJjYXRhbG9nIjoiY29uZm9ybWFuY2UiLCJzZXJpYWwiOjcsImdlbmVyYXRlZEF0RXBvY2hNcyI6MCwiZXhwaXJlc0F0RXBvY2hNcyI6MSwidGhlbWVzIjpbeyJpZCI6InQiLCJ0aXRsZSI6IlQiLCJ2YWx1ZXMiOnt9fV19",
+      "signature": {
+        "keyId": "k1",
+        "signature": "AjKbDLrn1KsNaCRlFE2NH/IX4fdSpZ22UOqMfMtGXozB1ozAxjFawooyIqAUIfU4h8vY+isYwyU23iXecfQrAg=="
+      },
+      "trust": [
+        {
+          "keyId": "k1",
+          "publicKey": "6nSLkZ4uBk5m8ojXlSlVxuxPSRrvUqs/4hQWZ71QjD4=",
+          "contractPrefixes": [
+            "ads/"
+          ]
+        }
+      ],
+      "expect": "rejected"
+    },
+    {
+      "name": "scoped key with placements",
+      "manifestBase64": "eyJjYXRhbG9nIjoiY29uZm9ybWFuY2UiLCJzZXJpYWwiOjcsImdlbmVyYXRlZEF0RXBvY2hNcyI6MCwiZXhwaXJlc0F0RXBvY2hNcyI6MSwicGxhY2VtZW50cyI6W3siaWQiOiJwIiwicGxhY2VtZW50IjoiaG9tZS50b3AiLCJ0ZW1wbGF0ZSI6eyJkZXNpZ25JZCI6ImQifX1dfQ==",
+      "signature": {
+        "keyId": "k1",
+        "signature": "tYDDnPXEQBCqVxqHuH0XdCX1bdbf7bp8vu2UTnG3gPUwXBI51kEwnK8j0P6oWjIKqJ31XHtkJ3m5rZHGlHcMAg=="
+      },
+      "trust": [
+        {
+          "keyId": "k1",
+          "publicKey": "6nSLkZ4uBk5m8ojXlSlVxuxPSRrvUqs/4hQWZ71QjD4=",
+          "contractPrefixes": [
+            "ads/"
+          ]
+        }
+      ],
+      "expect": "rejected"
+    },
+    {
+      "name": "scoped key with experiments",
+      "manifestBase64": "eyJjYXRhbG9nIjoiY29uZm9ybWFuY2UiLCJzZXJpYWwiOjcsImdlbmVyYXRlZEF0RXBvY2hNcyI6MCwiZXhwaXJlc0F0RXBvY2hNcyI6MSwiZXhwZXJpbWVudHMiOlt7ImlkIjoiZSIsImFybXMiOlt7ImlkIjoiY29udHJvbCJ9XX1dfQ==",
+      "signature": {
+        "keyId": "k1",
+        "signature": "SSk6W5rpxpZfNn/Dg53U9vX3hALButv91nRJtc/gw/WOTLcWSO6QVgJP5CEZZEE8j9lJ5vPo+FpdnpftjZETBg=="
+      },
+      "trust": [
+        {
+          "keyId": "k1",
+          "publicKey": "6nSLkZ4uBk5m8ojXlSlVxuxPSRrvUqs/4hQWZ71QjD4=",
+          "contractPrefixes": [
+            "ads/"
+          ]
+        }
+      ],
+      "expect": "rejected"
+    },
+    {
+      "name": "scoped key with projections",
+      "manifestBase64": "eyJjYXRhbG9nIjoiY29uZm9ybWFuY2UiLCJzZXJpYWwiOjcsImdlbmVyYXRlZEF0RXBvY2hNcyI6MCwiZXhwaXJlc0F0RXBvY2hNcyI6MSwicHJvamVjdGlvbnMiOlt7ImlkIjoicCIsImtpbmQiOiJrIiwiY29udHJhY3QiOiJhZHMvYmFubmVyQDEifV19",
+      "signature": {
+        "keyId": "k1",
+        "signature": "lmkPrWMD1JBgVTC3McnFsezPUsRX5E1zGQKQ880At3SqTHRhFssrIDDHdQzmC7VXt/o5guLf0+bGGfeTTkTqDQ=="
+      },
+      "trust": [
+        {
+          "keyId": "k1",
+          "publicKey": "6nSLkZ4uBk5m8ojXlSlVxuxPSRrvUqs/4hQWZ71QjD4=",
+          "contractPrefixes": [
+            "ads/"
+          ]
+        }
+      ],
+      "expect": "rejected"
     }
   ]
 }

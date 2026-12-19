@@ -207,11 +207,11 @@ class TemplateRepository(
   /** Apply only withdrawals; replacement content still waits for prefetch. */
   private fun withRevocations(base: Manifest, accepted: Manifest?): Manifest {
     if (accepted == null) return base
-    val designs = accepted.designs.filter { it.revoked }.map { it.id }.toSet()
-    val templates = accepted.templates.filter { it.revoked }.map { it.designId to it.sha256 }.toSet()
+    val designs = accepted.designs.filter { it.revoked }.map { it.id to it.contract }.toSet()
+    val templates = accepted.templates.filter { it.revoked }.map { Triple(it.designId, it.contract, it.sha256) }.toSet()
     return base.copy(
-      designs = base.designs.map { if (it.id in designs) it.copy(revoked = true) else it },
-      templates = base.templates.map { if ((it.designId to it.sha256) in templates) it.copy(revoked = true) else it },
+      designs = base.designs.map { if ((it.id to it.contract) in designs) it.copy(revoked = true) else it },
+      templates = base.templates.map { if (Triple(it.designId, it.contract, it.sha256) in templates) it.copy(revoked = true) else it },
     )
   }
 
@@ -274,8 +274,13 @@ class TemplateRepository(
           is Verification.Rejected -> fail(v.reason)
           is Verification.Accepted -> {
             val next = v.manifest
+            val expected = cached ?: bundled?.manifest
+            val minSerial = maxOf(m.acceptedSerial, bundled?.manifest?.serial ?: 0L)
             when {
-              next.serial < m.acceptedSerial -> fail("rollback: serial ${next.serial} < ${m.acceptedSerial}")
+              expected != null && (next.catalog != expected.catalog || next.channel != expected.channel) ->
+                fail("catalog/channel mismatch: ${next.catalog}/${next.channel} != ${expected.catalog}/${expected.channel}")
+              next.serial < minSerial -> fail("rollback: serial ${next.serial} < $minSerial")
+              next.expiresAtEpochMs > 0 && now >= next.expiresAtEpochMs -> fail("expired: ${next.expiresAtEpochMs} <= $now")
               next.minClient > PROTOCOL_LEVEL -> fail("needs client level ${next.minClient}")
               else -> {
                 // Remember the verified serial immediately, even if downloads fail or are cancelled.

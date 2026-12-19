@@ -32,12 +32,13 @@ public struct Manifest: Codable, Equatable, Sendable {
   /// A/B tests over designs and placements (§8.1).
   public var experiments: [Experiment]
   public var assets: [AssetEntry]
+  public var projections: [JSONValue]
   public var imageProxy: ImageProxy?
   public var provenance: [String: String]
 
   enum CodingKeys: String, CodingKey {
     case schema, catalog, channel, serial, generatedAtEpochMs, expiresAtEpochMs, ttlSeconds, minClient
-    case blobBase, previewBase, assetBase, contracts, designs, templates, themes, placements, experiments, assets, imageProxy, provenance
+    case blobBase, previewBase, assetBase, contracts, designs, templates, themes, placements, experiments, assets, projections, imageProxy, provenance
   }
 
   public init(from d: Decoder) throws {
@@ -60,6 +61,7 @@ public struct Manifest: Codable, Equatable, Sendable {
     placements = try c.value(.placements, [])
     experiments = try c.value(.experiments, [])
     assets = try c.value(.assets, [])
+    projections = try c.value(.projections, [])
     imageProxy = try c.decodeIfPresent(ImageProxy.self, forKey: .imageProxy)
     provenance = try c.value(.provenance, [:])
   }

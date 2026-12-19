@@ -403,4 +403,111 @@ final class RepositoryTests: XCTestCase {
     XCTAssertEqual(ActionRouter.arguments(fromText: "/a"), ["value": "/a"])
     XCTAssertNil(ActionRouter.arguments(fromText: #"{"nested":{"a":1}}"#))
   }
+
+  func testCatalogChannelBindingBundledSerialFloorAndExpiredRefresh() async throws {
+    let (original, blobs) = manifestJSON(serial: 10)
+    let bundledManifest = try JSONDecoder().decode(Manifest.self, from: original)
+    let store = MemoryBlobStore(), kv = MemoryKeyValueStore()
+    var files = blobs; files["manifest.json"] = original
+    let host = MutableHost(files)
+    let clock = MutableClock()
+    let repo = TemplateRepository(
+      source: StaticSource("https://cdn.example/c"), fetcher: host, trust: .allowUnsigned,
+      blobs: store, kv: kv, clock: { clock.now() }, targets: [caps],
+      bundled: .init(manifest: bundledManifest, read: { sha in blobs["blobs/\(sha).rc"] })
+    )
+
+    // Bundled serial floor: serial 9 < bundled serial 10 is rejected on fresh install.
+    var lower = bundledManifest; lower.serial = 9
+    files["manifest.json"] = try JSONEncoder().encode(lower); await host.replace(files)
+    if case .failed(let reason) = await repo.refresh(force: true) {
+      XCTAssertTrue(reason.contains("rollback"), reason)
+    } else { XCTFail("downgrade below bundled serial accepted") }
+
+    // Catalog mismatch against bundled is rejected.
+    var wrongCatalog = bundledManifest; wrongCatalog.serial = 11; wrongCatalog.catalog = "other"
+    files["manifest.json"] = try JSONEncoder().encode(wrongCatalog); await host.replace(files)
+    if case .failed(let reason) = await repo.refresh(force: true) {
+      XCTAssertTrue(reason.contains("catalog/channel"), reason)
+    } else { XCTFail("catalog mismatch accepted") }
+
+    // Channel mismatch against bundled is rejected.
+    var wrongChannel = bundledManifest; wrongChannel.serial = 11; wrongChannel.channel = "staging"
+    files["manifest.json"] = try JSONEncoder().encode(wrongChannel); await host.replace(files)
+    if case .failed(let reason) = await repo.refresh(force: true) {
+      XCTAssertTrue(reason.contains("catalog/channel"), reason)
+    } else { XCTFail("channel mismatch accepted") }
+
+    // Already-expired manifest is rejected on refresh.
+    var expired = bundledManifest; expired.serial = 11; expired.expiresAtEpochMs = 1_000
+    files["manifest.json"] = try JSONEncoder().encode(expired); await host.replace(files)
+    if case .failed(let reason) = await repo.refresh(force: true) {
+      XCTAssertTrue(reason.contains("expired"), reason)
+    } else { XCTFail("already-expired manifest accepted") }
+
+    // Matching catalog/channel, >= bundled serial, and unexpired succeeds.
+    var good = bundledManifest; good.serial = 11; good.expiresAtEpochMs = 5_000
+    files["manifest.json"] = try JSONEncoder().encode(good); await host.replace(files)
+    let ok = await repo.refresh(force: true)
+    XCTAssertEqual(ok, .updated(serial: 11))
+
+    // Stale cache still plays after expiry, while an already-expired replacement is refused.
+    clock.advance(5_000) // now == 6_000 > 5_000
+    let stale = await repo.resolve(TemplateQuery(contract: "c/tile@1", caps: caps))
+    XCTAssertEqual(stale?.origin, .stale)
+    var expiredReplacement = good; expiredReplacement.serial = 12; expiredReplacement.expiresAtEpochMs = 6_000
+    files["manifest.json"] = try JSONEncoder().encode(expiredReplacement); await host.replace(files)
+    if case .failed(let reason) = await repo.refresh(force: true) {
+      XCTAssertTrue(reason.contains("expired"), reason)
+    } else { XCTFail("expired replacement accepted") }
+    let stillSerial = await repo.manifest()?.serial
+    XCTAssertEqual(stillSerial, 11)
+  }
+
+  func testRevocationDoesNotCrossContractsOnIdCollision() async throws {
+    let (original, blobs) = manifestJSON(serial: 5)
+    let bundledManifest = try JSONDecoder().decode(Manifest.self, from: original)
+    let revocationJSON = """
+      {"catalog":"t","serial":6,"generatedAtEpochMs":0,"expiresAtEpochMs":9000000000000,
+       "designs":[{"id":"builtin","contract":"ads/banner@1","title":"Ad","revoked":true,"install":"Always"}],
+       "templates":[]}
+      """
+    var files = blobs; files["manifest.json"] = Data(revocationJSON.utf8)
+    let repo = TemplateRepository(
+      source: StaticSource("https://cdn.example/c"), fetcher: Host(files: files), trust: .allowUnsigned,
+      blobs: MemoryBlobStore(), kv: MemoryKeyValueStore(), clock: { 1_000 }, targets: [caps],
+      bundled: .init(manifest: bundledManifest, read: { sha in blobs["blobs/\(sha).rc"] })
+    )
+    let updated = await repo.refresh()
+    XCTAssertEqual(updated, .updated(serial: 6))
+    let resolved = await repo.resolve(TemplateQuery(contract: "c/tile@1", caps: caps))
+    XCTAssertNotNil(resolved, "revoking ads/banner@1 builtin must not revoke c/tile@1 builtin")
+  }
+
+  func testFileBlobStoreRejectsInvalidKeys() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("livery-blob-test-\(UUID().uuidString)")
+    let dir = root.appendingPathComponent("blobs")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = FileBlobStore(directory: dir)
+    let payload = Data("secret".utf8)
+    let validSha = Hashing.sha256Hex(payload)
+
+    // Invalid keys must be ignored on put/delete and return nil on get.
+    let badKeys = ["../escape", "sub/dir", "short", String(repeating: "A", count: 64), String(repeating: "g", count: 64)]
+    for bad in badKeys {
+      await store.put(bad, payload)
+      let got = await store.get(bad)
+      XCTAssertNil(got, "invalid key \(bad) must not be read")
+      await store.delete(bad)
+    }
+    XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("escape.rc").path))
+
+    // Valid 64-char lowercase hex sha256 works normally.
+    await store.put(validSha, payload)
+    let roundTrip = await store.get(validSha)
+    XCTAssertEqual(roundTrip, payload)
+    await store.delete(validSha)
+    let deleted = await store.get(validSha)
+    XCTAssertNil(deleted)
+  }
 }

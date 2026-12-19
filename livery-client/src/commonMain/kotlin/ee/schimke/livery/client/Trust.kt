@@ -50,8 +50,22 @@ class ManifestVerifier(private val crypto: Crypto, private val policy: TrustPoli
       }
     }
     val manifest = runCatching { parse(manifestBytes) }.getOrElse { return Verification.Rejected("unparseable: ${it.message}") }
-    if (key != null) {
-      val outside = (manifest.templates.map { it.contract } + manifest.designs.map { it.contract }).filterNot(key::allows)
+    if (key != null && key.contractPrefixes.isNotEmpty()) {
+      val globalSections = buildList {
+        if (manifest.imageProxy != null) add("imageProxy")
+        if (manifest.themes.isNotEmpty()) add("themes")
+        if (manifest.placements.isNotEmpty()) add("placements")
+        if (manifest.experiments.isNotEmpty()) add("experiments")
+        if (manifest.projections.isNotEmpty()) add("projections")
+      }
+      if (globalSections.isNotEmpty()) {
+        return Verification.Rejected("key ${key.keyId} may not sign global sections $globalSections")
+      }
+      val outside = (
+        manifest.templates.map { it.contract } +
+          manifest.designs.map { it.contract } +
+          manifest.contracts.map { it.ref }
+      ).filterNot(key::allows)
       if (outside.isNotEmpty()) return Verification.Rejected("key ${key.keyId} may not sign ${outside.distinct()}")
     }
     return Verification.Accepted(manifest, key)

@@ -94,10 +94,24 @@ public struct FileBlobStore: BlobStore {
     try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
   }
 
-  private func file(_ sha: String) -> URL { directory.appendingPathComponent("\(sha).rc") }
-  public func get(_ sha256: String) async -> Data? { try? Data(contentsOf: file(sha256)) }
-  public func put(_ sha256: String, _ data: Data) async { try? data.write(to: file(sha256), options: .atomic) }
-  public func delete(_ sha256: String) async { try? FileManager.default.removeItem(at: file(sha256)) }
+  private func file(_ sha: String) -> URL? {
+    guard sha.utf8.count == 64 && sha.utf8.allSatisfy({
+      (UInt8(ascii: "0")...UInt8(ascii: "9")).contains($0) || (UInt8(ascii: "a")...UInt8(ascii: "f")).contains($0)
+    }) else { return nil }
+    return directory.appendingPathComponent("\(sha).rc")
+  }
+  public func get(_ sha256: String) async -> Data? {
+    guard let url = file(sha256) else { return nil }
+    return try? Data(contentsOf: url)
+  }
+  public func put(_ sha256: String, _ data: Data) async {
+    guard let url = file(sha256) else { return }
+    try? data.write(to: url, options: .atomic)
+  }
+  public func delete(_ sha256: String) async {
+    guard let url = file(sha256) else { return }
+    try? FileManager.default.removeItem(at: url)
+  }
   public func keys() async -> Set<String> {
     let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
     return Set(names.filter { $0.hasSuffix(".rc") }.map { String($0.dropLast(3)) })
