@@ -233,11 +233,14 @@ extension CatalogSource {
     return try files.map { try decoder.decode(T.self, from: Data(contentsOf: $0)) }
   }
 
+  /// The highest `since` among what a template reads and emits, except an optional input or list
+  /// field with a `default`: an app that doesn't fill it binds the default (PROTOCOL.md §4.3).
   private static func requiresMinor(contract: Contract, reads: [String], emits: [String]) -> Int {
+    func needed(_ spec: InputSpec) -> Int { !spec.required && spec.default != nil ? 0 : spec.since }
     var required = 0
     for name in reads {
       if let spec = contract.inputs[name] {
-        required = max(required, spec.since)
+        required = max(required, needed(spec))
         continue
       }
       let parts = name.split(separator: ".", omittingEmptySubsequences: false)
@@ -246,7 +249,7 @@ extension CatalogSource {
       } else if parts.count == 3, Int(parts[1]) != nil, let list = contract.lists[String(parts[0])] {
         required = max(required, list.since)
         if let field = list.item[String(parts[2])] {
-          required = max(required, field.since)
+          required = max(required, needed(field))
         }
       }
     }

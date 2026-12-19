@@ -279,8 +279,11 @@ while it is `required`.
 
 A template's `requiresMinor` is the highest `since` among the inputs, list fields and actions it
 `reads` and `emits` (a list value takes the higher of its list's and its field's; theme roles count
-as 0). The publisher computes it, so a template that reads a newer input never reaches an app that
-doesn't fill it, and one that emits a newer action never reaches an app that can't route it.
+as 0). An optional input or list field with a `default` counts as 0: an app that doesn't fill it
+binds the default (clients bind with the catalog's contract), so a design can start reading a new
+flag without leaving older apps behind, as long as the default keeps what they drew before. The
+publisher computes it, so a template that reads a newer input without a default never reaches an
+app that doesn't fill it, and one that emits a newer action never reaches an app that can't route it.
 
 Clients below level 3 don't filter by minor (§2.1). A publisher decides, per catalog and per
 contract, whether that is acceptable: **lenient** (the default) leaves `minClient` as it is, and
