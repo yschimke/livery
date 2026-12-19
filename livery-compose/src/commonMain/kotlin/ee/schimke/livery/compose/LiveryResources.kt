@@ -40,7 +40,11 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -223,6 +227,57 @@ class LiveryResources(
   internal suspend fun guard(template: LoadedTemplate, claims: DrawClaims) = withContext(NonCancellable) {
     if (repository.crashGuard.isQuarantined(template.entry.sha256)) return@withContext
     if (armDraw(template)) claims.claimed(template.entry.sha256) { releaseDraw(it) }
+  }
+
+  /**
+   * How long a [preload] holds a template's crash-guard marker for the card about to draw it, in
+   * milliseconds: a card shown within it joins the marker and draws on its first frame, with no
+   * frame spent writing one. A process that ends in that time, before the card draws, quarantines
+   * the template on the next launch though it never drew, so keep it short and call
+   * [releaseWarmGuards] when the app leaves the foreground. Zero or less writes no marker ahead.
+   */
+  var warmGuardMillis: Long = 3_000
+
+  private val warmLock = Mutex()
+  private val warmClaims = HashMap<String, Job>()
+
+  /**
+   * Writes [template]'s crash-guard marker ahead of its first card ([warmGuardMillis]): nothing
+   * for a template already drawn in this process, quarantined, unplayable, or already held.
+   */
+  private suspend fun warmGuard(template: LoadedTemplate) {
+    val sha = template.entry.sha256
+    val guard = repository.crashGuard
+    if (warmGuardMillis <= 0 || guard.hasDrawn(sha) || guard.isQuarantined(sha) || cannotPlay(template)) return
+    val hold = warmGuardMillis
+    warmLock.withLock {
+      if (sha in warmClaims) return
+      if (!withContext(NonCancellable) { guard.arm(sha) }) return
+      warmClaims[sha] = firstFrameScope.launch {
+        delay(hold)
+        endWarmGuard(sha)
+      }
+    }
+  }
+
+  private suspend fun endWarmGuard(sha: String) {
+    val held = warmLock.withLock { warmClaims.remove(sha) != null }
+    if (held) withContext(NonCancellable) { releaseDraw(sha) }
+  }
+
+  /**
+   * Drops every crash-guard marker [preload] wrote ahead of a card that has not drawn yet. Call it
+   * when the app leaves the foreground, so a process ended there quarantines no template that
+   * never drew; a card shown later writes its own marker.
+   */
+  suspend fun releaseWarmGuards() {
+    val held = warmLock.withLock { warmClaims.toMap().also { warmClaims.clear() } }
+    withContext(NonCancellable) {
+      for ((sha, job) in held) {
+        job.cancel()
+        releaseDraw(sha)
+      }
+    }
   }
 
   /** A claim from [armDraw] whose card never drew: its slot left first ([CrashGuard.release]). */
@@ -483,9 +538,12 @@ class LiveryResources(
         launch { prepareOwn(plan.template, display) }
         launch { runCatching { typefaces(plan.template) } }
       }
+      warmGuard(plan.template)
       return
     }
     val document = prepareOrNull(plan.template, display)?.document ?: return
+    // Its first card joins this marker and draws on its first frame ([warmGuardMillis]).
+    warmGuard(plan.template)
     coroutineScope {
       launch { typefaces(plan.template) }
       val loader = imageLoader { plan.bindings }
