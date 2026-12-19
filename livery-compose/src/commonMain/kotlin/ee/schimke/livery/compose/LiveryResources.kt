@@ -136,6 +136,11 @@ class LiveryResources(
   private val unplayable = BoundedCache<String, Unit>(maxTemplates)
   /** Bumped by [markUnplayable]: the cards that read [cannotPlay] then draw their fallbacks too. */
   private val unplayableMarks = androidx.compose.runtime.mutableIntStateOf(0)
+  /**
+   * The templates whose player reported a failure under [CardFailurePolicy.Fallback]: kept for the
+   * process, apart from the bounded caches, so an eviction never lets one play again. A few hashes.
+   */
+  private val failedPlayback = AtomicReference<Set<String>>(emptySet())
   private val missCount = AtomicInt(0)
 
   /**
@@ -155,7 +160,7 @@ class LiveryResources(
    */
   fun cannotPlay(template: LoadedTemplate): Boolean =
     // Read in composition, so a card already playing a template recomposes when it is marked.
-    unplayableMarks.intValue.let { unplayable[template.entry.sha256] != null } || repository.crashGuard.quarantinedNow()?.contains(template.entry.sha256) == true
+    unplayableMarks.intValue.let { unplayable[template.entry.sha256] != null || template.entry.sha256 in failedPlayback.load() } || repository.crashGuard.quarantinedNow()?.contains(template.entry.sha256) == true
 
   private val reportedCrashes = BoundedCache<String, Unit>(maxTemplates)
   private val reportedFailures = BoundedCache<String, Unit>(maxTemplates)
@@ -170,7 +175,11 @@ class LiveryResources(
 
   /** [template] can't play for the rest of the process ([CardFailurePolicy.Fallback]). */
   internal fun markUnplayable(template: LoadedTemplate) {
-    unplayable.put(template.entry.sha256, Unit)
+    val sha = template.entry.sha256
+    while (true) {
+      val failed = failedPlayback.load()
+      if (sha in failed || failedPlayback.compareAndSet(failed, failed + sha)) break
+    }
     unplayableMarks.intValue++
   }
 

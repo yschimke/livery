@@ -242,6 +242,16 @@ class CrashGuardTest {
     }
   }
 
+  @Test fun aTemplateThatFailedStaysOutHoweverManyOthersFail() {
+    // Room for one prepared template: the failures must outlast the caches' evictions.
+    val resources = LiveryResources(Launch(Storage(), clock).repository, maxTemplates = 1)
+    resources.markUnplayable(crasher)
+    resources.markUnplayable(other)
+    assertTrue(resources.cannotPlay(crasher))
+    assertTrue(resources.cannotPlay(other))
+    assertTrue(!resources.cannotPlay(fixed))
+  }
+
   @Test fun aSlotPreparedAheadOnTheNextLaunchStillDrawsTheFallback() {
     val store = Storage()
     assertFails { show(Launch(store, clock), crasher) }
