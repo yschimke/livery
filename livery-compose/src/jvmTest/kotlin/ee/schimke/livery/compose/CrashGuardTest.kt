@@ -69,7 +69,12 @@ class CrashGuardTest {
   private class Storage : KeyValueStore {
     private val store = MemoryKeyValueStore()
     var dead = false
-    override suspend fun get(key: String): String? = store.get(key)
+    /** How long a read takes: a disk slower than the screen's first-frame budget. */
+    var readDelayMs = 0L
+    override suspend fun get(key: String): String? {
+      if (readDelayMs > 0) kotlinx.coroutines.delay(readDelayMs)
+      return store.get(key)
+    }
     override suspend fun put(key: String, value: String) { if (!dead) store.put(key, value) }
     override suspend fun remove(key: String) { if (!dead) store.remove(key) }
   }
@@ -112,12 +117,12 @@ class CrashGuardTest {
   }
 
   /** Shows [t] in a slot for a few frames; the fallback's reason, null when the card drew. */
-  private fun show(launch: Launch, t: LoadedTemplate): String? {
+  private fun show(launch: Launch, t: LoadedTemplate, slotId: String? = null): String? {
     var reason: String? = null
     runComposeUiTest {
       try {
         setContent {
-          LiverySlot(key = t.entry.sha256, host = launch.host, modifier = Modifier.width(320.dp), fallback = { r ->
+          LiverySlot(key = t.entry.sha256, host = launch.host, modifier = Modifier.width(320.dp), slotId = slotId, fallback = { r ->
             reason = r
             Box(Modifier.size(320.dp, 48.dp).testTag("native"))
           }) { PlanResult.Ready(RenderPlan(t, contract, Bindings(emptyMap()))) }
@@ -131,6 +136,19 @@ class CrashGuardTest {
       if (reason == null) assertEquals(0, onAllNodesWithTag("native").fetchSemanticsNodes().size)
     }
     return reason
+  }
+
+  @Test fun aSlotPreparedAheadOnTheNextLaunchStillDrawsTheFallback() {
+    val store = Storage()
+    assertFails { show(Launch(store, clock), crasher) }
+
+    // The next launch plans the slot ahead (a feed page arriving), so the slot draws its kept answer
+    // on its first frame: that answer must not play the template that took the app down.
+    val second = Launch(store, clock)
+    store.readDelayMs = 1_000
+    runBlocking { second.host.resources.prepareSlot("feed", crasher.entry.sha256) { PlanResult.Ready(RenderPlan(crasher, contract, Bindings(emptyMap()))) } }
+    val reason = show(second, crasher, slotId = "feed")
+    assertTrue(reason != null && "cannot be played" in reason, "the app's fallback, not the card: $reason")
   }
 
   @Test fun aTemplateThatCrashedTheAppDrawsTheFallbackOnTheNextLaunch() {
