@@ -168,7 +168,10 @@ class LiveryResources(
   }
 
   /** Records that a card of [template] is about to draw for the first time in this process ([CrashGuard.arm]). */
-  internal suspend fun armDraw(template: LoadedTemplate) = repository.crashGuard.arm(template.entry.sha256)
+  internal suspend fun armDraw(template: LoadedTemplate): Boolean = repository.crashGuard.arm(template.entry.sha256)
+
+  /** A claim from [armDraw] whose card never drew: its slot left first ([CrashGuard.release]). */
+  internal suspend fun releaseDraw(sha256: String) = repository.crashGuard.release(sha256)
 
   /** A card of [template] drew, and the process lived on ([CrashGuard.drawn]). */
   internal suspend fun drewSafely(template: LoadedTemplate) = repository.crashGuard.drawn(template.entry.sha256)

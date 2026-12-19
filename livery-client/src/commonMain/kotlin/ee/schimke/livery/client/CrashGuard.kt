@@ -22,8 +22,9 @@ import kotlinx.coroutines.sync.withLock
 class CrashGuard(private val store: KeyValueStore, private val maxQuarantined: Int = 64) {
   private val mutex = Mutex()
   private var loaded: Set<String>? = null
-  // Hashes armed in this process (their marker written), and those whose card has drawn since.
-  private val armed = LinkedHashSet<String>()
+  // Hashes armed in this process (their marker written), with how many cards claim each, and
+  // those whose card has drawn since.
+  private val armed = LinkedHashMap<String, Int>()
   private val cleared = HashSet<String>()
 
   /**
@@ -39,24 +40,47 @@ class CrashGuard(private val store: KeyValueStore, private val maxQuarantined: I
   fun quarantinedNow(): Set<String>? = loaded
 
   /**
-   * Records that [sha256]'s first card in this process is about to draw. Only the first call for a
-   * hash writes; a hash already drawn in this process is never armed again.
+   * Records that a card of [sha256] is about to draw for the first time in this process: a claim
+   * that [drawn] or [release] ends. Only the first claim on a hash writes. False, and nothing to
+   * release, for a hash already drawn in this process, which is never armed again.
    */
-  suspend fun arm(sha256: String) {
+  suspend fun arm(sha256: String): Boolean {
     mutex.withLock {
       loadLocked()
-      if (sha256 in cleared || !armed.add(sha256)) return
-      store.put(DRAWING, armed.joinToString(SEPARATOR))
+      if (sha256 in cleared) return false
+      val claims = armed[sha256] ?: 0
+      armed[sha256] = claims + 1
+      if (claims == 0) writeArmedLocked()
+      return true
     }
   }
 
-  /** [sha256]'s card drew and the process lived on: it is no longer suspected. */
+  /** [sha256]'s card drew and the process lived on: it is no longer suspected, by any claim. */
   suspend fun drawn(sha256: String) {
     mutex.withLock {
       cleared += sha256
-      if (!armed.remove(sha256)) return
-      if (armed.isEmpty()) store.remove(DRAWING) else store.put(DRAWING, armed.joinToString(SEPARATOR))
+      if (armed.remove(sha256) != null) writeArmedLocked()
     }
+  }
+
+  /**
+   * One claim from [arm] ends without its card drawing (its slot left first): once no card is
+   * about to draw [sha256], it is no longer suspected, though a later card arms it again.
+   */
+  suspend fun release(sha256: String) {
+    mutex.withLock {
+      val claims = armed[sha256] ?: return
+      if (claims > 1) {
+        armed[sha256] = claims - 1
+      } else {
+        armed.remove(sha256)
+        writeArmedLocked()
+      }
+    }
+  }
+
+  private suspend fun writeArmedLocked() {
+    if (armed.isEmpty()) store.remove(DRAWING) else store.put(DRAWING, armed.keys.joinToString(SEPARATOR))
   }
 
   /** Forgets every quarantined hash (a developer option, or after the app was updated). */

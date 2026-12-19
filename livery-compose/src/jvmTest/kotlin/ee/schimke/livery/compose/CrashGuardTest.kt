@@ -3,6 +3,8 @@ package ee.schimke.livery.compose
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -164,5 +166,39 @@ class CrashGuardTest {
     runBlocking { CrashGuard(store.also { it.dead = false }).clear() }
     // Not quarantined any more: it draws, and fails, again.
     assertFails { show(Launch(store, clock), crasher) }
+  }
+
+  /**
+   * A slot that leaves before its card draws: its plan, still running in the background past the
+   * first-frame budget, finishes after it left. The template is not suspected on the next launch.
+   */
+  @Test fun aSlotThatLeftBeforeItsCardDrewQuarantinesNothing() {
+    val store = Storage()
+    val launch = Launch(store, clock)
+    val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+    runComposeUiTest {
+      var shown by androidx.compose.runtime.mutableStateOf(true)
+      setContent {
+        if (shown) {
+          LiverySlot(key = fixed.entry.sha256, host = launch.host, modifier = Modifier.width(320.dp)) {
+            gate.await()
+            PlanResult.Ready(RenderPlan(fixed, contract, Bindings(emptyMap())))
+          }
+        }
+      }
+      repeat(4) { mainClock.advanceTimeBy(16); waitForIdle() }
+      shown = false
+      waitForIdle()
+    }
+    // The plan finishes now, with no slot to draw it.
+    gate.complete(Unit)
+    runBlocking {
+      kotlinx.coroutines.withTimeout(5_000) {
+        while (launch.host.resources.firstFrameScope.coroutineContext[kotlinx.coroutines.Job]!!.children.any { it.isActive }) {
+          kotlinx.coroutines.delay(10)
+        }
+      }
+      assertEquals(emptySet(), Launch(store, clock).repository.crashGuard.quarantined())
+    }
   }
 }

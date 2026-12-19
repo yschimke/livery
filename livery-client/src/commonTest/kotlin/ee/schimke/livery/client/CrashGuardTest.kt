@@ -55,4 +55,33 @@ class CrashGuardTest {
     CrashGuard(store).clear()
     assertFalse(CrashGuard(store).isQuarantined("a"))
   }
+
+  @Test fun aReleasedClaimIsNotQuarantined() = runTest {
+    val store = MemoryKeyValueStore()
+    val guard = CrashGuard(store)
+    assertTrue(guard.arm("a"))
+    guard.release("a")
+    assertEquals(null, store.get(CrashGuard.DRAWING))
+    assertFalse(CrashGuard(store).isQuarantined("a"))
+  }
+
+  @Test fun aHashStaysArmedWhileAnyClaimOnItHolds() = runTest {
+    val store = MemoryKeyValueStore()
+    val guard = CrashGuard(store)
+    // Two slots about to draw the same template; one leaves before its card draws.
+    guard.arm("a")
+    guard.arm("a")
+    guard.release("a")
+    assertTrue(CrashGuard(store).isQuarantined("a"), "the other card was still about to draw")
+  }
+
+  @Test fun aHashThatDrewHasNoClaimToRelease() = runTest {
+    val store = MemoryKeyValueStore()
+    val guard = CrashGuard(store)
+    guard.arm("a")
+    guard.drawn("a")
+    assertFalse(guard.arm("a"))
+    guard.release("a")
+    assertFalse(CrashGuard(store).isQuarantined("a"))
+  }
 }
