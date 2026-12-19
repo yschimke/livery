@@ -71,16 +71,26 @@ class CrashGuardTest {
     var dead = false
     /** How long a read takes: a disk slower than the screen's first-frame budget. */
     var readDelayMs = 0L
+    /** Holds each write, once it is on disk, before it returns (a file store's switch back from its IO thread). */
+    var writeGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     override suspend fun get(key: String): String? {
       if (readDelayMs > 0) kotlinx.coroutines.delay(readDelayMs)
       return store.get(key)
     }
-    override suspend fun put(key: String, value: String) { if (!dead) store.put(key, value) }
+    override suspend fun put(key: String, value: String) {
+      if (!dead) store.put(key, value)
+      writeGate?.await()
+    }
     override suspend fun remove(key: String) { if (!dead) store.remove(key) }
   }
 
   /** A process: a repository and host on [storage]. */
-  private class Launch(val storage: Storage, clock: Clock, policy: CardFailurePolicy = CardFailurePolicy.Crash) {
+  private class Launch(
+    val storage: Storage,
+    clock: Clock,
+    policy: CardFailurePolicy = CardFailurePolicy.Crash,
+    firstFrameBudgetMillis: Long = DEFAULT_FIRST_FRAME_BUDGET_MILLIS,
+  ) {
     init { storage.dead = false }
     val events = mutableListOf<TemplateEvent>()
     val repository = TemplateRepository(
@@ -93,7 +103,10 @@ class CrashGuardTest {
       clock,
       listOf(PlayerCapabilities(Surfaces.IN_APP, maxRcApiLevel = 7, profiles = setOf("androidx"))),
     )
-    val host = LiveryHost(repository, ActionRouter(emptyMap(), { false }, { }, clock), { events += it }, clock, failurePolicy = policy)
+    val host = LiveryHost(
+      repository, ActionRouter(emptyMap(), { false }, { }, clock), { events += it }, clock,
+      firstFrameBudgetMillis = firstFrameBudgetMillis, failurePolicy = policy,
+    )
   }
 
   private fun capture(content: @androidx.compose.runtime.Composable () -> Unit): LoadedTemplate {
@@ -284,6 +297,40 @@ class CrashGuardTest {
       }
       repeat(4) { mainClock.advanceTimeBy(16); waitForIdle() }
       // The process dies here, with the slot still on screen.
+      store.dead = true
+    }
+    assertEquals(emptySet(), runBlocking { Launch(store, clock).repository.crashGuard.quarantined() })
+  }
+
+  @Test fun aSlotThatLeavesWhileItsMarkerIsWrittenQuarantinesNothing() {
+    val store = Storage()
+    // No first-frame wait: the slot plans in its own effect, which leaving cancels.
+    val launch = Launch(store, clock, firstFrameBudgetMillis = 0)
+    val write = kotlinx.coroutines.CompletableDeferred<Unit>()
+    runComposeUiTest {
+      var shown by androidx.compose.runtime.mutableStateOf(true)
+      store.writeGate = write
+      setContent {
+        if (shown) {
+          LiverySlot(key = other.entry.sha256, host = launch.host, modifier = Modifier.width(320.dp)) {
+            PlanResult.Ready(RenderPlan(other, contract, Bindings(emptyMap())))
+          }
+        }
+      }
+      repeat(4) { mainClock.advanceTimeBy(16); waitForIdle() }
+      // The marker is on disk, its write not yet returned, when the slot leaves.
+      shown = false
+      waitForIdle()
+      store.writeGate = null
+      write.complete(Unit)
+      runBlocking {
+        kotlinx.coroutines.withTimeout(5_000) {
+          while (launch.host.resources.firstFrameScope.coroutineContext[kotlinx.coroutines.Job]!!.children.any { it.isActive }) {
+            kotlinx.coroutines.delay(10)
+          }
+          kotlinx.coroutines.delay(200)
+        }
+      }
       store.dead = true
     }
     assertEquals(emptySet(), runBlocking { Launch(store, clock).repository.crashGuard.quarantined() })
