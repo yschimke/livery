@@ -83,6 +83,18 @@ class CrashGuardTest {
     assertTrue(CrashGuard(store).isQuarantined("a"))
   }
 
+  @Test fun aHashIsGuardedWhileClaimedAndOnceDrawn() = runTest {
+    val guard = CrashGuard(MemoryKeyValueStore())
+    assertFalse(guard.isGuarded("a"))
+    guard.arm("a")
+    assertTrue(guard.isGuarded("a"))
+    guard.release("a")
+    assertFalse(guard.isGuarded("a"), "a claim that ended without a draw guards nothing")
+    guard.arm("a")
+    guard.drawn("a")
+    assertTrue(guard.isGuarded("a"))
+  }
+
   @Test fun aReleasedClaimIsNotQuarantined() = runTest {
     val store = MemoryKeyValueStore()
     val guard = CrashGuard(store)

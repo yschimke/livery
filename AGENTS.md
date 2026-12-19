@@ -36,7 +36,10 @@ Livery is a general toolkit for server-driven Remote Compose templates. Read
 - **No visible redraws.** A card after the first of its template, and any card the app preloaded,
   draws complete on its first frame (`LiveryResources`, `FirstFrameTest`): composition reads
   documents, fonts and images from memory without suspending, and only a template's first card that
-  was not preloaded may wait. Never reuse one player state across cards.
+  was not preloaded may wait. One exception, for the crash guard: a template's first card in a
+  process, shown at once after the screen's first frame (a kept `prepareSlot` answer, `planNow`, a
+  card outside a slot), waits one frame, held at its height, while its marker is written. Before the
+  first frame that write is part of the first-frame wait. Never reuse one player state across cards.
 - **A slower first frame beats a blank one.** Before a screen's first frame, a slot or template that
   is not ready waits for its work on the main thread, within `LiveryHost.firstFrameBudgetMillis` (150
   ms by default, shared, the work itself off the main thread); a `startup` holding the splash screen
