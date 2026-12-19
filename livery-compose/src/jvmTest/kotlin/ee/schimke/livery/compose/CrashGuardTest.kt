@@ -40,6 +40,7 @@ import ee.schimke.livery.client.RenderPlan
 import ee.schimke.livery.client.StaticSource
 import ee.schimke.livery.client.TemplateRepository
 import ee.schimke.livery.client.TrustPolicy
+import ee.schimke.livery.client.slotTag
 import ee.schimke.livery.protocol.Contract
 import ee.schimke.livery.protocol.NamedValue
 import ee.schimke.livery.protocol.PlayerCapabilities
@@ -411,7 +412,9 @@ class CrashGuardTest {
   @Test fun aCardShownAtOnceIsRecordedBeforeItDraws() {
     val store = Storage()
     // A feed page planned ahead: the slot draws its kept answer at once, before its own plan runs.
+    // With no marker written ahead (warmGuardMillis = 0) the card writes its own and waits for it.
     val launch = Launch(store, clock)
+    launch.host.resources.warmGuardMillis = 0
     runBlocking { launch.host.resources.prepareSlot("feed", crasher.entry.sha256) { PlanResult.Ready(RenderPlan(crasher, contract, Bindings(emptyMap()))) } }
     val hold = kotlinx.coroutines.CompletableDeferred<Unit>()
     store.writeHold = hold
@@ -428,5 +431,89 @@ class CrashGuardTest {
     }.also { assertTrue(it.isFailure, "the card drew, and took the app down") }
     // The next launch knows it.
     assertTrue(crasher.entry.sha256 in runBlocking { Launch(store, clock).repository.crashGuard.quarantined() })
+  }
+
+  @Test fun aPreparedCardDrawsOnItsFirstFrameAndIsStillRecorded() {
+    assertTrue(firstFrameOfAPreparedCard(warmGuardMillis = 3_000), "a prepared card shown after the screen's first frame waited a frame")
+    // The same card with no marker written ahead waits a frame for its own: what the warm guard saves.
+    assertTrue(!firstFrameOfAPreparedCard(warmGuardMillis = 0), "this test means something")
+
+    // A prepared card that takes the app down is still quarantined.
+    val second = Launch(Storage(), clock)
+    runBlocking { second.host.resources.prepareSlot("feed", crasher.entry.sha256) { PlanResult.Ready(RenderPlan(crasher, contract, Bindings(emptyMap()))) } }
+    assertFails { show(second, crasher, slotId = "feed") }
+    assertTrue(crasher.entry.sha256 in runBlocking { Launch(second.storage, clock).repository.crashGuard.quarantined() })
+  }
+
+  /** Whether a slot kept by `prepareSlot`, shown after the screen's first frame, draws on the frame it is added. */
+  private fun firstFrameOfAPreparedCard(warmGuardMillis: Long): Boolean {
+    val launch = Launch(Storage(), clock)
+    launch.host.resources.warmGuardMillis = warmGuardMillis
+    val plan = RenderPlan(fixed, contract, Bindings(emptyMap()))
+    var drawn = false
+    runComposeUiTest {
+      var shown by mutableStateOf(false)
+      setContent {
+        Column {
+          // Another template's card: Livery's own record that the screen's first frame has drawn.
+          LiveryTemplate(RenderPlan(other, contract, Bindings(emptyMap())), launch.host, Modifier.size(320.dp, 48.dp))
+          if (shown) {
+            LiverySlot(key = fixed.entry.sha256, host = launch.host, modifier = Modifier.width(320.dp), slotId = "feed", fallback = { Box(Modifier.size(320.dp, 48.dp)) }) {
+              PlanResult.Ready(plan)
+            }
+          }
+        }
+      }
+      // Past the screen's first frame, so the first-frame wait can't cover the marker.
+      repeat(3) { mainClock.advanceTimeBy(16); waitForIdle() }
+      // A feed page arriving: planned ahead for the display the screen composed on.
+      waitUntil(timeoutMillis = 10_000) { launch.host.resources.firstFrameDrawn }
+      kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        launch.host.resources.prepareSlot("feed", fixed.entry.sha256) { PlanResult.Ready(plan) }
+      }
+      mainClock.autoAdvance = false
+      shown = true
+      mainClock.advanceTimeByFrame()
+      // The tag is on drawn cards only, and both templates here share it: the card above and this one.
+      drawn = onAllNodesWithTag(plan.slotTag).fetchSemanticsNodes().size == 2
+    }
+    return drawn
+  }
+
+  @Test fun aMarkerWrittenAheadExpiresWhenNoCardDrawsIt() {
+    val store = Storage()
+    val launch = Launch(store, clock)
+    launch.host.resources.warmGuardMillis = 50
+    runBlocking {
+      launch.host.resources.preload(RenderPlan(crasher, contract, Bindings(emptyMap())))
+      kotlinx.coroutines.delay(500)
+    }
+    // The process ends having drawn nothing: nothing is quarantined.
+    store.dead = true
+    assertEquals(emptySet(), runBlocking { Launch(store, clock).repository.crashGuard.quarantined() })
+  }
+
+  @Test fun aProcessThatEndsWhileAMarkerIsHeldAheadQuarantinesItsTemplate() {
+    // The cost of writing markers ahead: a process that ends while one is held (before its card
+    // draws, before it expires, before releaseWarmGuards) quarantines a template that never drew.
+    val store = Storage()
+    val launch = Launch(store, clock)
+    launch.host.resources.warmGuardMillis = 60_000
+    runBlocking { launch.host.resources.preload(RenderPlan(crasher, contract, Bindings(emptyMap()))) }
+    store.dead = true
+    assertEquals(setOf(crasher.entry.sha256), runBlocking { Launch(store, clock).repository.crashGuard.quarantined() })
+  }
+
+  @Test fun releasingTheWarmGuardsLeavesNothingToQuarantine() {
+    val store = Storage()
+    val launch = Launch(store, clock)
+    launch.host.resources.warmGuardMillis = 60_000
+    runBlocking {
+      launch.host.resources.preload(RenderPlan(crasher, contract, Bindings(emptyMap())))
+      // The app leaves the foreground before the card is shown.
+      launch.host.resources.releaseWarmGuards()
+    }
+    store.dead = true
+    assertEquals(emptySet(), runBlocking { Launch(store, clock).repository.crashGuard.quarantined() })
   }
 }
