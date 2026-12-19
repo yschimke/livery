@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.38.0](https://github.com/yschimke/livery/compare/v0.37.0...v0.38.0) (2026-12-19)
+
+
+### Features
+
+* **compose:** write a template's crash-guard marker when it is warmed ([#278](https://github.com/yschimke/livery/issues/278)) ([b593c83](https://github.com/yschimke/livery/commit/b593c83a861794ae645cc81aa8b72aede6a7d21e))
+
 ## [0.37.0](https://github.com/yschimke/livery/compare/v0.36.0...v0.37.0) (2026-12-19)
 
 
