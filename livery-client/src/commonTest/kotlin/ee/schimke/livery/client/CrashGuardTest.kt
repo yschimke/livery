@@ -83,16 +83,30 @@ class CrashGuardTest {
     assertTrue(CrashGuard(store).isQuarantined("a"))
   }
 
-  @Test fun aHashIsGuardedWhileClaimedAndOnceDrawn() = runTest {
+  @Test fun onlyADrawnHashNeedsNoClaim() = runTest {
     val guard = CrashGuard(MemoryKeyValueStore())
-    assertFalse(guard.isGuarded("a"))
+    assertFalse(guard.hasDrawn("a"))
     guard.arm("a")
-    assertTrue(guard.isGuarded("a"))
-    guard.release("a")
-    assertFalse(guard.isGuarded("a"), "a claim that ended without a draw guards nothing")
-    guard.arm("a")
+    assertFalse(guard.hasDrawn("a"), "armed by another card is not drawn")
     guard.drawn("a")
-    assertTrue(guard.isGuarded("a"))
+    assertTrue(guard.hasDrawn("a"))
+  }
+
+  @Test fun joiningTakesAClaimOnlyOnAnArmedHash() = runTest {
+    val guard = CrashGuard(MemoryKeyValueStore())
+    assertFalse(guard.tryJoin("a"), "no card holds a claim to join")
+    guard.arm("a")
+    assertTrue(guard.tryJoin("a"))
+  }
+
+  @Test fun aJoinedClaimKeepsTheMarkerAfterTheFirstCardLeaves() = runTest {
+    val store = MemoryKeyValueStore()
+    val guard = CrashGuard(store)
+    guard.arm("a")
+    assertTrue(guard.tryJoin("a"))
+    // The card that armed it leaves before drawing; the one that joined is still about to draw.
+    guard.release("a")
+    assertTrue(CrashGuard(store).isQuarantined("a"))
   }
 
   @Test fun aReleasedClaimIsNotQuarantined() = runTest {
