@@ -113,6 +113,11 @@ class LiveryHost(
   val placeholder: @Composable (LiveryPlaceholder) -> Unit = {},
   /** Plays each template's document: rc-players' Compose player unless an app passes another ([LiveryPlayer]). */
   val player: LiveryPlayer = LiveryPlayer.Cmp,
+  /**
+   * What a card does when its player reports that it stopped drawing the document ([CardFailure]):
+   * crash at once (the default, so it is found), draw the slot's fallback, or draw a warning.
+   */
+  val failurePolicy: CardFailurePolicy = CardFailurePolicy.Crash,
 ) {
   init {
     resources.player = player
@@ -237,6 +242,27 @@ private fun PlayTemplate(plan: RenderPlan, host: LiveryHost, modifier: Modifier,
     val loader = typefaces
     val prepared = preparedEarly ?: if (readiedForFirstFrame) host.resources.preparedNow(plan.template, display) else null
     MarkFirstFrameDrawn(host.resources)
+    // What the player reported it could not draw, under a policy that keeps the app: once per card.
+    var failure by remember(bytes, host) { mutableStateOf<CardFailure?>(null) }
+    val onFailure: (String, Throwable?) -> Unit = remember(bytes, host) {
+      { reason, cause ->
+        val failed = CardFailure(plan.template.entry.designId, plan.template.entry.sha256, reason, cause)
+        if (host.resources.newFailure(plan.template)) {
+          host.events.emit(event(TemplateEvent.Type.Error, current, host).copy(detail = "${CardFailurePolicy.FAILURE_DETAIL_PREFIX} $reason"))
+        }
+        when (val policy = host.failurePolicy) {
+          CardFailurePolicy.Crash -> throw cause ?: IllegalStateException("${failed.designId}: $reason")
+          CardFailurePolicy.Fallback -> if (failure == null) { host.resources.markUnplayable(plan.template); failure = failed }
+          is CardFailurePolicy.Warning -> if (failure == null) failure = failed
+        }
+      }
+    }
+    val warning = host.failurePolicy as? CardFailurePolicy.Warning
+    val failed = failure
+    if (failed != null && warning != null) {
+      Box(modifier) { warning.content(failed) }
+      return
+    }
     if (host.resources.cannotPlay(plan.template)) {
       // Not a document this player can play: no card, rather than an app that fails with it. In a
       // slot, the slot draws the app's fallback instead.
@@ -295,7 +321,7 @@ private fun PlayTemplate(plan: RenderPlan, host: LiveryHost, modifier: Modifier,
           // The same request while only the data changes: the values reach the player through [values], and the
           // bindings and actions through [current], so a data update skips this call and the player recomposes only
           // where it reads what changed, rather than from its root on every plan.
-          val request = remember(plan.template, prepared, values, imageLoader, loader, host) {
+          val request = remember(plan.template, prepared, values, imageLoader, loader, host, onFailure) {
             PlayerRequest(
               template = plan.template,
               prepared = prepared,
@@ -306,10 +332,9 @@ private fun PlayTemplate(plan: RenderPlan, host: LiveryHost, modifier: Modifier,
               theme = host.theme,
               onAction = { a -> scope.launch { host.actions.dispatch(current, a.name, a.args) } },
               modifier = Modifier,
+              onFailure = onFailure,
             )
           }
-          // TODO(crash guard): when rc-player-compose reports a document that fails as it draws (rather than throwing),
-          // mark its hash unplayable for the process here, so the slot falls back without waiting for a relaunch.
           host.player.Play(request)
         }
       }

@@ -75,7 +75,7 @@ class CrashGuardTest {
   }
 
   /** A process: a repository and host on [storage]. */
-  private class Launch(val storage: Storage, clock: Clock) {
+  private class Launch(val storage: Storage, clock: Clock, policy: CardFailurePolicy = CardFailurePolicy.Crash) {
     init { storage.dead = false }
     val events = mutableListOf<TemplateEvent>()
     val repository = TemplateRepository(
@@ -88,7 +88,7 @@ class CrashGuardTest {
       clock,
       listOf(PlayerCapabilities(Surfaces.IN_APP, maxRcApiLevel = 7, profiles = setOf("androidx"))),
     )
-    val host = LiveryHost(repository, ActionRouter(emptyMap(), { false }, { }, clock), { events += it }, clock)
+    val host = LiveryHost(repository, ActionRouter(emptyMap(), { false }, { }, clock), { events += it }, clock, failurePolicy = policy)
   }
 
   private fun capture(content: @androidx.compose.runtime.Composable () -> Unit): LoadedTemplate {
@@ -112,7 +112,7 @@ class CrashGuardTest {
   }
 
   /** Shows [t] in a slot for a few frames; the fallback's reason, null when the card drew. */
-  private fun show(launch: Launch, t: LoadedTemplate): String? {
+  private fun show(launch: Launch, t: LoadedTemplate, check: androidx.compose.ui.test.ComposeUiTest.() -> Unit = {}): String? {
     var reason: String? = null
     runComposeUiTest {
       try {
@@ -129,8 +129,36 @@ class CrashGuardTest {
         throw e
       }
       if (reason == null) assertEquals(0, onAllNodesWithTag("native").fetchSemanticsNodes().size)
+      check()
     }
     return reason
+  }
+
+  @Test fun theCrashPolicyFailsTheAppWithThePlayersException() {
+    val thrown = assertFails { show(Launch(Storage(), clock), crasher) }
+    assertEquals("Too many operations executed", thrown.message)
+  }
+
+  @Test fun theFallbackPolicyDrawsTheSlotsFallbackInTheSameLaunch() {
+    val store = Storage()
+    val launch = Launch(store, clock, CardFailurePolicy.Fallback)
+    val reason = show(launch, crasher)
+    assertTrue(reason != null && "cannot be played" in reason, "the app's fallback, not the card: $reason")
+    val error = launch.events.single { it.type == TemplateEvent.Type.Error }
+    assertTrue(error.detail.orEmpty().startsWith(CardFailurePolicy.FAILURE_DETAIL_PREFIX), error.detail)
+    assertEquals(crasher.entry.sha256, error.sha256)
+    // It never took the app down, so nothing is quarantined; other templates still play.
+    assertEquals(null, show(launch, fixed))
+    assertEquals(emptySet(), runBlocking { Launch(store, clock).repository.crashGuard.quarantined() })
+  }
+
+  @Test fun theWarningPolicyDrawsAWarningInTheCardsPlace() {
+    val launch = Launch(Storage(), clock, CardFailurePolicy.Warning { Box(Modifier.size(320.dp, 48.dp).testTag("warning")) })
+    val reason = show(launch, crasher) {
+      assertEquals(1, onAllNodesWithTag("warning").fetchSemanticsNodes().size)
+    }
+    assertEquals(null, reason, "the warning, not the app's fallback")
+    assertTrue(launch.events.single { it.type == TemplateEvent.Type.Error }.detail.orEmpty().startsWith(CardFailurePolicy.FAILURE_DETAIL_PREFIX))
   }
 
   @Test fun aTemplateThatCrashedTheAppDrawsTheFallbackOnTheNextLaunch() {

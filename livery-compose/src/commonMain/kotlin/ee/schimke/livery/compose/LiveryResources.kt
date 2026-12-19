@@ -154,6 +154,20 @@ class LiveryResources(
     unplayable[template.entry.sha256] != null || repository.crashGuard.quarantinedNow()?.contains(template.entry.sha256) == true
 
   private val reportedCrashes = BoundedCache<String, Unit>(maxTemplates)
+  private val reportedFailures = BoundedCache<String, Unit>(maxTemplates)
+
+  /** Whether [template]'s player has not yet reported a [CardFailure] in this process: true once. */
+  internal fun newFailure(template: LoadedTemplate): Boolean {
+    val sha = template.entry.sha256
+    if (reportedFailures[sha] != null) return false
+    reportedFailures.put(sha, Unit)
+    return true
+  }
+
+  /** [template] can't play for the rest of the process ([CardFailurePolicy.Fallback]). */
+  internal fun markUnplayable(template: LoadedTemplate) {
+    unplayable.put(template.entry.sha256, Unit)
+  }
 
   /**
    * Whether [template] took an earlier process down while its card drew ([CrashGuard]): it then
