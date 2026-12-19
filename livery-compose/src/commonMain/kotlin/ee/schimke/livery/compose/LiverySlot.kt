@@ -1,5 +1,6 @@
 package ee.schimke.livery.compose
 
+import ee.schimke.livery.protocol.TemplateEvent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -78,6 +79,19 @@ fun LiverySlot(
   suspend fun planned(): PlanResult = plan().let { planned ->
     if (planned !is PlanResult.Ready) return@let planned
     val template = planned.plan.template
+    // A template whose card took an earlier process down while it drew: reported once, and the app's
+    // fallback drawn until a catalog replaces it (CrashGuard).
+    if (host.resources.newlyQuarantined(template)) {
+      val p = planned.plan
+      host.events.emit(
+        TemplateEvent(
+          TemplateEvent.Type.Error, host.clock.nowEpochMs(), p.decision?.placement, p.decisionId, p.feedItem?.id,
+          template.entry.designId, template.entry.sha256,
+          detail = "crashed the app while it drew; its slots draw the fallback until the catalog replaces it",
+          experiments = p.experiments,
+        ),
+      )
+    }
     // Readied as the host prepares: in the background on its context, or (a host that prepares in
     // composition) only its fonts, the document left for the card's own first composition.
     when (val preparation = host.preparation) {
@@ -85,7 +99,10 @@ fun LiverySlot(
       else -> runCatching { host.resources.typefaces(template) }
     }
     // A template whose bytes the player cannot play draws the app's fallback, never nothing.
-    if (host.resources.cannotPlay(template)) PlanResult.Fallback("${template.entry.designId} cannot be played") else planned
+    if (host.resources.cannotPlay(template)) return@let PlanResult.Fallback("${template.entry.designId} cannot be played")
+    // About to draw: recorded first, so a card that takes the process down is not drawn again on the next launch.
+    host.resources.armDraw(template)
+    planned
   }
   // A slot that already had an answer at this revision (scrolled back, reopened) draws it at once
   // rather than its fallback for a frame; it still replans, and a new answer replaces it. One with

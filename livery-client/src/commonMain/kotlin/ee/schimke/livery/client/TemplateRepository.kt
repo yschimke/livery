@@ -102,6 +102,9 @@ class TemplateRepository(
 ) {
   private val documents = DocumentMemo(memoizedDocuments)
 
+  /** The templates that took the app down while they drew, kept in this repository's store ([CrashGuard]). */
+  val crashGuard: CrashGuard = CrashGuard(kv)
+
   // Bytes read and fetched, each after LiveryDevOptions.backgroundDelay (none by default).
   private val fetcher: Fetcher = DevDelayedFetcher(fetcher)
   private val blobs: BlobStore = DevDelayedBlobStore(blobs)

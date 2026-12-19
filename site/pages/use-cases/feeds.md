@@ -85,6 +85,15 @@ play (`host.resources.cannotPlay`) never fails the app: warming or preloading sk
 `preparation = RcPreparation.InComposition` to prepare a template's first card in its composition
 instead.
 
+A template that prepares but then takes the app down as it draws (a player that throws on a value it
+doesn't know) does so once. Before a `LiverySlot` shows a template's first card in a process it records
+the template's hash in the repository's store (`repository.crashGuard`, one small write), and clears it
+once the card has drawn two frames. A hash still recorded on the next launch is quarantined: it cannot
+play, its slots draw their `fallback`, and the host's events get one `Error` for it ("crashed the app
+while it drew"). The quarantine is by content, so the catalog's fixed template (another hash) plays at
+once; `repository.crashGuard.clear()` lets every quarantined template try again (a developer option, an
+app update).
+
 Preparing also rewrites the template for the display it is drawn on (`LiveryResources.ForDisplay`,
 rc-players' `forDisplay`): the density and font scale are hardcoded, values no card binds are frozen,
 and the expressions that leaves are folded, once per template and display, so every card evaluates

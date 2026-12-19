@@ -116,7 +116,8 @@ class LiveryResources(
         }
       } catch (e: CancellationException) {
         throw e
-      } catch (_: Exception) {
+      } catch (_: Throwable) {
+        // Throwable: a hostile document can overflow the stack or exhaust memory while it prepares.
         unplayable.put(template.entry.sha256, Unit)
       }
     }
@@ -149,7 +150,28 @@ class LiveryResources(
    * Whether [template] failed to prepare: its bytes are not a document this player can play (a
    * catalog's placeholder, a newer wire format). Its cards draw nothing rather than fail the app.
    */
-  fun cannotPlay(template: LoadedTemplate): Boolean = unplayable[template.entry.sha256] != null
+  fun cannotPlay(template: LoadedTemplate): Boolean =
+    unplayable[template.entry.sha256] != null || repository.crashGuard.quarantinedNow()?.contains(template.entry.sha256) == true
+
+  private val reportedCrashes = BoundedCache<String, Unit>(maxTemplates)
+
+  /**
+   * Whether [template] took an earlier process down while its card drew ([CrashGuard]): it then
+   * cannot play ([cannotPlay]), and its slots draw the app's fallback. True once per hash in a
+   * process, for the slot that reports it; reads the quarantine on a process's first call.
+   */
+  internal suspend fun newlyQuarantined(template: LoadedTemplate): Boolean {
+    val sha = template.entry.sha256
+    if (!repository.crashGuard.isQuarantined(sha) || reportedCrashes[sha] != null) return false
+    reportedCrashes.put(sha, Unit)
+    return true
+  }
+
+  /** Records that a card of [template] is about to draw for the first time in this process ([CrashGuard.arm]). */
+  internal suspend fun armDraw(template: LoadedTemplate) = repository.crashGuard.arm(template.entry.sha256)
+
+  /** A card of [template] drew, and the process lived on ([CrashGuard.drawn]). */
+  internal suspend fun drewSafely(template: LoadedTemplate) = repository.crashGuard.drawn(template.entry.sha256)
 
   /**
    * Whether a card of [template] can draw complete in this composition: playable, its fonts in memory, and its document prepared
@@ -202,7 +224,8 @@ class LiveryResources(
   fun preparedOrNull(template: LoadedTemplate, display: RcDisplay? = this.display): RcPreparedDocument? =
     try {
       prepared(template, display)
-    } catch (_: Exception) {
+    } catch (_: Throwable) {
+      // Throwable, not Exception: a hostile document can overflow the stack while it prepares.
       unplayable.put(template.entry.sha256, Unit)
       null
     }
@@ -241,7 +264,8 @@ class LiveryResources(
       prepare(template, display, context)
     } catch (e: CancellationException) {
       throw e
-    } catch (_: Exception) {
+    } catch (_: Throwable) {
+      // Throwable, not Exception: a hostile document can overflow the stack while it prepares.
       unplayable.put(template.entry.sha256, Unit)
       null
     }
@@ -299,6 +323,8 @@ class LiveryResources(
     context: CoroutineContext = Dispatchers.Default,
   ) {
     LiveryTrace.async({ "livery:ready:${template.entry.designId}" }) {
+      // The crash quarantine, read once per process, so a card planned from memory sees it too.
+      repository.crashGuard.quarantined()
       coroutineScope {
         if (player.usesPreparedDocument) launch { prepareOrNull(template, display, context) } else launch { prepareOwn(template, display, context) }
         launch { runCatching { typefaces(template) } }

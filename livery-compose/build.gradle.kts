@@ -50,6 +50,8 @@ kotlin {
     jvmTest.dependencies {
       implementation(compose.desktop.currentOs)
       implementation(libs.cmp.ui.test)
+      // CrashGuardTest writes a document that fails the player as it draws.
+      implementation(libs.rc.creation.compose)
     }
     // The benchmark host's Compose UI twins of the sample designs, held to the templates' pixels
     // by TwinRenderParityTest.

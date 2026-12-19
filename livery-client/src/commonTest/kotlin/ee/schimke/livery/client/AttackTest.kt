@@ -1,0 +1,258 @@
+package ee.schimke.livery.client
+
+import ee.schimke.livery.protocol.Manifest
+import ee.schimke.livery.protocol.ManifestSignature
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import okio.Buffer
+import okio.ByteString
+import okio.ByteString.Companion.encodeUtf8
+
+/**
+ * A catalog host that is wrong, by accident or on purpose: every attack leaves the client on the
+ * catalog it had (or the bundled one), and a fixed catalog afterwards is taken up again.
+ */
+class AttackTest {
+  private val json = Json { encodeDefaults = false }
+  private val key = "pk".encodeUtf8()
+  private val otherKey = "other".encodeUtf8()
+
+  private fun sign(bytes: ByteString, with: ByteString = key, keyId: String = "k") =
+    json.encodeToString(
+      ManifestSignature.serializer(),
+      ManifestSignature(keyId = keyId, signature = Buffer().write(with).write(bytes.size.toString().encodeUtf8()).readByteString().base64()),
+    ).encodeUtf8()
+
+  /** Serves [manifestBytes] (or [manifest] encoded), its signature, and blobs from [blobs]. */
+  private inner class Host(var manifest: Manifest) : Fetcher {
+    var manifestBytes: ByteString? = null
+    var signature: ((ByteString) -> ByteString?) = { sign(it) }
+    /** What a blob URL serves, by its name: the real blob unless swapped. */
+    var blobOverride: ((sha: String, real: ByteString?) -> ByteString?) = { _, real -> real }
+    val names = listOf("default-v7", "default-v8", "default-v9", "default-launcher", "default-wear-small", "retro-v7", "retro-launcher")
+
+    fun bytes() = manifestBytes ?: json.encodeToString(Manifest.serializer(), manifest).encodeUtf8()
+
+    override suspend fun get(url: String, etag: String?): FetchResult = when {
+      url.endsWith("manifest.json") -> FetchResult.Ok(bytes(), null)
+      url.endsWith("manifest.sig.json") -> signature(bytes())?.let { FetchResult.Ok(it, null) } ?: FetchResult.Failed(404, "none")
+      else -> {
+        val sha = url.substringAfterLast('/').removeSuffix(".rc")
+        val real = names.map(Fx::blob).firstOrNull { FakeCrypto.sha(it) == sha }
+        blobOverride(sha, real)?.let { FetchResult.Ok(it, null) } ?: FetchResult.Failed(404, "no blob")
+      }
+    }
+  }
+
+  private var now = 1_000L
+  private val blobs = MemoryBlobStore()
+  private val kv = MemoryKeyValueStore()
+  private val q = TemplateQuery("live/status-tile@1", Fx.inApp)
+
+  private fun repo(host: Host, keys: List<TrustedKey> = listOf(TrustedKey("k", key))) = TemplateRepository(
+    StaticSource("https://cdn.example/catalog/main"), host, FakeCrypto,
+    TrustPolicy.Signed(keys), blobs, kv, { now }, listOf(Fx.inApp, Fx.launcher),
+  )
+
+  /** A good catalog at serial 5, accepted and resolvable: what every attack must leave in place. */
+  private suspend fun accepted(): Pair<Host, TemplateRepository> {
+    val host = Host(Fx.manifest(serial = 5))
+    val r = repo(host)
+    assertEquals(RefreshResult.Updated(5), r.refresh())
+    assertNotNull(r.resolve(q))
+    return host to r
+  }
+
+  /** After a refused refresh: the old catalog still plays, and the next good one is taken up. */
+  private suspend fun stillServesAndRecovers(host: Host, r: TemplateRepository, result: RefreshResult) {
+    assertIs<RefreshResult.Failed>(result, "refused")
+    assertEquals(5, r.manifest()?.serial)
+    assertNotNull(r.resolve(q), "the previous catalog still plays")
+    host.manifestBytes = null
+    host.signature = { sign(it) }
+    host.blobOverride = { _, real -> real }
+    host.manifest = Fx.manifest(serial = 6)
+    now += 10 * 60 * 60 * 1000L // past any backoff
+    assertEquals(RefreshResult.Updated(6), r.refresh(force = true), "a fixed catalog is taken up")
+    assertNotNull(r.resolve(q))
+  }
+
+  @Test fun malformedJsonIsRefused() = runTest {
+    val (host, r) = accepted()
+    host.manifestBytes = "{\"catalog\": \"test\", \"serial\": 9, \"templates\": [".encodeUtf8()
+    stillServesAndRecovers(host, r, r.refresh(force = true))
+  }
+
+  @Test fun wrongTypesInAWellFormedManifestAreRefused() = runTest {
+    val (host, r) = accepted()
+    host.manifestBytes = "{\"catalog\": \"test\", \"serial\": \"nine\", \"generatedAtEpochMs\": 0, \"expiresAtEpochMs\": 1}".encodeUtf8()
+    stillServesAndRecovers(host, r, r.refresh(force = true))
+  }
+
+  @Test fun aManifestForANewerClientIsRefused() = runTest {
+    val (host, r) = accepted()
+    host.manifest = Fx.manifest(serial = 9).copy(minClient = 999)
+    stillServesAndRecovers(host, r, r.refresh(force = true))
+  }
+
+  @Test fun aRolledBackSerialIsRefused() = runTest {
+    val (host, r) = accepted()
+    host.manifest = Fx.manifest(serial = 4)
+    stillServesAndRecovers(host, r, r.refresh(force = true))
+  }
+
+  @Test fun aMissingSignatureIsRefused() = runTest {
+    val (host, r) = accepted()
+    host.manifest = Fx.manifest(serial = 9)
+    host.signature = { null }
+    stillServesAndRecovers(host, r, r.refresh(force = true))
+  }
+
+  @Test fun aSignatureByAnUntrustedKeyIsRefused() = runTest {
+    val (host, r) = accepted()
+    host.manifest = Fx.manifest(serial = 9)
+    host.signature = { sign(it, otherKey, keyId = "attacker") }
+    stillServesAndRecovers(host, r, r.refresh(force = true))
+  }
+
+  @Test fun aSignatureUnderATrustedKeyIdButAnotherKeyIsRefused() = runTest {
+    val (host, r) = accepted()
+    host.manifest = Fx.manifest(serial = 9)
+    host.signature = { sign(it, otherKey) }
+    stillServesAndRecovers(host, r, r.refresh(force = true))
+  }
+
+  @Test fun aSignatureOverOtherBytesIsRefused() = runTest {
+    val (host, r) = accepted()
+    // Signed for the honest manifest, then swapped for another one of a different length.
+    val honest = json.encodeToString(Manifest.serializer(), Fx.manifest(serial = 9)).encodeUtf8()
+    host.manifest = Fx.manifest(serial = 9).copy(provenance = mapOf("x" to "an attacker's edit"))
+    host.signature = { sign(honest) }
+    stillServesAndRecovers(host, r, r.refresh(force = true))
+  }
+
+  @Test fun garbageSignatureJsonIsRefused() = runTest {
+    val (host, r) = accepted()
+    host.manifest = Fx.manifest(serial = 9)
+    host.signature = { "not json at all".encodeUtf8() }
+    stillServesAndRecovers(host, r, r.refresh(force = true))
+  }
+
+  @Test fun aKeyLimitedToAPrefixCannotSignOtherContracts() = runTest {
+    val host = Host(Fx.manifest(serial = 5))
+    val r = repo(host, keys = listOf(TrustedKey("k", key, contractPrefixes = setOf("ads/"))))
+    assertIs<RefreshResult.Failed>(r.refresh()).also { assertTrue("may not sign" in it.reason, it.reason) }
+    assertNull(r.resolve(q))
+  }
+
+  @Test fun aBlobWhoseBytesDoNotMatchItsHashIsNeverStoredOrPlayed() = runTest {
+    val host = Host(Fx.manifest(serial = 5))
+    host.blobOverride = { _, real -> real?.let { "rc:evil-but-same-length".encodeUtf8().substring(0, it.size) } }
+    val r = repo(host)
+    r.refresh()
+    assertTrue(blobs.keys().isEmpty(), "nothing stored: ${blobs.keys()}")
+    assertNull(r.resolve(q), "nothing to play: the app draws its native fallback")
+    host.blobOverride = { _, real -> real }
+    now += 10 * 60 * 60 * 1000L
+    r.refresh(force = true)
+    assertNotNull(r.resolve(q), "the honest blobs, served again, are taken up")
+  }
+
+  @Test fun aBlobLongerThanTheManifestSaysIsRefused() = runTest {
+    val host = Host(Fx.manifest(serial = 5))
+    host.blobOverride = { _, real -> real?.let { Buffer().write(it).writeUtf8("trailing").readByteString() } }
+    val r = repo(host)
+    r.refresh()
+    assertNull(r.resolve(q))
+  }
+
+  @Test fun aReplacementWithBadBlobsKeepsThePreviousCatalog() = runTest {
+    val (host, r) = accepted()
+    val before = assertNotNull(r.resolve(q))
+    // A new catalog whose default design points at bytes the host serves wrongly.
+    val bad = "rc:replacement".encodeUtf8()
+    host.manifest = Fx.manifest(serial = 6).let { m ->
+      m.copy(templates = m.templates.map { if (it.designId == "tile-default") it.copy(sha256 = FakeCrypto.sha(bad), bytes = bad.size.toLong()) else it })
+    }
+    host.blobOverride = { sha, real -> if (sha == FakeCrypto.sha(bad)) "rc:not-the-replacement".encodeUtf8() else real }
+    assertIs<RefreshResult.Failed>(r.refresh(force = true))
+    assertEquals(before.entry.sha256, r.resolve(q)?.entry?.sha256, "the previous catalog still plays")
+  }
+
+  @Test fun anExpiredCatalogStopsPlayingAfterItsGracePeriod() = runTest {
+    val host = Host(Fx.manifest(serial = 5, expires = 2_000))
+    val r = repo(host)
+    r.refresh()
+    assertEquals(LoadedTemplate.Origin.Fresh, r.resolve(q)?.origin)
+    now = 3_000
+    assertEquals(LoadedTemplate.Origin.Stale, r.resolve(q)?.origin, "stale, and reported so")
+    now = 2_000 + 31L * 24 * 60 * 60 * 1000
+    assertNull(r.resolve(q), "past the grace period nothing of it plays")
+  }
+
+  @Test fun aTemplateOverThePlayersBudgetIsNeverDownloadedOrPicked() = runTest {
+    val small = Fx.inApp.copy(maxBytes = 5)
+    val host = Host(Fx.manifest(serial = 5))
+    val r = TemplateRepository(
+      StaticSource("https://cdn.example/catalog/main"), host, FakeCrypto,
+      TrustPolicy.Signed(listOf(TrustedKey("k", key))), blobs, kv, { now }, listOf(small),
+    )
+    r.refresh()
+    assertNull(r.resolve(TemplateQuery("live/status-tile@1", small)))
+  }
+
+  @Test fun aTemplateForAnotherContractIsNeverPickedForThisOne() = runTest {
+    // The design is the tile's, the template claims another contract: neither query gets it.
+    val host = Host(Fx.manifest(serial = 5).let { m -> m.copy(templates = m.templates.map { it.copy(contract = "ads/banner@1") }) })
+    val r = repo(host)
+    r.refresh()
+    assertNull(r.resolve(q))
+    assertNull(r.resolve(TemplateQuery("ads/banner@1", Fx.inApp)))
+  }
+
+  @Test fun aTemplateNeedingAFeatureThePlayerHasNotAllowedIsNeverPicked() = runTest {
+    val host = Host(Fx.manifest(serial = 5).let { m -> m.copy(templates = m.templates.map { it.copy(features = listOf("particles")) }) })
+    val r = repo(host)
+    r.refresh()
+    assertNull(r.resolve(q))
+  }
+
+  /**
+   * The catalog says which features a template uses (the publisher reads them from the document),
+   * and the client believes it: a signed manifest that leaves `features` out gets a particle
+   * document played by a player that never allowed particles. Only the signature stands between a
+   * player and a document's real operations.
+   */
+  @Test fun undeclaredFeaturesAreTakenOnTrust() = runTest {
+    val (_, r) = accepted()
+    assertTrue(assertNotNull(r.resolve(q)).entry.features.isEmpty())
+  }
+
+  @Test fun aHostileManifestUrlForBlobsStillOnlyStoresBytesWithTheSignedHash() = runTest {
+    // blobBase points at another host: integrity rests on the signed hashes, and holds.
+    val host = Host(Fx.manifest(serial = 5).copy(blobBase = "https://evil.example/"))
+    host.blobOverride = { _, real -> real?.let { "rc:evil".encodeUtf8() } }
+    val r = repo(host)
+    r.refresh()
+    assertTrue(blobs.keys().isEmpty())
+    assertNull(r.resolve(q))
+  }
+
+  @Test fun aHugeManifestIsReadWhole() = runTest {
+    // There is no size limit on the manifest or its blobs: the repository asks its Fetcher without
+    // one (TemplateRepository.refresh, fetchVerified), so a hostile host can serve as much as it
+    // likes before the signature is checked. Here 50k entries of junk still parse and are refused
+    // only for their signature.
+    val (host, r) = accepted()
+    val junk = Fx.manifest(serial = 9).let { m -> m.copy(templates = List(50_000) { i -> m.templates[0].copy(designId = "d$i") }) }
+    host.manifest = junk
+    host.signature = { null }
+    stillServesAndRecovers(host, r, r.refresh(force = true))
+  }
+}

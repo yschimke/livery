@@ -1,5 +1,7 @@
 package ee.schimke.livery.compose
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.NonCancellable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -269,6 +271,17 @@ private fun PlayTemplate(plan: RenderPlan, host: LiveryHost, modifier: Modifier,
       }
       return
     }
+    // Drawn, and the process lived on (two frames: the one that drew it has finished): no longer a
+    // suspect for the crash guard. Also when the card leaves sooner, which it can only do alive.
+    val sha = plan.template.entry.sha256
+    LaunchedEffect(sha, host) {
+      try {
+        withFrameNanos {}
+        withFrameNanos {}
+      } finally {
+        withContext(NonCancellable) { host.resources.drewSafely(plan.template) }
+      }
+    }
     Box(modifier.then(host.slotModifier(plan)).onVisibilityChanged(minFractionVisible = VIEWABLE_FRACTION) { visible ->
       tracker.visible(visible, host.clock.nowEpochMs())
     }.onSizeChanged { host.resources.keepHeight(plan.template, it.width, it.height) }) {
@@ -295,6 +308,8 @@ private fun PlayTemplate(plan: RenderPlan, host: LiveryHost, modifier: Modifier,
               modifier = Modifier,
             )
           }
+          // TODO(crash guard): when rc-player-compose reports a document that fails as it draws (rather than throwing),
+          // mark its hash unplayable for the process here, so the slot falls back without waiting for a relaunch.
           host.player.Play(request)
         }
       }

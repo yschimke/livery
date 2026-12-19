@@ -1,0 +1,168 @@
+package ee.schimke.livery.compose
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.dp
+import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
+import ee.schimke.composeai.rccreation.compose.capture.captureCommonRemoteDocument
+import ee.schimke.composeai.rccreation.compose.layout.RemoteCanvas
+import ee.schimke.composeai.rccreation.compose.layout.RemoteOffset
+import ee.schimke.composeai.rccreation.compose.layout.RemoteSize
+import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
+import ee.schimke.composeai.rccreation.compose.modifier.fillMaxSize
+import ee.schimke.composeai.rccreation.compose.state.RemoteColor
+import ee.schimke.composeai.rccreation.compose.state.RemotePaint
+import ee.schimke.composeai.rccreation.compose.state.rf
+import ee.schimke.livery.client.ActionRouter
+import ee.schimke.livery.client.Bindings
+import ee.schimke.livery.client.Clock
+import ee.schimke.livery.client.CrashGuard
+import ee.schimke.livery.client.FetchResult
+import ee.schimke.livery.client.Fetcher
+import ee.schimke.livery.client.JavaCrypto
+import ee.schimke.livery.client.KeyValueStore
+import ee.schimke.livery.client.LoadedTemplate
+import ee.schimke.livery.client.MemoryBlobStore
+import ee.schimke.livery.client.MemoryKeyValueStore
+import ee.schimke.livery.client.PlanResult
+import ee.schimke.livery.client.RenderPlan
+import ee.schimke.livery.client.StaticSource
+import ee.schimke.livery.client.TemplateRepository
+import ee.schimke.livery.client.TrustPolicy
+import ee.schimke.livery.protocol.Contract
+import ee.schimke.livery.protocol.PlayerCapabilities
+import ee.schimke.livery.protocol.Surfaces
+import ee.schimke.livery.protocol.Target
+import ee.schimke.livery.protocol.TemplateEntry
+import ee.schimke.livery.protocol.TemplateEvent
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFails
+import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+import okio.ByteString.Companion.toByteString
+
+/**
+ * A template that takes the app down as it draws does so once: the next launch (a host on the same
+ * store) draws the app's fallback for it, reports it, and still plays every other template.
+ */
+@OptIn(ExperimentalTestApi::class)
+class CrashGuardTest {
+  private val clock = Clock { 1_000L }
+  private val contract = Contract("promo/banner", 1)
+  private val red = RemotePaint { color = RemoteColor(Color.Red) }
+
+  /**
+   * The app's storage, which outlives a process. A crash on a device ends the process at once, so
+   * nothing the app would write as it is torn down reaches the disk: here the test's teardown,
+   * which cancels the card's effects, is that moment ([dead]).
+   */
+  private class Storage : KeyValueStore {
+    private val store = MemoryKeyValueStore()
+    var dead = false
+    override suspend fun get(key: String): String? = store.get(key)
+    override suspend fun put(key: String, value: String) { if (!dead) store.put(key, value) }
+    override suspend fun remove(key: String) { if (!dead) store.remove(key) }
+  }
+
+  /** A process: a repository and host on [storage]. */
+  private class Launch(val storage: Storage, clock: Clock) {
+    init { storage.dead = false }
+    val events = mutableListOf<TemplateEvent>()
+    val repository = TemplateRepository(
+      StaticSource("https://catalog.invalid/"),
+      Fetcher { _, _ -> FetchResult.Failed(503, "offline") },
+      JavaCrypto,
+      TrustPolicy.AllowUnsigned,
+      MemoryBlobStore(),
+      storage,
+      clock,
+      listOf(PlayerCapabilities(Surfaces.IN_APP, maxRcApiLevel = 7, profiles = setOf("androidx"))),
+    )
+    val host = LiveryHost(repository, ActionRouter(emptyMap(), { false }, { }, clock), { events += it }, clock)
+  }
+
+  private fun capture(content: @androidx.compose.runtime.Composable () -> Unit): LoadedTemplate {
+    val bytes = runBlocking { captureCommonRemoteDocument(RemoteCreationDisplayInfo(320, 120, 160), content = content) }.toByteString()
+    return LoadedTemplate(
+      entry = TemplateEntry(bytes.sha256().hex(), bytes.size.toLong(), "crafted", contract.ref, Target(Surfaces.IN_APP, 7)),
+      design = null, bytes = bytes, origin = LoadedTemplate.Origin.Bundled, contract = contract,
+    )
+  }
+
+  // Past the player's cap on draw operations, which it enforces by throwing as it draws.
+  private val crasher by lazy {
+    capture {
+      RemoteCanvas(RemoteModifier.fillMaxSize()) {
+        loop(0f.rf, 50_000f.rf, 1f.rf) { i -> drawRect(red, RemoteOffset(i * 0.001f, 0f.rf), RemoteSize(1f.rf, 1f.rf)) }
+      }
+    }
+  }
+  private val fixed by lazy {
+    capture { RemoteCanvas(RemoteModifier.fillMaxSize()) { drawRect(red, RemoteOffset(0f.rf, 0f.rf), RemoteSize(10f.rf, 10f.rf)) } }
+  }
+
+  /** Shows [t] in a slot for a few frames; the fallback's reason, null when the card drew. */
+  private fun show(launch: Launch, t: LoadedTemplate): String? {
+    var reason: String? = null
+    runComposeUiTest {
+      try {
+        setContent {
+          LiverySlot(key = t.entry.sha256, host = launch.host, modifier = Modifier.width(320.dp), fallback = { r ->
+            reason = r
+            Box(Modifier.size(320.dp, 48.dp).testTag("native"))
+          }) { PlanResult.Ready(RenderPlan(t, contract, Bindings(emptyMap()))) }
+        }
+        repeat(4) { mainClock.advanceTimeBy(16); waitForIdle() }
+      } catch (e: Throwable) {
+        // The process ends here.
+        launch.storage.dead = true
+        throw e
+      }
+      if (reason == null) assertEquals(0, onAllNodesWithTag("native").fetchSemanticsNodes().size)
+    }
+    return reason
+  }
+
+  @Test fun aTemplateThatCrashedTheAppDrawsTheFallbackOnTheNextLaunch() {
+    val store = Storage()
+    // The first launch: the card fails the app as it draws, as it would on a device.
+    assertFails { show(Launch(store, clock), crasher) }
+
+    val second = Launch(store, clock)
+    val reason = show(second, crasher)
+    assertTrue(reason != null && "cannot be played" in reason, "the app's fallback, not the card: $reason")
+    val error = second.events.single { it.type == TemplateEvent.Type.Error }
+    assertEquals(crasher.entry.sha256, error.sha256)
+    assertTrue("crashed the app" in error.detail.orEmpty())
+
+    // The catalog's fixed template is another hash: it plays, in the same launch.
+    assertEquals(null, show(second, fixed))
+    // Reported once per launch, however many slots show it.
+    show(second, crasher)
+    assertEquals(1, second.events.count { it.type == TemplateEvent.Type.Error })
+  }
+
+  @Test fun aTemplateThatDrewIsNeverQuarantined() {
+    val store = Storage()
+    assertEquals(null, show(Launch(store, clock), fixed))
+    val next = Launch(store, clock)
+    assertEquals(emptySet(), runBlocking { next.repository.crashGuard.quarantined() })
+    assertEquals(null, show(next, fixed))
+  }
+
+  @Test fun clearingTheGuardLetsATemplateTryAgain() {
+    val store = Storage()
+    assertFails { show(Launch(store, clock), crasher) }
+    runBlocking { CrashGuard(store.also { it.dead = false }).clear() }
+    // Not quarantined any more: it draws, and fails, again.
+    assertFails { show(Launch(store, clock), crasher) }
+  }
+}
