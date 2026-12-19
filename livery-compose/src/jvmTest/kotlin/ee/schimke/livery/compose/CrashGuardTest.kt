@@ -1,0 +1,324 @@
+package ee.schimke.livery.compose
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.dp
+import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
+import ee.schimke.composeai.rccreation.compose.capture.captureCommonRemoteDocument
+import ee.schimke.composeai.rccreation.compose.layout.RemoteCanvas
+import ee.schimke.composeai.rccreation.compose.layout.RemoteOffset
+import ee.schimke.composeai.rccreation.compose.layout.RemoteSize
+import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
+import ee.schimke.composeai.rccreation.compose.modifier.fillMaxSize
+import ee.schimke.composeai.rccreation.compose.state.RemoteColor
+import ee.schimke.composeai.rccreation.compose.state.RemotePaint
+import ee.schimke.composeai.rccreation.compose.state.rf
+import ee.schimke.livery.client.ActionRouter
+import ee.schimke.livery.client.Bindings
+import ee.schimke.livery.client.Clock
+import ee.schimke.livery.client.CrashGuard
+import ee.schimke.livery.client.FetchResult
+import ee.schimke.livery.client.Fetcher
+import ee.schimke.livery.client.JavaCrypto
+import ee.schimke.livery.client.KeyValueStore
+import ee.schimke.livery.client.LoadedTemplate
+import ee.schimke.livery.client.MemoryBlobStore
+import ee.schimke.livery.client.MemoryKeyValueStore
+import ee.schimke.livery.client.PlanResult
+import ee.schimke.livery.client.RenderPlan
+import ee.schimke.livery.client.StaticSource
+import ee.schimke.livery.client.TemplateRepository
+import ee.schimke.livery.client.TrustPolicy
+import ee.schimke.livery.protocol.Contract
+import ee.schimke.livery.protocol.PlayerCapabilities
+import ee.schimke.livery.protocol.Surfaces
+import ee.schimke.livery.protocol.Target
+import ee.schimke.livery.protocol.TemplateEntry
+import ee.schimke.livery.protocol.TemplateEvent
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFails
+import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+import okio.ByteString.Companion.toByteString
+
+/**
+ * A template that takes the app down as it draws does so once: the next launch (a host on the same
+ * store) draws the app's fallback for it, reports it, and still plays every other template.
+ */
+@OptIn(ExperimentalTestApi::class)
+class CrashGuardTest {
+  private val clock = Clock { 1_000L }
+  private val contract = Contract("promo/banner", 1)
+  private val red = RemotePaint { color = RemoteColor(Color.Red) }
+
+  /**
+   * The app's storage, which outlives a process. A crash on a device ends the process at once, so
+   * nothing the app would write as it is torn down reaches the disk: here the test's teardown,
+   * which cancels the card's effects, is that moment ([dead]).
+   */
+  private class Storage : KeyValueStore {
+    private val store = MemoryKeyValueStore()
+    var dead = false
+    /** How long a read takes: a disk slower than the screen's first-frame budget. */
+    var readDelayMs = 0L
+    /** Holds each write, once it is on disk, before it returns (a file store's switch back from its IO thread). */
+    var writeGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    override suspend fun get(key: String): String? {
+      if (readDelayMs > 0) kotlinx.coroutines.delay(readDelayMs)
+      return store.get(key)
+    }
+    /** Holds each write before it reaches the disk (a slow disk). */
+    var writeHold: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    override suspend fun put(key: String, value: String) {
+      writeHold?.await()
+      if (!dead) store.put(key, value)
+      writeGate?.await()
+    }
+    override suspend fun remove(key: String) { if (!dead) store.remove(key) }
+  }
+
+  /** A process: a repository and host on [storage]. */
+  private class Launch(val storage: Storage, clock: Clock, firstFrameBudgetMillis: Long = DEFAULT_FIRST_FRAME_BUDGET_MILLIS) {
+    init { storage.dead = false }
+    val events = mutableListOf<TemplateEvent>()
+    val repository = TemplateRepository(
+      StaticSource("https://catalog.invalid/"),
+      Fetcher { _, _ -> FetchResult.Failed(503, "offline") },
+      JavaCrypto,
+      TrustPolicy.AllowUnsigned,
+      MemoryBlobStore(),
+      storage,
+      clock,
+      listOf(PlayerCapabilities(Surfaces.IN_APP, maxRcApiLevel = 7, profiles = setOf("androidx"))),
+    )
+    val host = LiveryHost(repository, ActionRouter(emptyMap(), { false }, { }, clock), { events += it }, clock, firstFrameBudgetMillis = firstFrameBudgetMillis)
+  }
+
+  private fun capture(content: @androidx.compose.runtime.Composable () -> Unit): LoadedTemplate {
+    val bytes = runBlocking { captureCommonRemoteDocument(RemoteCreationDisplayInfo(320, 120, 160), content = content) }.toByteString()
+    return LoadedTemplate(
+      entry = TemplateEntry(bytes.sha256().hex(), bytes.size.toLong(), "crafted", contract.ref, Target(Surfaces.IN_APP, 7)),
+      design = null, bytes = bytes, origin = LoadedTemplate.Origin.Bundled, contract = contract,
+    )
+  }
+
+  // Past the player's cap on draw operations, which it enforces by throwing as it draws.
+  private val crasher by lazy {
+    capture {
+      RemoteCanvas(RemoteModifier.fillMaxSize()) {
+        loop(0f.rf, 50_000f.rf, 1f.rf) { i -> drawRect(red, RemoteOffset(i * 0.001f, 0f.rf), RemoteSize(1f.rf, 1f.rf)) }
+      }
+    }
+  }
+  private val other by lazy {
+    capture { RemoteCanvas(RemoteModifier.fillMaxSize()) { drawRect(red, RemoteOffset(0f.rf, 0f.rf), RemoteSize(20f.rf, 20f.rf)) } }
+  }
+  private val fixed by lazy {
+    capture { RemoteCanvas(RemoteModifier.fillMaxSize()) { drawRect(red, RemoteOffset(0f.rf, 0f.rf), RemoteSize(10f.rf, 10f.rf)) } }
+  }
+
+  /** Shows [t] in a slot for a few frames; the fallback's reason, null when the card drew. */
+  private fun show(
+    launch: Launch,
+    t: LoadedTemplate,
+    slotId: String? = null,
+    check: androidx.compose.ui.test.ComposeUiTest.() -> Unit = {},
+  ): String? {
+    var reason: String? = null
+    runComposeUiTest {
+      try {
+        setContent {
+          LiverySlot(key = t.entry.sha256, host = launch.host, modifier = Modifier.width(320.dp), slotId = slotId, fallback = { r ->
+            reason = r
+            Box(Modifier.size(320.dp, 48.dp).testTag("native"))
+          }) { PlanResult.Ready(RenderPlan(t, contract, Bindings(emptyMap()))) }
+        }
+        repeat(4) { mainClock.advanceTimeBy(16); waitForIdle() }
+        check()
+      } catch (e: Throwable) {
+        // The process ends here.
+        launch.storage.dead = true
+        throw e
+      }
+      if (reason == null) assertEquals(0, onAllNodesWithTag("native").fetchSemanticsNodes().size)
+    }
+    return reason
+  }
+
+  @Test fun aSlotPreparedAheadOnTheNextLaunchStillDrawsTheFallback() {
+    val store = Storage()
+    assertFails { show(Launch(store, clock), crasher) }
+
+    // The next launch plans the slot ahead (a feed page arriving), so the slot draws its kept answer
+    // on its first frame: that answer must not play the template that took the app down.
+    val second = Launch(store, clock)
+    store.readDelayMs = 1_000
+    runBlocking { second.host.resources.prepareSlot("feed", crasher.entry.sha256) { PlanResult.Ready(RenderPlan(crasher, contract, Bindings(emptyMap()))) } }
+    val reason = show(second, crasher, slotId = "feed")
+    assertTrue(reason != null && "cannot be played" in reason, "the app's fallback, not the card: $reason")
+  }
+
+  @Test fun aTemplateThatCrashedTheAppDrawsTheFallbackOnTheNextLaunch() {
+    val store = Storage()
+    // The first launch: the card fails the app as it draws, as it would on a device.
+    assertFails { show(Launch(store, clock), crasher) }
+
+    val second = Launch(store, clock)
+    val reason = show(second, crasher)
+    assertTrue(reason != null && "cannot be played" in reason, "the app's fallback, not the card: $reason")
+    val error = second.events.single { it.type == TemplateEvent.Type.Error }
+    assertEquals(crasher.entry.sha256, error.sha256)
+    assertTrue(error.detail.orEmpty().startsWith(CrashGuard.CRASH_DETAIL_PREFIX), error.detail)
+
+    // The catalog's fixed template is another hash: it plays, in the same launch.
+    assertEquals(null, show(second, fixed))
+    // Reported once per launch, however many slots show it.
+    show(second, crasher)
+    assertEquals(1, second.events.count { it.type == TemplateEvent.Type.Error })
+  }
+
+  @Test fun aTemplateThatDrewIsNeverQuarantined() {
+    val store = Storage()
+    assertEquals(null, show(Launch(store, clock), fixed))
+    val next = Launch(store, clock)
+    assertEquals(emptySet(), runBlocking { next.repository.crashGuard.quarantined() })
+    assertEquals(null, show(next, fixed))
+  }
+
+  @Test fun clearingTheGuardLetsATemplateTryAgain() {
+    val store = Storage()
+    assertFails { show(Launch(store, clock), crasher) }
+    runBlocking { CrashGuard(store.also { it.dead = false }).clear() }
+    // Not quarantined any more: it draws, and fails, again.
+    assertFails { show(Launch(store, clock), crasher) }
+  }
+
+  /**
+   * A slot that leaves before its card draws: its plan, still running in the background past the
+   * first-frame budget, finishes after it left. The template is not suspected on the next launch.
+   */
+  @Test fun aSlotThatLeftBeforeItsCardDrewQuarantinesNothing() {
+    val store = Storage()
+    val launch = Launch(store, clock)
+    val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+    runComposeUiTest {
+      var shown by androidx.compose.runtime.mutableStateOf(true)
+      setContent {
+        if (shown) {
+          LiverySlot(key = fixed.entry.sha256, host = launch.host, modifier = Modifier.width(320.dp)) {
+            gate.await()
+            PlanResult.Ready(RenderPlan(fixed, contract, Bindings(emptyMap())))
+          }
+        }
+      }
+      repeat(4) { mainClock.advanceTimeBy(16); waitForIdle() }
+      shown = false
+      waitForIdle()
+    }
+    // The plan finishes now, with no slot to draw it.
+    gate.complete(Unit)
+    runBlocking {
+      kotlinx.coroutines.withTimeout(5_000) {
+        while (launch.host.resources.firstFrameScope.coroutineContext[kotlinx.coroutines.Job]!!.children.any { it.isActive }) {
+          kotlinx.coroutines.delay(10)
+        }
+      }
+      assertEquals(emptySet(), Launch(store, clock).repository.crashGuard.quarantined())
+    }
+  }
+
+  @Test fun aPlanSupersededByANewKeyQuarantinesNothing() {
+    val store = Storage()
+    val launch = Launch(store, clock)
+    val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+    runComposeUiTest {
+      var key by androidx.compose.runtime.mutableStateOf("first")
+      setContent {
+        val k = key
+        LiverySlot(key = k, host = launch.host, modifier = Modifier.width(320.dp)) {
+          // The first key's plan runs past the first-frame budget; the next key's answers at once.
+          if (k == "first") gate.await()
+          PlanResult.Ready(RenderPlan(if (k == "first") other else fixed, contract, Bindings(emptyMap())))
+        }
+      }
+      repeat(4) { mainClock.advanceTimeBy(16); waitForIdle() }
+      key = "second"
+      repeat(4) { mainClock.advanceTimeBy(16); waitForIdle() }
+      // The first key's plan finishes now, while the slot shows the second key's answer.
+      gate.complete(Unit)
+      runBlocking {
+        kotlinx.coroutines.withTimeout(5_000) {
+          while (launch.host.resources.firstFrameScope.coroutineContext[kotlinx.coroutines.Job]!!.children.any { it.isActive }) {
+            kotlinx.coroutines.delay(10)
+          }
+        }
+      }
+      repeat(4) { mainClock.advanceTimeBy(16); waitForIdle() }
+      // The process dies here, with the slot still on screen.
+      store.dead = true
+    }
+    assertEquals(emptySet(), runBlocking { Launch(store, clock).repository.crashGuard.quarantined() })
+  }
+
+  @Test fun aSlotThatLeavesWhileItsMarkerIsWrittenQuarantinesNothing() {
+    val store = Storage()
+    // No first-frame wait: the slot plans in its own effect, which leaving cancels.
+    val launch = Launch(store, clock, firstFrameBudgetMillis = 0)
+    val write = kotlinx.coroutines.CompletableDeferred<Unit>()
+    runComposeUiTest {
+      var shown by androidx.compose.runtime.mutableStateOf(true)
+      store.writeGate = write
+      setContent {
+        if (shown) {
+          LiverySlot(key = other.entry.sha256, host = launch.host, modifier = Modifier.width(320.dp)) {
+            PlanResult.Ready(RenderPlan(other, contract, Bindings(emptyMap())))
+          }
+        }
+      }
+      repeat(4) { mainClock.advanceTimeBy(16); waitForIdle() }
+      // The marker is on disk, its write not yet returned, when the slot leaves.
+      shown = false
+      waitForIdle()
+      store.writeGate = null
+      write.complete(Unit)
+      runBlocking {
+        kotlinx.coroutines.withTimeout(5_000) {
+          while (launch.host.resources.firstFrameScope.coroutineContext[kotlinx.coroutines.Job]!!.children.any { it.isActive }) {
+            kotlinx.coroutines.delay(10)
+          }
+          kotlinx.coroutines.delay(200)
+        }
+      }
+      store.dead = true
+    }
+    assertEquals(emptySet(), runBlocking { Launch(store, clock).repository.crashGuard.quarantined() })
+  }
+
+  @Test fun aCardShownAtOnceIsRecordedBeforeItDraws() {
+    val store = Storage()
+    // A feed page planned ahead: the slot draws its kept answer at once, before its own plan runs.
+    val launch = Launch(store, clock)
+    runBlocking { launch.host.resources.prepareSlot("feed", crasher.entry.sha256) { PlanResult.Ready(RenderPlan(crasher, contract, Bindings(emptyMap()))) } }
+    val hold = kotlinx.coroutines.CompletableDeferred<Unit>()
+    store.writeHold = hold
+    runCatching {
+      show(launch, crasher, slotId = "feed") {
+        // The marker is still being written: the card holds its place rather than draw unrecorded.
+        hold.complete(Unit)
+        repeat(4) { mainClock.advanceTimeBy(16); waitForIdle() }
+      }
+    }
+    // Whether or not it got to draw, the next launch knows it.
+    assertTrue(crasher.entry.sha256 in runBlocking { Launch(store, clock).repository.crashGuard.quarantined() })
+  }
+}

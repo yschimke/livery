@@ -1,5 +1,7 @@
 package ee.schimke.livery.compose
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.NonCancellable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -224,6 +226,26 @@ private fun PlayTemplate(plan: RenderPlan, host: LiveryHost, modifier: Modifier,
     }
     val typefaces = typefaceState.value
       ?: if (readiedForFirstFrame) host.resources.typefacesNow(plan.template) else null
+    // The crash guard: a card draws a template only once its marker is written, so a card that takes
+    // the process down is not drawn again on the next launch. A slot's plan writes it before the slot
+    // shows its answer; an answer shown at once (a slot's kept or in-memory plan, a card outside a
+    // slot) of a template no card has drawn in this process waits for it here: within the first-frame
+    // budget before the screen's first frame, and otherwise for a frame, held at its height.
+    val guardClaims = remember(plan.template.entry.sha256, host) { DrawClaims() }
+    DisposableEffect(guardClaims) {
+      onDispose { host.resources.firstFrameScope.launch { guardClaims.leave { host.resources.releaseDraw(it) } } }
+    }
+    val guarded = remember(plan.template.entry.sha256, host) {
+      val now = host.resources.guardNow(plan.template, guardClaims)
+      val early = if (now) null else host.resources.beforeFirstFrame(host.firstFrameBudgetMillis) { guard(plan.template, guardClaims) }
+      mutableStateOf(now || early?.let { host.resources.awaitBeforeFirstFrame(host.firstFrameBudgetMillis, it) } != null)
+    }
+    LaunchedEffect(guarded) {
+      if (!guarded.value) {
+        host.resources.guard(plan.template, guardClaims)
+        guarded.value = true
+      }
+    }
     val scope = rememberCoroutineScope()
     val tracker = remember(bytes, plan.decisionId, plan.feedItem?.id) { VisibilityTracker() }
     // Each tracker keeps its own item's plan: when the slot shows another item, the old tracker's
@@ -244,7 +266,7 @@ private fun PlayTemplate(plan: RenderPlan, host: LiveryHost, modifier: Modifier,
       Layout(modifier) { _, constraints -> layout(constraints.minWidth, constraints.minHeight) {} }
       return
     }
-    val drawable = if (ownPlayer) ownReady.value || (readiedForFirstFrame && host.player.isPrepared(plan.template)) else prepared != null
+    val drawable = guarded.value && if (ownPlayer) ownReady.value || (readiedForFirstFrame && host.player.isPrepared(plan.template)) else prepared != null
     if (loader == null || !drawable) {
       // Nothing to draw yet (a template's first card nobody prepared): the host's placeholder, held to
       // the height the template last drew at for this width, so the list does not move when the card
@@ -268,6 +290,17 @@ private fun PlayTemplate(plan: RenderPlan, host: LiveryHost, modifier: Modifier,
         layout(width, constraints.constrainHeight(height)) { placeables.forEach { it.place(0, 0) } }
       }
       return
+    }
+    // Drawn, and the process lived on (two frames: the one that drew it has finished): no longer a
+    // suspect for the crash guard. Also when the card leaves sooner, which it can only do alive.
+    val sha = plan.template.entry.sha256
+    LaunchedEffect(sha, host) {
+      try {
+        withFrameNanos {}
+        withFrameNanos {}
+      } finally {
+        withContext(NonCancellable) { host.resources.drewSafely(plan.template) }
+      }
     }
     Box(modifier.then(host.slotModifier(plan)).onVisibilityChanged(minFractionVisible = VIEWABLE_FRACTION) { visible ->
       tracker.visible(visible, host.clock.nowEpochMs())
@@ -295,6 +328,8 @@ private fun PlayTemplate(plan: RenderPlan, host: LiveryHost, modifier: Modifier,
               modifier = Modifier,
             )
           }
+          // TODO(crash guard): when rc-player-compose reports a document that fails as it draws (rather than throwing),
+          // mark its hash unplayable for the process here, so the slot falls back without waiting for a relaunch.
           host.player.Play(request)
         }
       }

@@ -38,6 +38,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -116,7 +117,8 @@ class LiveryResources(
         }
       } catch (e: CancellationException) {
         throw e
-      } catch (_: Exception) {
+      } catch (_: Throwable) {
+        // Throwable: a hostile document can overflow the stack or exhaust memory while it prepares.
         unplayable.put(template.entry.sha256, Unit)
       }
     }
@@ -149,7 +151,55 @@ class LiveryResources(
    * Whether [template] failed to prepare: its bytes are not a document this player can play (a
    * catalog's placeholder, a newer wire format). Its cards draw nothing rather than fail the app.
    */
-  fun cannotPlay(template: LoadedTemplate): Boolean = unplayable[template.entry.sha256] != null
+  fun cannotPlay(template: LoadedTemplate): Boolean =
+    unplayable[template.entry.sha256] != null || repository.crashGuard.quarantinedNow()?.contains(template.entry.sha256) == true
+
+  private val reportedCrashes = BoundedCache<String, Unit>(maxTemplates)
+
+  /**
+   * Whether [template] took an earlier process down while its card drew ([CrashGuard]): it then
+   * cannot play ([cannotPlay]), and its slots draw the app's fallback. True once per hash in a
+   * process, for the slot that reports it; reads the quarantine on a process's first call.
+   */
+  internal suspend fun newlyQuarantined(template: LoadedTemplate): Boolean {
+    val sha = template.entry.sha256
+    if (!repository.crashGuard.isQuarantined(sha) || reportedCrashes[sha] != null) return false
+    reportedCrashes.put(sha, Unit)
+    return true
+  }
+
+  /** Records that a card of [template] is about to draw for the first time in this process ([CrashGuard.arm]). */
+  internal suspend fun armDraw(template: LoadedTemplate): Boolean = repository.crashGuard.arm(template.entry.sha256)
+
+  /**
+   * Whether a card of [template] may draw at once, without suspending: its template has drawn in
+   * this process, or another card holds its crash-guard marker and [claims] now holds a claim on it
+   * too ([CrashGuard.tryJoin]), so it stays written while this card draws.
+   */
+  internal fun guardNow(template: LoadedTemplate, claims: DrawClaims): Boolean {
+    val sha = template.entry.sha256
+    val guard = repository.crashGuard
+    if (guard.hasDrawn(sha)) return true
+    if (!guard.tryJoin(sha)) return false
+    if (claims.claimedNow(sha)) return true
+    firstFrameScope.launch { releaseDraw(sha) }
+    return false
+  }
+
+  /**
+   * Readies [template]'s crash-guard marker for a card about to draw it, the claim held by [claims]:
+   * nothing for a quarantined template, which won't draw. Past cancellation, as in a slot's plan.
+   */
+  internal suspend fun guard(template: LoadedTemplate, claims: DrawClaims) = withContext(NonCancellable) {
+    if (repository.crashGuard.isQuarantined(template.entry.sha256)) return@withContext
+    if (armDraw(template)) claims.claimed(template.entry.sha256) { releaseDraw(it) }
+  }
+
+  /** A claim from [armDraw] whose card never drew: its slot left first ([CrashGuard.release]). */
+  internal suspend fun releaseDraw(sha256: String) = repository.crashGuard.release(sha256)
+
+  /** A card of [template] drew, and the process lived on ([CrashGuard.drawn]). */
+  internal suspend fun drewSafely(template: LoadedTemplate) = repository.crashGuard.drawn(template.entry.sha256)
 
   /**
    * Whether a card of [template] can draw complete in this composition: playable, its fonts in memory, and its document prepared
@@ -202,7 +252,8 @@ class LiveryResources(
   fun preparedOrNull(template: LoadedTemplate, display: RcDisplay? = this.display): RcPreparedDocument? =
     try {
       prepared(template, display)
-    } catch (_: Exception) {
+    } catch (_: Throwable) {
+      // Throwable, not Exception: a hostile document can overflow the stack while it prepares.
       unplayable.put(template.entry.sha256, Unit)
       null
     }
@@ -241,7 +292,8 @@ class LiveryResources(
       prepare(template, display, context)
     } catch (e: CancellationException) {
       throw e
-    } catch (_: Exception) {
+    } catch (_: Throwable) {
+      // Throwable, not Exception: a hostile document can overflow the stack while it prepares.
       unplayable.put(template.entry.sha256, Unit)
       null
     }
@@ -299,6 +351,8 @@ class LiveryResources(
     context: CoroutineContext = Dispatchers.Default,
   ) {
     LiveryTrace.async({ "livery:ready:${template.entry.designId}" }) {
+      // The crash quarantine, read once per process, so a card planned from memory sees it too.
+      repository.crashGuard.quarantined()
       coroutineScope {
         if (player.usesPreparedDocument) launch { prepareOrNull(template, display, context) } else launch { prepareOwn(template, display, context) }
         launch { runCatching { typefaces(template) } }
@@ -391,6 +445,8 @@ class LiveryResources(
    * have without a preload: a missing image is fetched again when the card draws.
    */
   suspend fun preload(plan: RenderPlan, display: RcDisplay? = this.display) {
+    // The crash quarantine, read once per process, so a card drawn from this preload sees it.
+    repository.crashGuard.quarantined()
     if (!player.usesPreparedDocument) {
       // A player that reads the bytes itself: its own preparation and the fonts (its images are not preloaded here).
       coroutineScope {
@@ -420,6 +476,8 @@ class LiveryResources(
   suspend fun prepareSlot(slotId: String, key: Any?, plan: suspend () -> PlanResult): PlanResult {
     val revision = repository.revision.value
     val result = plan()
+    // Before the answer is kept: a slot drawing it on its first frame must see the quarantine.
+    repository.crashGuard.quarantined()
     keepPlan(slotId, key, revision, result)
     if (result is PlanResult.Ready) preload(result.plan)
     return result

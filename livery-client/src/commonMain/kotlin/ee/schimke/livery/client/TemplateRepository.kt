@@ -99,8 +99,16 @@ class TemplateRepository(
   private val json: Json = DefaultJson,
   /** How many templates' bytes are kept in memory by hash, so planning a card again reads nothing. */
   memoizedDocuments: Int = 16,
+  /**
+   * The app's version (its version code, say): a template quarantined for crashing the app plays
+   * again after the app changes version ([CrashGuard]). Null keeps the quarantine across versions.
+   */
+  appVersion: String? = null,
 ) {
   private val documents = DocumentMemo(memoizedDocuments)
+
+  /** The templates that took the app down while they drew, kept in this repository's store ([CrashGuard]). */
+  val crashGuard: CrashGuard = CrashGuard(kv, appVersion = appVersion)
 
   // Bytes read and fetched, each after LiveryDevOptions.backgroundDelay (none by default).
   private val fetcher: Fetcher = DevDelayedFetcher(fetcher)

@@ -1,5 +1,12 @@
 package ee.schimke.livery.compose
 
+import androidx.compose.runtime.DisposableEffect
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Mutex
+import ee.schimke.livery.protocol.TemplateEvent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
+import ee.schimke.livery.client.CrashGuard
 import ee.schimke.livery.client.DesignSummary
 import ee.schimke.composeai.rcplayer.compose.RcPreparation
 import ee.schimke.livery.client.PlanResult
@@ -74,10 +82,30 @@ fun LiverySlot(
   // The display the template is prepared for, recorded so a host's warm-up prepares the same one.
   val display = rememberLiveryDisplay()
   SideEffect { host.resources.display = display }
+  // The crash guard's claims this slot's plans took, for this key and revision: released when the slot
+  // leaves or plans again (another key or revision), whether or not their cards drew, so a plan that
+  // was superseded while it ran, and claims after, holds nothing.
+  val claims = remember(key, host, slotId, revision) { DrawClaims() }
+  DisposableEffect(claims) {
+    onDispose { host.resources.firstFrameScope.launch { claims.leave { host.resources.releaseDraw(it) } } }
+  }
   // Plans, and readies the answer's template to draw: what the slot waits for before it shows it.
   suspend fun planned(): PlanResult = plan().let { planned ->
     if (planned !is PlanResult.Ready) return@let planned
     val template = planned.plan.template
+    // A template whose card took an earlier process down while it drew: reported once, and the app's
+    // fallback drawn until a catalog replaces it (CrashGuard).
+    if (host.resources.newlyQuarantined(template)) {
+      val p = planned.plan
+      host.events.emit(
+        TemplateEvent(
+          TemplateEvent.Type.Error, host.clock.nowEpochMs(), p.decision?.placement, p.decisionId, p.feedItem?.id,
+          template.entry.designId, template.entry.sha256,
+          detail = "${CrashGuard.CRASH_DETAIL_PREFIX} the app ended while its card drew; the fallback draws until the catalog changes it",
+          experiments = p.experiments,
+        ),
+      )
+    }
     // Readied as the host prepares: in the background on its context, or (a host that prepares in
     // composition) only its fonts, the document left for the card's own first composition.
     when (val preparation = host.preparation) {
@@ -85,7 +113,15 @@ fun LiverySlot(
       else -> runCatching { host.resources.typefaces(template) }
     }
     // A template whose bytes the player cannot play draws the app's fallback, never nothing.
-    if (host.resources.cannotPlay(template)) PlanResult.Fallback("${template.entry.designId} cannot be played") else planned
+    if (host.resources.cannotPlay(template)) return@let PlanResult.Fallback("${template.entry.designId} cannot be played")
+    // About to draw: recorded first, so a card that takes the process down is not drawn again on the next launch. A plan
+    // can finish after its slot has left (first-frame planning runs on in the background), so the slot holds the claim
+    // and releases it when it leaves: a card that never drew is never suspected.
+    // Not cancellable: a slot that leaves while the marker is written still holds, and so releases, its claim.
+    withContext(NonCancellable) {
+      if (host.resources.armDraw(template)) claims.claimed(template.entry.sha256) { host.resources.releaseDraw(it) }
+    }
+    planned
   }
   // A slot that already had an answer at this revision (scrolled back, reopened) draws it at once
   // rather than its fallback for a frame; it still replans, and a new answer replaces it. One with
@@ -231,3 +267,37 @@ private class FirstAnswer(
   val early: kotlinx.coroutines.Deferred<PlanResult>?,
   val revision: Long,
 )
+
+/**
+ * The [CrashGuard] claims a slot's plans took ([LiveryResources.armDraw]). A claim taken after the
+ * slot left (a plan that finished in the background) is released at once; the rest when it leaves.
+ * Releasing a claim whose card drew is harmless: drawing already cleared the hash.
+ */
+internal class DrawClaims {
+  private val mutex = Mutex()
+  private var alive = true
+  private val held = ArrayList<String>()
+
+  /** [claimed] without suspending, for a claim taken in composition: false if this is busy or has left. */
+  fun claimedNow(sha256: String): Boolean {
+    if (!mutex.tryLock()) return false
+    try {
+      return alive && held.add(sha256)
+    } finally {
+      mutex.unlock()
+    }
+  }
+
+  suspend fun claimed(sha256: String, release: suspend (String) -> Unit) {
+    val kept = mutex.withLock { if (alive) held.add(sha256) else false }
+    if (!kept) release(sha256)
+  }
+
+  suspend fun leave(release: suspend (String) -> Unit) {
+    val all = mutex.withLock {
+      alive = false
+      held.toList().also { held.clear() }
+    }
+    all.forEach { release(it) }
+  }
+}
