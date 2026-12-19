@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.37.0](https://github.com/yschimke/livery/compare/v0.36.0...v0.37.0) (2026-12-19)
+
+
+### Features
+
+* **compose:** choose what a card does when its player stops drawing it ([#276](https://github.com/yschimke/livery/issues/276)) ([2703744](https://github.com/yschimke/livery/commit/2703744af277d5bf059779a5f7629fd39de72850))
+* **compose:** quarantine a template that crashed the app as it drew ([#275](https://github.com/yschimke/livery/issues/275)) ([e16d63a](https://github.com/yschimke/livery/commit/e16d63aca7eac7468fec17e630b9e4b683c9b6cd))
+* **contracts:** an input with a default doesn't raise a template's requiresMinor ([#270](https://github.com/yschimke/livery/issues/270)) ([9073d17](https://github.com/yschimke/livery/commit/9073d17e6002d5b2a7a46eeda276e780e40e1f95))
+
+
+### Bug Fixes
+
+* **deps:** update dependency androidx.activity:activity-compose to v1.13.1 ([#272](https://github.com/yschimke/livery/issues/272)) ([e95df7d](https://github.com/yschimke/livery/commit/e95df7d99e4d433c9335c1c6607bae5e7c4b9f45))
+* **deps:** update dependency ee.schimke.composeai:remotecompose-json to v2.113.3 ([#277](https://github.com/yschimke/livery/issues/277)) ([76cf61e](https://github.com/yschimke/livery/commit/76cf61e4d6bd9b339313941f3c36224a4047a3b9))
+
 ## [0.36.0](https://github.com/yschimke/livery/compare/v0.35.0...v0.36.0) (2026-12-18)
 
 
