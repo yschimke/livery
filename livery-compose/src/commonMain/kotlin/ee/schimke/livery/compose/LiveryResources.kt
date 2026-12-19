@@ -434,6 +434,8 @@ class LiveryResources(
    * have without a preload: a missing image is fetched again when the card draws.
    */
   suspend fun preload(plan: RenderPlan, display: RcDisplay? = this.display) {
+    // The crash quarantine, read once per process, so a card drawn from this preload sees it.
+    repository.crashGuard.quarantined()
     if (!player.usesPreparedDocument) {
       // A player that reads the bytes itself: its own preparation and the fonts (its images are not preloaded here).
       coroutineScope {
@@ -463,6 +465,8 @@ class LiveryResources(
   suspend fun prepareSlot(slotId: String, key: Any?, plan: suspend () -> PlanResult): PlanResult {
     val revision = repository.revision.value
     val result = plan()
+    // Before the answer is kept: a slot drawing it on its first frame must see the quarantine.
+    repository.crashGuard.quarantined()
     keepPlan(slotId, key, revision, result)
     if (result is PlanResult.Ready) preload(result.plan)
     return result
