@@ -252,6 +252,13 @@ class CrashGuardTest {
     assertTrue(!resources.cannotPlay(fixed))
   }
 
+  @Test fun aTemplatesFailureIsReportedOnceHoweverManyOthersFail() {
+    val resources = LiveryResources(Launch(Storage(), clock).repository, maxTemplates = 1)
+    assertTrue(resources.newFailure(crasher))
+    assertTrue(resources.newFailure(other))
+    assertTrue(!resources.newFailure(crasher), "reported again after another template's failure")
+  }
+
   @Test fun aSlotPreparedAheadOnTheNextLaunchStillDrawsTheFallback() {
     val store = Storage()
     assertFails { show(Launch(store, clock), crasher) }

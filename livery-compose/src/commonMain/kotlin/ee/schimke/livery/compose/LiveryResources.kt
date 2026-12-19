@@ -163,14 +163,17 @@ class LiveryResources(
     unplayableMarks.intValue.let { unplayable[template.entry.sha256] != null || template.entry.sha256 in failedPlayback.load() } || repository.crashGuard.quarantinedNow()?.contains(template.entry.sha256) == true
 
   private val reportedCrashes = BoundedCache<String, Unit>(maxTemplates)
-  private val reportedFailures = BoundedCache<String, Unit>(maxTemplates)
+  // Kept for the process, apart from the bounded caches, so each failure is reported once. A few hashes.
+  private val reportedFailures = AtomicReference<Set<String>>(emptySet())
 
   /** Whether [template]'s player has not yet reported a [CardFailure] in this process: true once. */
   internal fun newFailure(template: LoadedTemplate): Boolean {
     val sha = template.entry.sha256
-    if (reportedFailures[sha] != null) return false
-    reportedFailures.put(sha, Unit)
-    return true
+    while (true) {
+      val reported = reportedFailures.load()
+      if (sha in reported) return false
+      if (reportedFailures.compareAndSet(reported, reported + sha)) return true
+    }
   }
 
   /** [template] can't play for the rest of the process ([CardFailurePolicy.Fallback]). */
