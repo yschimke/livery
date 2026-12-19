@@ -25,9 +25,10 @@ One collection feeds all three libraries. Each library applies `androidx.baselin
 ## Generating
 
 `.github/workflows/baseline-profiles.yml` boots an API 34 emulator, runs the generator, and uploads
-the three profiles as the `baseline-profiles` artifact. It also prints them as a base64 tarball
-between `BASELINE-PROFILES-BEGIN` and `BASELINE-PROFILES-END` in its log. Commit the files over each
-library's `src/androidMain/generated/baselineProfiles/`.
+the three profiles as the `baseline-profiles` artifact (and prints them as a base64 tarball between
+`BASELINE-PROFILES-BEGIN` and `BASELINE-PROFILES-END` in its log). It runs weekly on Sundays and on
+manual `workflow_dispatch`: when any profile differs from `main`, a follow-up job opens or refreshes
+the `agent/refresh-baseline-profiles` pull request and dispatches the required CI workflows on it.
 
 Locally, with an emulator or device on API 33+ (or rooted) connected:
 
