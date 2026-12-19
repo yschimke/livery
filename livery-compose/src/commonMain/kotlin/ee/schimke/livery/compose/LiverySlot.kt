@@ -1,7 +1,9 @@
 package ee.schimke.livery.compose
 
 import androidx.compose.runtime.DisposableEffect
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Mutex
 import ee.schimke.livery.protocol.TemplateEvent
@@ -115,7 +117,10 @@ fun LiverySlot(
     // About to draw: recorded first, so a card that takes the process down is not drawn again on the next launch. A plan
     // can finish after its slot has left (first-frame planning runs on in the background), so the slot holds the claim
     // and releases it when it leaves: a card that never drew is never suspected.
-    if (host.resources.armDraw(template)) claims.claimed(template.entry.sha256) { host.resources.releaseDraw(it) }
+    // Not cancellable: a slot that leaves while the marker is written still holds, and so releases, its claim.
+    withContext(NonCancellable) {
+      if (host.resources.armDraw(template)) claims.claimed(template.entry.sha256) { host.resources.releaseDraw(it) }
+    }
     planned
   }
   // A slot that already had an answer at this revision (scrolled back, reopened) draws it at once
