@@ -406,4 +406,68 @@ class RepositoryTest {
       .decide("home.top", DecisionContext(now, "android", "en", 1, "install"))
     assertEquals("local:spring", decision?.decisionId)
   }
+
+  @Test fun releaseMemoryDropsInMemoryCachesAndReloadsFromStoreWithoutChangingRevision() = runTest {
+    val backingKv = MemoryKeyValueStore()
+    var manifestReads = 0
+    val countingKv = object : KeyValueStore by backingKv {
+      override suspend fun get(key: String): String? {
+        if (key.endsWith("/manifest")) manifestReads++
+        return backingKv.get(key)
+      }
+    }
+    val backingBlobs = MemoryBlobStore()
+    var blobReads = 0
+    val countingBlobs = object : BlobStore by backingBlobs {
+      override suspend fun get(sha256: String): ByteString? {
+        blobReads++
+        return backingBlobs.get(sha256)
+      }
+    }
+    val host = Host(Fx.manifest())
+    val r = TemplateRepository(
+      StaticSource("https://cdn.example/catalog/main"), host, FakeCrypto,
+      TrustPolicy.Signed(listOf(TrustedKey("k", key))), countingBlobs, countingKv, { now }, listOf(Fx.inApp, Fx.launcher),
+    )
+
+    // Safe to call before anything is cached.
+    r.releaseMemory()
+    assertEquals(0, r.revision.value)
+    assertNull(r.manifest())
+
+    assertEquals(RefreshResult.Updated(1), r.refresh())
+    val revisionAfterRefresh = r.revision.value
+    val readsAfterRefresh = manifestReads
+
+    // Cached in memory: manifest() and current() do not hit kv.
+    val cachedManifest = assertNotNull(r.manifest())
+    assertEquals(cachedManifest, r.current())
+    assertEquals(readsAfterRefresh, manifestReads)
+
+    val firstTemplate = assertNotNull(r.resolve(q))
+    val blobReadsAfterFirstResolve = blobReads
+    assertEquals(firstTemplate, r.resolve(q))
+    assertEquals(blobReadsAfterFirstResolve, blobReads, "memoized document bytes serve repeat resolves")
+
+    // releaseMemory() drops both caches without modifying kv or revision.
+    r.releaseMemory()
+    assertEquals(revisionAfterRefresh, r.revision.value)
+
+    // Next manifest() reloads from kv, then caches again.
+    assertEquals(cachedManifest, r.manifest())
+    assertEquals(readsAfterRefresh + 1, manifestReads)
+    assertEquals(cachedManifest, r.manifest())
+    assertEquals(readsAfterRefresh + 1, manifestReads)
+
+    // Next current() after releaseMemory() also reloads from kv without changing revision.
+    r.releaseMemory()
+    assertEquals(cachedManifest, r.current())
+    assertEquals(readsAfterRefresh + 2, manifestReads)
+    assertEquals(revisionAfterRefresh, r.revision.value)
+
+    // Next resolve() reloads document bytes from the blob store.
+    assertEquals(firstTemplate, r.resolve(q))
+    assertTrue(blobReads > blobReadsAfterFirstResolve, "document memo was cleared and reloaded from blobs")
+    assertEquals(revisionAfterRefresh, r.revision.value)
+  }
 }
