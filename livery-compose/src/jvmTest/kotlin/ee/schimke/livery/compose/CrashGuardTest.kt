@@ -402,10 +402,14 @@ class CrashGuardTest {
       show(launch, crasher, slotId = "feed") {
         // The marker is still being written: the card holds its place rather than draw unrecorded.
         hold.complete(Unit)
-        repeat(4) { mainClock.advanceTimeBy(16); waitForIdle() }
+        // The write finishes off the test's clock, so on a slow machine it can take more than a few
+        // frames: frames until the card draws and takes the app down. A card that never drew would
+        // leave and take its marker with it, so it must get there.
+        val deadline = System.currentTimeMillis() + 10_000
+        while (System.currentTimeMillis() < deadline) { mainClock.advanceTimeBy(16); waitForIdle(); Thread.sleep(5) }
       }
-    }
-    // Whether or not it got to draw, the next launch knows it.
+    }.also { assertTrue(it.isFailure, "the card drew, and took the app down") }
+    // The next launch knows it.
     assertTrue(crasher.entry.sha256 in runBlocking { Launch(store, clock).repository.crashGuard.quarantined() })
   }
 }
