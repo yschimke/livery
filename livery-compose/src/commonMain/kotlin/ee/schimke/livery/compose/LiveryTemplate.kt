@@ -262,9 +262,10 @@ private fun PlayTemplate(plan: RenderPlan, host: LiveryHost, modifier: Modifier,
     val loader = typefaces
     val prepared = preparedEarly ?: if (readiedForFirstFrame) host.resources.preparedNow(plan.template, display) else null
     MarkFirstFrameDrawn(host.resources)
-    // What the player reported it could not draw, under a policy that keeps the app: once per card.
-    var failure by remember(bytes, host) { mutableStateOf<CardFailure?>(null) }
-    val onFailure: (String, Throwable?) -> Unit = remember(bytes, host) {
+    // What the player reported it could not draw, under a policy that keeps the app: once per card,
+    // keyed as the player is, so the next item of the same template gets its own chance to play.
+    var failure by remember(bytes, host, plan.decisionId, plan.feedItem?.id) { mutableStateOf<CardFailure?>(null) }
+    val onFailure: (String, Throwable?) -> Unit = remember(bytes, host, plan.decisionId, plan.feedItem?.id) {
       { reason, cause ->
         val failed = CardFailure(plan.template.entry.designId, plan.template.entry.sha256, reason, cause)
         if (host.resources.newFailure(plan.template)) {

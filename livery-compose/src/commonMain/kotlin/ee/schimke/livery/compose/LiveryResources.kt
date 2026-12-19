@@ -134,6 +134,8 @@ class LiveryResources(
     playerCopies[template.entry.sha256] ?: template.bytes.toByteArray().also { playerCopies.put(template.entry.sha256, it) }
   private val heights = BoundedCache<String, Int>(maxTemplates * 4)
   private val unplayable = BoundedCache<String, Unit>(maxTemplates)
+  /** Bumped by [markUnplayable]: the cards that read [cannotPlay] then draw their fallbacks too. */
+  private val unplayableMarks = androidx.compose.runtime.mutableIntStateOf(0)
   private val missCount = AtomicInt(0)
 
   /**
@@ -152,7 +154,8 @@ class LiveryResources(
    * catalog's placeholder, a newer wire format). Its cards draw nothing rather than fail the app.
    */
   fun cannotPlay(template: LoadedTemplate): Boolean =
-    unplayable[template.entry.sha256] != null || repository.crashGuard.quarantinedNow()?.contains(template.entry.sha256) == true
+    // Read in composition, so a card already playing a template recomposes when it is marked.
+    unplayableMarks.intValue.let { unplayable[template.entry.sha256] != null } || repository.crashGuard.quarantinedNow()?.contains(template.entry.sha256) == true
 
   private val reportedCrashes = BoundedCache<String, Unit>(maxTemplates)
   private val reportedFailures = BoundedCache<String, Unit>(maxTemplates)
@@ -168,6 +171,7 @@ class LiveryResources(
   /** [template] can't play for the rest of the process ([CardFailurePolicy.Fallback]). */
   internal fun markUnplayable(template: LoadedTemplate) {
     unplayable.put(template.entry.sha256, Unit)
+    unplayableMarks.intValue++
   }
 
   /**

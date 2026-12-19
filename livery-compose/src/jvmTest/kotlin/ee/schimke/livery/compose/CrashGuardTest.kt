@@ -3,7 +3,9 @@ package ee.schimke.livery.compose
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -39,6 +41,7 @@ import ee.schimke.livery.client.StaticSource
 import ee.schimke.livery.client.TemplateRepository
 import ee.schimke.livery.client.TrustPolicy
 import ee.schimke.livery.protocol.Contract
+import ee.schimke.livery.protocol.NamedValue
 import ee.schimke.livery.protocol.PlayerCapabilities
 import ee.schimke.livery.protocol.Surfaces
 import ee.schimke.livery.protocol.Target
@@ -135,6 +138,17 @@ class CrashGuardTest {
     capture { RemoteCanvas(RemoteModifier.fillMaxSize()) { drawRect(red, RemoteOffset(0f.rf, 0f.rf), RemoteSize(10f.rf, 10f.rf)) } }
   }
 
+  // Past the cap only for some data: its loop runs `n` times, a value the card binds.
+  private val sometimes by lazy {
+    capture {
+      val n = androidx.compose.runtime.remember { ee.schimke.composeai.rccreation.compose.state.RemoteFloat.createNamedRemoteFloat("n", 1f) }
+      RemoteCanvas(RemoteModifier.fillMaxSize()) {
+        loop(0f.rf, n, 1f.rf) { i -> drawRect(red, RemoteOffset(i * 0.001f, 0f.rf), RemoteSize(1f.rf, 1f.rf)) }
+      }
+    }
+  }
+  private fun times(n: Int) = Bindings(mapOf("n" to NamedValue.F(n.toFloat())))
+
   /** Shows [t] in a slot for a few frames; the fallback's reason, null when the card drew. */
   private fun show(
     launch: Launch,
@@ -188,6 +202,44 @@ class CrashGuardTest {
     }
     assertEquals(null, reason, "the warning, not the app's fallback")
     assertTrue(launch.events.single { it.type == TemplateEvent.Type.Error }.detail.orEmpty().startsWith(CardFailurePolicy.FAILURE_DETAIL_PREFIX))
+  }
+
+  @Test fun underTheFallbackPolicyEveryCardOfTheTemplateDrawsTheFallback() {
+    val launch = Launch(Storage(), clock, CardFailurePolicy.Fallback)
+    runComposeUiTest {
+      var failing by mutableStateOf(false)
+      setContent {
+        Column {
+          LiverySlot(key = "fine", host = launch.host, modifier = Modifier.width(320.dp), fallback = { Box(Modifier.size(320.dp, 48.dp).testTag("native")) }) {
+            PlanResult.Ready(RenderPlan(sometimes, contract, times(1)))
+          }
+          if (failing) {
+            LiverySlot(key = "failing", host = launch.host, modifier = Modifier.width(320.dp), fallback = { Box(Modifier.size(320.dp, 48.dp).testTag("native")) }) {
+              PlanResult.Ready(RenderPlan(sometimes, contract, times(50_000)))
+            }
+          }
+        }
+      }
+      repeat(4) { mainClock.advanceTimeBy(16); waitForIdle() }
+      assertEquals(0, onAllNodesWithTag("native").fetchSemanticsNodes().size, "the template plays for the first card's data")
+      failing = true
+      repeat(6) { mainClock.advanceTimeBy(16); waitForIdle() }
+      // The card that was already playing it switches too, not only the one that failed.
+      assertEquals(2, onAllNodesWithTag("native").fetchSemanticsNodes().size)
+    }
+  }
+
+  @Test fun aWarningIsForItsOwnItemNotTheNextOneOfTheTemplate() {
+    val launch = Launch(Storage(), clock, CardFailurePolicy.Warning { Box(Modifier.size(320.dp, 48.dp).testTag("warning")) })
+    runComposeUiTest {
+      var plan by mutableStateOf(RenderPlan(sometimes, contract, times(50_000), decisionId = "a"))
+      setContent { LiveryTemplate(plan, launch.host, Modifier.width(320.dp)) }
+      repeat(4) { mainClock.advanceTimeBy(16); waitForIdle() }
+      assertEquals(1, onAllNodesWithTag("warning").fetchSemanticsNodes().size)
+      plan = RenderPlan(sometimes, contract, times(1), decisionId = "b")
+      repeat(4) { mainClock.advanceTimeBy(16); waitForIdle() }
+      assertEquals(0, onAllNodesWithTag("warning").fetchSemanticsNodes().size, "the next item plays")
+    }
   }
 
   @Test fun aSlotPreparedAheadOnTheNextLaunchStillDrawsTheFallback() {
