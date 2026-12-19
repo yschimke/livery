@@ -121,7 +121,12 @@ once the card has drawn two frames. A slot's own plan writes that record before 
 its answer. A card shown at once (an answer kept by <code>prepareSlot</code>, <code>planNow</code>, a <code>LiveryTemplate</code>
 outside a slot), whose template no card has drawn yet in the process, waits for the record: within
 the first-frame budget before the screen's first frame, and otherwise for one frame, held at its
-height. A hash still recorded on the next launch is quarantined: it cannot
+height. <code>preload</code> and <code>prepareSlot</code> write the record ahead and hold it for
+<code>LiveryResources.warmGuardMillis</code> (3 seconds by default), so a card shown in that time joins it and
+draws on its first frame. A process that ends while such a record is held, before its card draws,
+quarantines a template that never drew: keep the time short, and call
+<code>LiveryResources.releaseWarmGuards()</code> when the app leaves the foreground (on Android, from
+<code>ProcessLifecycleOwner</code>'s <code>onStop</code>). Zero writes nothing ahead. A hash still recorded on the next launch is quarantined: it cannot
 play, its slots draw their <code>fallback</code>, and the host's events get one <code>Error</code> for it per launch, whose
 <code>detail</code> starts with <code>CrashGuard.CRASH_DETAIL_PREFIX</code> (<code>crash:</code>) so analytics can count crashes apart
 from other errors. The quarantine is by content, so the catalog's fixed template (another hash) plays
