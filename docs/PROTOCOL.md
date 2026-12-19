@@ -155,8 +155,9 @@ it as a failed refresh, when any of these hold:
 3. `keyId` is not a trusted key;
 4. `signature` is not valid Base64, or does not verify over the bytes received;
 5. the manifest does not parse;
-6. the key has contract prefixes and any `templates[].contract` or `designs[].contract` starts
-   with none of them.
+6. the key has contract prefixes and the manifest declares any global section (`imageProxy`,
+   `themes`, `placements`, `experiments`, or `projections`), or any `templates[].contract`,
+   `designs[].contract`, or `contracts[]` (`id@major`) starts with none of them.
 
 Rule 6 lets an app trust a partner's key for, say, `ads/` contracts only, while its own key signs
 everything.
@@ -169,14 +170,22 @@ production slots.
 
 ### 3.3 Freshness and rollback
 
+- A client must reject a manifest whose `catalog` or `channel` does not match the cached or bundled
+  manifest for that source, so a manifest from another catalog or channel cannot be replayed.
 - A client must store the highest `serial` it accepted per catalog and channel, and reject a
-  manifest with a lower one, so that a host cannot replay an old manifest to hide a revocation. An
-  equal serial is the same release.
+  manifest with a lower one (at least the bundled manifest's `serial`, if one is bundled), so that
+  a host cannot replay an old manifest to hide a revocation or downgrade a fresh install below its
+  bundled catalog. An equal serial is the same release.
+- A client must reject a freshly fetched manifest that is already expired (`expiresAtEpochMs > 0`
+  and `now >= expiresAtEpochMs`).
 - A client must reject a manifest whose `minClient` is above the level it implements.
-- After `expiresAtEpochMs` the manifest is **stale**. A client may keep using it for a grace period
-  (the reference client allows 30 days) and must report what it plays as stale. After the grace
-  period it must stop using it for every kind of slot, including exact references (§5.3).
-- `revoked` on a design or template entry withdraws it at once.
+- After `expiresAtEpochMs` a previously cached manifest is **stale**. A client may keep using it
+  for a grace period (the reference client allows 30 days) and must report what it plays as stale.
+  After the grace period it must stop using it for every kind of slot, including exact references
+  (§5.3).
+- `revoked` on a design or template entry withdraws it at once, matched by `(id, contract)` for
+  designs and `(designId, contract, sha256)` for templates so a scoped key cannot revoke another
+  publisher's entries.
 
 ### 3.4 Template signatures
 

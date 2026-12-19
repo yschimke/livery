@@ -132,12 +132,17 @@ public actor TemplateRepository {
 
   private func withRevocations(_ base: Manifest, _ accepted: Manifest?) -> Manifest {
     guard let accepted else { return base }
-    let designs = Set(accepted.designs.filter { $0.revoked }.map { $0.id })
+    let revokedDesigns = accepted.designs.filter { $0.revoked }
+    let revokedTemplates = accepted.templates.filter { $0.revoked }
     var result = base
-    result.designs = base.designs.map { d in var d = d; if designs.contains(d.id) { d.revoked = true }; return d }
+    result.designs = base.designs.map { d in
+      var d = d
+      if revokedDesigns.contains(where: { $0.id == d.id && $0.contract == d.contract }) { d.revoked = true }
+      return d
+    }
     result.templates = base.templates.map { t in
       var t = t
-      if accepted.templates.contains(where: { $0.revoked && $0.designId == t.designId && $0.sha256 == t.sha256 }) { t.revoked = true }
+      if revokedTemplates.contains(where: { $0.designId == t.designId && $0.contract == t.contract && $0.sha256 == t.sha256 }) { t.revoked = true }
       return t
     }
     return result
@@ -210,7 +215,13 @@ public actor TemplateRepository {
       switch verifier.verify(bytes, signature: signature) {
       case .rejected(let reason): return await fail(reason)
       case .accepted(let next, _):
-        if next.serial < m.acceptedSerial { return await fail("rollback: serial \(next.serial) < \(m.acceptedSerial)") }
+        let expected = cached ?? bundled?.manifest
+        if let expected, next.catalog != expected.catalog || next.channel != expected.channel {
+          return await fail("catalog/channel mismatch: \(next.catalog)/\(next.channel) != \(expected.catalog)/\(expected.channel)")
+        }
+        let minSerial = max(m.acceptedSerial, bundled?.manifest.serial ?? 0)
+        if next.serial < minSerial { return await fail("rollback: serial \(next.serial) < \(minSerial)") }
+        if next.expiresAtEpochMs > 0 && now >= next.expiresAtEpochMs { return await fail("expired: \(next.expiresAtEpochMs) <= \(now)") }
         if next.minClient > Self.protocolLevel { return await fail("needs client level \(next.minClient)") }
         // Refuse rollback even when downloading this accepted catalog fails or is cancelled.
         await kv.put(k("withdrawals"), String(decoding: bytes, as: UTF8.self))

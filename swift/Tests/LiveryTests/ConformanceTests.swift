@@ -195,7 +195,7 @@ final class ConformanceTests: XCTestCase {
 
   func testSigning() throws {
     let f = try JSONDecoder().decode(SigningFixture.self, from: fixture("signing.json"))
-    XCTAssertEqual(f.cases.count, 7)
+    XCTAssertEqual(f.cases.count, 14)
     for c in f.cases {
       let keys = c.trust.map { TrustedKey(keyId: $0.keyId, publicKey: Data(base64Encoded: $0.publicKey)!, contractPrefixes: Set($0.contractPrefixes ?? [])) }
       let result = ManifestVerifier(policy: .signed(keys)).verify(Data(base64Encoded: c.manifestBase64)!, signature: c.signature)

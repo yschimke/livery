@@ -468,8 +468,16 @@ class ConformanceTest {
     val manifest = """{"catalog":"conformance","serial":7,"generatedAtEpochMs":0,"expiresAtEpochMs":1,"designs":[{"id":"d","contract":"ads/banner@1","title":"D"}]}""".encodeUtf8()
     val good = sign(manifest)
     val tampered = manifest.utf8().replace("\"serial\":7", "\"serial\":8").encodeUtf8()
+    val adsManifest = """{"catalog":"conformance","serial":7,"generatedAtEpochMs":0,"expiresAtEpochMs":1,"contracts":[{"id":"ads/banner","major":1}],"designs":[{"id":"d","contract":"ads/banner@1","title":"D"}]}""".encodeUtf8()
+    val badContract = """{"catalog":"conformance","serial":7,"generatedAtEpochMs":0,"expiresAtEpochMs":1,"contracts":[{"id":"live/tile","major":1}]}""".encodeUtf8()
+    val withImageProxy = """{"catalog":"conformance","serial":7,"generatedAtEpochMs":0,"expiresAtEpochMs":1,"imageProxy":{"urlTemplate":"https://img.example/{url}"}}""".encodeUtf8()
+    val withThemes = """{"catalog":"conformance","serial":7,"generatedAtEpochMs":0,"expiresAtEpochMs":1,"themes":[{"id":"t","title":"T","values":{}}]}""".encodeUtf8()
+    val withPlacements = """{"catalog":"conformance","serial":7,"generatedAtEpochMs":0,"expiresAtEpochMs":1,"placements":[{"id":"p","placement":"home.top","template":{"designId":"d"}}]}""".encodeUtf8()
+    val withExperiments = """{"catalog":"conformance","serial":7,"generatedAtEpochMs":0,"expiresAtEpochMs":1,"experiments":[{"id":"e","arms":[{"id":"control"}]}]}""".encodeUtf8()
+    val withProjections = """{"catalog":"conformance","serial":7,"generatedAtEpochMs":0,"expiresAtEpochMs":1,"projections":[{"id":"p","kind":"k","contract":"ads/banner@1"}]}""".encodeUtf8()
     val keys = listOf(TrustedKey("k1", pub))
     val scoped = listOf(TrustedKey("k1", pub, setOf("promo/")))
+    val adsScoped = listOf(TrustedKey("k1", pub, setOf("ads/")))
     data class Case(val name: String, val bytes: ByteString, val sig: ManifestSignature?, val trust: List<TrustedKey>)
     val cases = listOf(
       Case("valid", manifest, ManifestSignature(keyId = "k1", signature = good), keys),
@@ -479,6 +487,13 @@ class ConformanceTest {
       Case("not base64", manifest, ManifestSignature(keyId = "k1", signature = "%%%"), keys),
       Case("unsigned", manifest, null, keys),
       Case("key outside its contract scope", manifest, ManifestSignature(keyId = "k1", signature = good), scoped),
+      Case("scoped key within its contract scope", adsManifest, ManifestSignature(keyId = "k1", signature = sign(adsManifest)), adsScoped),
+      Case("scoped key with out-of-scope contract", badContract, ManifestSignature(keyId = "k1", signature = sign(badContract)), adsScoped),
+      Case("scoped key with imageProxy", withImageProxy, ManifestSignature(keyId = "k1", signature = sign(withImageProxy)), adsScoped),
+      Case("scoped key with themes", withThemes, ManifestSignature(keyId = "k1", signature = sign(withThemes)), adsScoped),
+      Case("scoped key with placements", withPlacements, ManifestSignature(keyId = "k1", signature = sign(withPlacements)), adsScoped),
+      Case("scoped key with experiments", withExperiments, ManifestSignature(keyId = "k1", signature = sign(withExperiments)), adsScoped),
+      Case("scoped key with projections", withProjections, ManifestSignature(keyId = "k1", signature = sign(withProjections)), adsScoped),
     ).map { c ->
       val v = ManifestVerifier(JavaCrypto, TrustPolicy.Signed(c.trust)).verify(c.bytes, c.sig) { Json { ignoreUnknownKeys = true }.decodeFromString(Manifest.serializer(), it.utf8()) }
       buildJsonObject {

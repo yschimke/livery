@@ -10,7 +10,12 @@ import ee.schimke.livery.client.Verification
 import ee.schimke.livery.protocol.Manifest
 import ee.schimke.livery.protocol.ManifestSignature
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.file.Files
+import java.nio.file.StandardOpenOption
+import java.nio.file.attribute.PosixFilePermissions
 import java.util.Base64
+import java.util.EnumSet
 import kotlin.system.exitProcess
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -84,7 +89,7 @@ fun main(args: Array<String>) {
       "keygen" -> {
         val name = a.getOrNull(1) ?: usage()
         val k = Signing.generate()
-        File("$name.key").writeText(k.privatePkcs8Base64 + "\n")
+        writePrivateKeyFile(File("$name.key"), k.privatePkcs8Base64 + "\n")
         File("$name.pub").writeText(k.publicRawBase64 + "\n")
         println("wrote $name.key (keep secret) and $name.pub (embed in apps)")
       }
@@ -201,4 +206,34 @@ internal fun buildClock(sourceDateEpoch: String?): () -> Long {
     requireNotNull(it.toLongOrNull()) { "SOURCE_DATE_EPOCH must be whole seconds since the epoch, not '$it'" } * 1000
   }
   return if (fixed != null) { { fixed } } else { { System.currentTimeMillis() } }
+}
+
+/**
+ * Creates [file] with `0600` (`rw-------`) permissions prior to writing private key bytes, so the
+ * key is never readable by group/other even briefly. Falls back to best-effort owner-only
+ * permissions on non-POSIX filesystems.
+ */
+internal fun writePrivateKeyFile(file: File, content: String) {
+  file.parentFile?.mkdirs()
+  val path = file.toPath()
+  val bytes = content.toByteArray(Charsets.UTF_8)
+  try {
+    Files.deleteIfExists(path)
+    val attr = PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))
+    Files.newByteChannel(
+      path,
+      EnumSet.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE),
+      attr,
+    ).use { channel ->
+      val buf = ByteBuffer.wrap(bytes)
+      while (buf.hasRemaining()) channel.write(buf)
+    }
+  } catch (_: UnsupportedOperationException) {
+    file.writeBytes(bytes)
+    file.setReadable(false, false)
+    file.setWritable(false, false)
+    file.setExecutable(false, false)
+    file.setReadable(true, true)
+    file.setWritable(true, true)
+  }
 }

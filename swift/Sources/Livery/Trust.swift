@@ -59,8 +59,17 @@ public struct ManifestVerifier: Sendable {
     }
     let manifest: Manifest
     do { manifest = try JSONDecoder().decode(Manifest.self, from: manifestBytes) } catch { return .rejected("unparseable: \(error)") }
-    if let key {
-      let outside = (manifest.templates.map(\.contract) + manifest.designs.map(\.contract)).filter { !key.allows($0) }
+    if let key, !key.contractPrefixes.isEmpty {
+      var globalSections: [String] = []
+      if manifest.imageProxy != nil { globalSections.append("imageProxy") }
+      if !manifest.themes.isEmpty { globalSections.append("themes") }
+      if !manifest.placements.isEmpty { globalSections.append("placements") }
+      if !manifest.experiments.isEmpty { globalSections.append("experiments") }
+      if !manifest.projections.isEmpty { globalSections.append("projections") }
+      if !globalSections.isEmpty {
+        return .rejected("key \(key.keyId) may not sign global sections \(globalSections)")
+      }
+      let outside = (manifest.templates.map(\.contract) + manifest.designs.map(\.contract) + manifest.contracts.map(\.ref)).filter { !key.allows($0) }
       if !outside.isEmpty { return .rejected("key \(key.keyId) may not sign \(Array(Set(outside)).sorted())") }
     }
     return .accepted(manifest, key)

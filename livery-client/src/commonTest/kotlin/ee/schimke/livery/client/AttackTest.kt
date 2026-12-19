@@ -1,9 +1,21 @@
 package ee.schimke.livery.client
 
+import ee.schimke.livery.protocol.Arm
+import ee.schimke.livery.protocol.Contract
+import ee.schimke.livery.protocol.Design
+import ee.schimke.livery.protocol.Experiment
+import ee.schimke.livery.protocol.ImageProxy
+import ee.schimke.livery.protocol.InstallPolicy
 import ee.schimke.livery.protocol.Manifest
 import ee.schimke.livery.protocol.ManifestSignature
+import ee.schimke.livery.protocol.NamedValue
+import ee.schimke.livery.protocol.PlacementRule
+import ee.schimke.livery.protocol.Projection
+import ee.schimke.livery.protocol.TemplateRef
+import ee.schimke.livery.protocol.ThemePack
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -77,8 +89,8 @@ class AttackTest {
     host.manifestBytes = null
     host.signature = { sign(it) }
     host.blobOverride = { _, real -> real }
-    host.manifest = Fx.manifest(serial = 6)
     now += 10 * 60 * 60 * 1000L // past any backoff
+    host.manifest = Fx.manifest(serial = 6, expires = now + 10_000_000)
     assertEquals(RefreshResult.Updated(6), r.refresh(force = true), "a fixed catalog is taken up")
     assertNotNull(r.resolve(q))
   }
@@ -160,6 +172,7 @@ class AttackTest {
     assertNull(r.resolve(q), "nothing to play: the app draws its native fallback")
     host.blobOverride = { _, real -> real }
     now += 10 * 60 * 60 * 1000L
+    host.manifest = Fx.manifest(serial = 5, expires = now + 10_000_000)
     r.refresh(force = true)
     assertNotNull(r.resolve(q), "the honest blobs, served again, are taken up")
   }
@@ -254,5 +267,127 @@ class AttackTest {
     host.manifest = junk
     host.signature = { null }
     stillServesAndRecovers(host, r, r.refresh(force = true))
+  }
+
+  @Test fun aScopedKeyCannotSignGlobalSectionsOrOutOfScopeContracts() = runTest {
+    val adsBase = Manifest(
+      catalog = "ads",
+      serial = 5,
+      generatedAtEpochMs = 0,
+      expiresAtEpochMs = 10_000_000,
+      contracts = listOf(Contract(id = "ads/banner", major = 1)),
+      designs = listOf(Design("ad-1", "ads/banner@1", "Ad", install = InstallPolicy.Always)),
+    )
+    val scopedKeys = listOf(TrustedKey("k", key, contractPrefixes = setOf("ads/")))
+
+    // Baseline: an in-scope manifest with no global sections is accepted.
+    val okRepo = repo(Host(adsBase), keys = scopedKeys)
+    assertEquals(RefreshResult.Updated(5), okRepo.refresh())
+
+    val cases = listOf(
+      "imageProxy" to adsBase.copy(imageProxy = ImageProxy("https://img.example/{url}")),
+      "themes" to adsBase.copy(themes = listOf(ThemePack("dusk", "Dusk", "dark", mapOf("theme.primary" to NamedValue.Color(0xFF000000))))),
+      "placements" to adsBase.copy(placements = listOf(PlacementRule("p", "home.top", TemplateRef(designId = "ad-1")))),
+      "experiments" to adsBase.copy(experiments = listOf(Experiment("e", listOf(Arm("control"))))),
+      "projections" to adsBase.copy(projections = listOf(Projection("p", "kind", "ads/banner@1"))),
+      "contracts" to adsBase.copy(contracts = listOf(Contract(id = "live/status-tile", major = 1))),
+    )
+    for ((name, badManifest) in cases) {
+      val r = TemplateRepository(
+        StaticSource("https://cdn.example/ads/$name"), Host(badManifest), FakeCrypto,
+        TrustPolicy.Signed(scopedKeys), MemoryBlobStore(), MemoryKeyValueStore(), { now }, listOf(Fx.inApp),
+      )
+      val res = assertIs<RefreshResult.Failed>(r.refresh(), "scoped key must reject $name")
+      assertTrue("may not sign" in res.reason, "$name: ${res.reason}")
+    }
+  }
+
+  @Test fun aScopedKeyCannotRevokeAnotherContractsDesignByIdCollision() = runTest {
+    val bundledManifest = Fx.manifest(serial = 5)
+    val bundled = TemplateRepository.Bundled(bundledManifest) { sha ->
+      listOf("default-v7", "default-v8", "default-launcher").map(Fx::blob).firstOrNull { FakeCrypto.sha(it) == sha }
+    }
+    // Same design id ("tile-default") as bundled, but under a different contract ("ads/banner@1").
+    val adsRevocation = Manifest(
+      catalog = "test",
+      serial = 6,
+      generatedAtEpochMs = 0,
+      expiresAtEpochMs = 10_000_000,
+      designs = listOf(Design("tile-default", "ads/banner@1", "Ad", revoked = true, install = InstallPolicy.Always)),
+      templates = listOf(Fx.entry("tile-default", "default-v8", Fx.inAppV8, revoked = true).copy(contract = "ads/banner@1")),
+    )
+    val host = Host(adsRevocation)
+    val r = TemplateRepository(
+      StaticSource("https://cdn.example/catalog/main"), host, FakeCrypto,
+      TrustPolicy.Signed(listOf(TrustedKey("k", key, contractPrefixes = setOf("ads/")))),
+      MemoryBlobStore(), MemoryKeyValueStore(), { now }, listOf(Fx.inApp), bundled,
+    )
+    assertEquals(RefreshResult.Updated(6), r.refresh())
+    // The bundled live/status-tile@1 design named "tile-default" must NOT be revoked by ads/banner@1.
+    assertNotNull(r.resolve(q), "another contract's design with the same id must stay playable")
+    assertNotNull(r.bundledTemplate(FakeCrypto.sha(Fx.blob("default-v8")), q))
+  }
+
+  @Test fun aManifestFromAnotherCatalogOrChannelIsRefused() = runTest {
+    val (host, r) = accepted()
+    host.manifest = Fx.manifest(serial = 6).copy(catalog = "other-catalog")
+    val badCatalog = r.refresh(force = true)
+    assertIs<RefreshResult.Failed>(badCatalog).also { assertTrue("catalog/channel" in it.reason, it.reason) }
+    stillServesAndRecovers(host, r, badCatalog)
+
+    host.manifest = Fx.manifest(serial = 7, expires = now + 10_000_000).copy(channel = "staging")
+    val badChannel = r.refresh(force = true)
+    assertIs<RefreshResult.Failed>(badChannel).also { assertTrue("catalog/channel" in it.reason, it.reason) }
+    assertEquals(6, r.manifest()?.serial)
+  }
+
+  @Test fun aFreshInstallRefusesCatalogOrChannelMismatchAgainstBundled() = runTest {
+    val bundled = TemplateRepository.Bundled(Fx.manifest(serial = 5)) { sha ->
+      listOf("default-v8").map(Fx::blob).firstOrNull { FakeCrypto.sha(it) == sha }
+    }
+    val host = Host(Fx.manifest(serial = 6).copy(catalog = "other"))
+    val r = TemplateRepository(
+      StaticSource("https://cdn.example/catalog/main"), host, FakeCrypto,
+      TrustPolicy.Signed(listOf(TrustedKey("k", key))), MemoryBlobStore(), MemoryKeyValueStore(),
+      { now }, listOf(Fx.inApp), bundled,
+    )
+    assertIs<RefreshResult.Failed>(r.refresh()).also { assertTrue("catalog/channel" in it.reason, it.reason) }
+    assertNull(r.manifest())
+    assertEquals(LoadedTemplate.Origin.Bundled, r.resolve(q)?.origin)
+  }
+
+  @Test fun aFreshInstallRefusesDowngradeBelowBundledSerial() = runTest {
+    val bundled = TemplateRepository.Bundled(Fx.manifest(serial = 10)) { sha ->
+      listOf("default-v8").map(Fx::blob).firstOrNull { FakeCrypto.sha(it) == sha }
+    }
+    val host = Host(Fx.manifest(serial = 9))
+    val r = TemplateRepository(
+      StaticSource("https://cdn.example/catalog/main"), host, FakeCrypto,
+      TrustPolicy.Signed(listOf(TrustedKey("k", key))), MemoryBlobStore(), MemoryKeyValueStore(),
+      { now }, listOf(Fx.inApp), bundled,
+    )
+    assertIs<RefreshResult.Failed>(r.refresh()).also { assertTrue("rollback" in it.reason, it.reason) }
+    assertNull(r.manifest())
+    assertEquals(LoadedTemplate.Origin.Bundled, r.resolve(q)?.origin)
+
+    // Equal or higher serial is accepted.
+    host.manifest = Fx.manifest(serial = 10)
+    assertEquals(RefreshResult.Updated(10), r.refresh(force = true))
+  }
+
+  @Test fun anAlreadyExpiredManifestIsRefusedOnRefreshWhileStaleCacheStillPlays() = runTest {
+    val (host, r) = accepted()
+    // Advance past the cached manifest's expiry (within grace period): stale cache still plays.
+    now = 10_000_001L
+    assertEquals(LoadedTemplate.Origin.Stale, r.resolve(q)?.origin)
+    // A freshly fetched manifest that is already expired at `now` is refused.
+    host.manifest = Fx.manifest(serial = 6, expires = 10_000_001L)
+    assertIs<RefreshResult.Failed>(r.refresh(force = true)).also { assertTrue("expired" in it.reason, it.reason) }
+    assertEquals(5, r.manifest()?.serial)
+    assertEquals(LoadedTemplate.Origin.Stale, r.resolve(q)?.origin, "stale cache continues serving during grace period")
+    // A non-expired manifest recovers.
+    host.manifest = Fx.manifest(serial = 6, expires = now + 10_000_000L)
+    assertEquals(RefreshResult.Updated(6), r.refresh(force = true))
+    assertEquals(LoadedTemplate.Origin.Fresh, r.resolve(q)?.origin)
   }
 }
