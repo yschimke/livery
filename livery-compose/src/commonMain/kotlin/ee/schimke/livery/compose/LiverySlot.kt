@@ -80,8 +80,10 @@ fun LiverySlot(
   // The display the template is prepared for, recorded so a host's warm-up prepares the same one.
   val display = rememberLiveryDisplay()
   SideEffect { host.resources.display = display }
-  // The crash guard's claims this slot's plans took: released when it leaves, whether or not their cards drew.
-  val claims = remember(host) { DrawClaims() }
+  // The crash guard's claims this slot's plans took, for this key and revision: released when the slot
+  // leaves or plans again (another key or revision), whether or not their cards drew, so a plan that
+  // was superseded while it ran, and claims after, holds nothing.
+  val claims = remember(key, host, slotId, revision) { DrawClaims() }
   DisposableEffect(claims) {
     onDispose { host.resources.firstFrameScope.launch { claims.leave { host.resources.releaseDraw(it) } } }
   }
