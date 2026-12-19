@@ -112,6 +112,9 @@ class CrashGuardTest {
       }
     }
   }
+  private val other by lazy {
+    capture { RemoteCanvas(RemoteModifier.fillMaxSize()) { drawRect(red, RemoteOffset(0f.rf, 0f.rf), RemoteSize(20f.rf, 20f.rf)) } }
+  }
   private val fixed by lazy {
     capture { RemoteCanvas(RemoteModifier.fillMaxSize()) { drawRect(red, RemoteOffset(0f.rf, 0f.rf), RemoteSize(10f.rf, 10f.rf)) } }
   }
@@ -218,5 +221,38 @@ class CrashGuardTest {
       }
       assertEquals(emptySet(), Launch(store, clock).repository.crashGuard.quarantined())
     }
+  }
+
+  @Test fun aPlanSupersededByANewKeyQuarantinesNothing() {
+    val store = Storage()
+    val launch = Launch(store, clock)
+    val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+    runComposeUiTest {
+      var key by androidx.compose.runtime.mutableStateOf("first")
+      setContent {
+        val k = key
+        LiverySlot(key = k, host = launch.host, modifier = Modifier.width(320.dp)) {
+          // The first key's plan runs past the first-frame budget; the next key's answers at once.
+          if (k == "first") gate.await()
+          PlanResult.Ready(RenderPlan(if (k == "first") other else fixed, contract, Bindings(emptyMap())))
+        }
+      }
+      repeat(4) { mainClock.advanceTimeBy(16); waitForIdle() }
+      key = "second"
+      repeat(4) { mainClock.advanceTimeBy(16); waitForIdle() }
+      // The first key's plan finishes now, while the slot shows the second key's answer.
+      gate.complete(Unit)
+      runBlocking {
+        kotlinx.coroutines.withTimeout(5_000) {
+          while (launch.host.resources.firstFrameScope.coroutineContext[kotlinx.coroutines.Job]!!.children.any { it.isActive }) {
+            kotlinx.coroutines.delay(10)
+          }
+        }
+      }
+      repeat(4) { mainClock.advanceTimeBy(16); waitForIdle() }
+      // The process dies here, with the slot still on screen.
+      store.dead = true
+    }
+    assertEquals(emptySet(), runBlocking { Launch(store, clock).repository.crashGuard.quarantined() })
   }
 }
