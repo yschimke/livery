@@ -114,6 +114,21 @@ play (<code>host.resources.cannotPlay</code>) never fails the app: warming or pr
 <code>LiverySlot</code> draws its <code>fallback</code> instead, and a bare <code>LiveryTemplate</code> draws nothing. Pass
 <code>preparation = RcPreparation.InComposition</code> to prepare a template's first card in its composition
 instead.</p>
+<p>A template that prepares but then takes the app down as it draws (a player that throws on a value it
+doesn't know) does so once. Before a <code>LiverySlot</code> shows a template's first card in a process it records
+the template's hash in the repository's store (<code>repository.crashGuard</code>, one small write), and clears it
+once the card has drawn two frames. A slot's own plan writes that record before the slot shows
+its answer. A card shown at once (an answer kept by <code>prepareSlot</code>, <code>planNow</code>, a <code>LiveryTemplate</code>
+outside a slot), whose template no card has drawn yet in the process, waits for the record: within
+the first-frame budget before the screen's first frame, and otherwise for one frame, held at its
+height. A hash still recorded on the next launch is quarantined: it cannot
+play, its slots draw their <code>fallback</code>, and the host's events get one <code>Error</code> for it per launch, whose
+<code>detail</code> starts with <code>CrashGuard.CRASH_DETAIL_PREFIX</code> (<code>crash:</code>) so analytics can count crashes apart
+from other errors. The quarantine is by content, so the catalog's fixed template (another hash) plays
+at once. Pass the app's version to the repository (<code>TemplateRepository(..., appVersion = ...)</code>) and the
+first launch of another version starts with an empty quarantine, since an update may have fixed the
+player; a template that still crashes is quarantined again after one more crash.
+<code>repository.crashGuard.clear()</code> lets every quarantined template try again (a developer option).</p>
 <p>Preparing also rewrites the template for the display it is drawn on (<code>LiveryResources.ForDisplay</code>,
 rc-players' <code>forDisplay</code>): the density and font scale are hardcoded, values no card binds are frozen,
 and the expressions that leaves are folded, once per template and display, so every card evaluates
