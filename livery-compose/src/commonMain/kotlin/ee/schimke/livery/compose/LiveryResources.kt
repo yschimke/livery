@@ -38,6 +38,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -169,6 +170,18 @@ class LiveryResources(
 
   /** Records that a card of [template] is about to draw for the first time in this process ([CrashGuard.arm]). */
   internal suspend fun armDraw(template: LoadedTemplate): Boolean = repository.crashGuard.arm(template.entry.sha256)
+
+  /** Whether a card of [template] may draw at once, its crash-guard marker held or not needed ([CrashGuard.isGuarded]). */
+  internal fun isGuarded(template: LoadedTemplate): Boolean = repository.crashGuard.isGuarded(template.entry.sha256)
+
+  /**
+   * Readies [template]'s crash-guard marker for a card about to draw it, the claim held by [claims]:
+   * nothing for a quarantined template, which won't draw. Past cancellation, as in a slot's plan.
+   */
+  internal suspend fun guard(template: LoadedTemplate, claims: DrawClaims) = withContext(NonCancellable) {
+    if (repository.crashGuard.isQuarantined(template.entry.sha256)) return@withContext
+    if (armDraw(template)) claims.claimed(template.entry.sha256) { releaseDraw(it) }
+  }
 
   /** A claim from [armDraw] whose card never drew: its slot left first ([CrashGuard.release]). */
   internal suspend fun releaseDraw(sha256: String) = repository.crashGuard.release(sha256)

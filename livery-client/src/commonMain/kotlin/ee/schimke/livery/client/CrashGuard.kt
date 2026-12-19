@@ -30,11 +30,23 @@ class CrashGuard(
   private val appVersion: String? = null,
 ) {
   private val mutex = Mutex()
-  private var loaded: Set<String>? = null
+  @kotlin.concurrent.Volatile private var loaded: Set<String>? = null
   // Hashes armed in this process (their marker written), with how many cards claim each, and
   // those whose card has drawn since.
   private val armed = LinkedHashMap<String, Int>()
   private val cleared = HashSet<String>()
+  // [armed]'s keys and [cleared], for [isGuarded] to read without the lock.
+  @kotlin.concurrent.Volatile private var guarded: Set<String> = emptySet()
+
+  /**
+   * Whether a card of [sha256] may draw at once: a card about to draw it holds a claim ([arm]), or
+   * one has drawn it, in this process. Never suspends; false means the card must [arm] first.
+   */
+  fun isGuarded(sha256: String): Boolean = sha256 in guarded
+
+  private fun updateGuardedLocked() {
+    guarded = armed.keys + cleared
+  }
 
   /**
    * The hashes whose card was drawing when an earlier process ended. Read once per process (the
@@ -60,6 +72,7 @@ class CrashGuard(
       val claims = armed[sha256] ?: 0
       armed[sha256] = claims + 1
       if (claims == 0) writeArmedLocked()
+      updateGuardedLocked()
       return true
     }
   }
@@ -69,6 +82,7 @@ class CrashGuard(
     mutex.withLock {
       cleared += sha256
       if (armed.remove(sha256) != null) writeArmedLocked()
+      updateGuardedLocked()
     }
   }
 
@@ -84,6 +98,7 @@ class CrashGuard(
       } else {
         armed.remove(sha256)
         writeArmedLocked()
+        updateGuardedLocked()
       }
     }
   }
@@ -97,6 +112,7 @@ class CrashGuard(
     mutex.withLock {
       loaded = emptySet()
       armed.clear()
+      updateGuardedLocked()
       store.remove(QUARANTINED)
       store.remove(DRAWING)
     }

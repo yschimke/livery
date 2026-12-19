@@ -77,7 +77,10 @@ class CrashGuardTest {
       if (readDelayMs > 0) kotlinx.coroutines.delay(readDelayMs)
       return store.get(key)
     }
+    /** Holds each write before it reaches the disk (a slow disk). */
+    var writeHold: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     override suspend fun put(key: String, value: String) {
+      writeHold?.await()
       if (!dead) store.put(key, value)
       writeGate?.await()
     }
@@ -125,7 +128,12 @@ class CrashGuardTest {
   }
 
   /** Shows [t] in a slot for a few frames; the fallback's reason, null when the card drew. */
-  private fun show(launch: Launch, t: LoadedTemplate, slotId: String? = null): String? {
+  private fun show(
+    launch: Launch,
+    t: LoadedTemplate,
+    slotId: String? = null,
+    check: androidx.compose.ui.test.ComposeUiTest.() -> Unit = {},
+  ): String? {
     var reason: String? = null
     runComposeUiTest {
       try {
@@ -136,6 +144,7 @@ class CrashGuardTest {
           }) { PlanResult.Ready(RenderPlan(t, contract, Bindings(emptyMap()))) }
         }
         repeat(4) { mainClock.advanceTimeBy(16); waitForIdle() }
+        check()
       } catch (e: Throwable) {
         // The process ends here.
         launch.storage.dead = true
@@ -293,5 +302,23 @@ class CrashGuardTest {
       store.dead = true
     }
     assertEquals(emptySet(), runBlocking { Launch(store, clock).repository.crashGuard.quarantined() })
+  }
+
+  @Test fun aCardShownAtOnceIsRecordedBeforeItDraws() {
+    val store = Storage()
+    // A feed page planned ahead: the slot draws its kept answer at once, before its own plan runs.
+    val launch = Launch(store, clock)
+    runBlocking { launch.host.resources.prepareSlot("feed", crasher.entry.sha256) { PlanResult.Ready(RenderPlan(crasher, contract, Bindings(emptyMap()))) } }
+    val hold = kotlinx.coroutines.CompletableDeferred<Unit>()
+    store.writeHold = hold
+    runCatching {
+      show(launch, crasher, slotId = "feed") {
+        // The marker is still being written: the card holds its place rather than draw unrecorded.
+        hold.complete(Unit)
+        repeat(4) { mainClock.advanceTimeBy(16); waitForIdle() }
+      }
+    }
+    // Whether or not it got to draw, the next launch knows it.
+    assertTrue(crasher.entry.sha256 in runBlocking { Launch(store, clock).repository.crashGuard.quarantined() })
   }
 }

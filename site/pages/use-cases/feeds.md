@@ -88,7 +88,11 @@ instead.
 A template that prepares but then takes the app down as it draws (a player that throws on a value it
 doesn't know) does so once. Before a `LiverySlot` shows a template's first card in a process it records
 the template's hash in the repository's store (`repository.crashGuard`, one small write), and clears it
-once the card has drawn two frames. A hash still recorded on the next launch is quarantined: it cannot
+once the card has drawn two frames. A slot's own plan writes that record before the slot shows
+its answer. A card shown at once (an answer kept by `prepareSlot`, `planNow`, a `LiveryTemplate`
+outside a slot), whose template no card has drawn yet in the process, waits for the record: within
+the first-frame budget before the screen's first frame, and otherwise for one frame, held at its
+height. A hash still recorded on the next launch is quarantined: it cannot
 play, its slots draw their `fallback`, and the host's events get one `Error` for it per launch, whose
 `detail` starts with `CrashGuard.CRASH_DETAIL_PREFIX` (`crash:`) so analytics can count crashes apart
 from other errors. The quarantine is by content, so the catalog's fixed template (another hash) plays
