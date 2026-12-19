@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
+import ee.schimke.livery.client.CrashGuard
 import ee.schimke.livery.client.DesignSummary
 import ee.schimke.composeai.rcplayer.compose.RcPreparation
 import ee.schimke.livery.client.PlanResult
@@ -96,7 +97,7 @@ fun LiverySlot(
         TemplateEvent(
           TemplateEvent.Type.Error, host.clock.nowEpochMs(), p.decision?.placement, p.decisionId, p.feedItem?.id,
           template.entry.designId, template.entry.sha256,
-          detail = "crashed the app while it drew; its slots draw the fallback until the catalog replaces it",
+          detail = "${CrashGuard.CRASH_DETAIL_PREFIX} the app ended while its card drew; the fallback draws until the catalog changes it",
           experiments = p.experiments,
         ),
       )

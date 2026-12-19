@@ -89,10 +89,13 @@ A template that prepares but then takes the app down as it draws (a player that 
 doesn't know) does so once. Before a `LiverySlot` shows a template's first card in a process it records
 the template's hash in the repository's store (`repository.crashGuard`, one small write), and clears it
 once the card has drawn two frames. A hash still recorded on the next launch is quarantined: it cannot
-play, its slots draw their `fallback`, and the host's events get one `Error` for it ("crashed the app
-while it drew"). The quarantine is by content, so the catalog's fixed template (another hash) plays at
-once; `repository.crashGuard.clear()` lets every quarantined template try again (a developer option, an
-app update).
+play, its slots draw their `fallback`, and the host's events get one `Error` for it per launch, whose
+`detail` starts with `CrashGuard.CRASH_DETAIL_PREFIX` (`crash:`) so analytics can count crashes apart
+from other errors. The quarantine is by content, so the catalog's fixed template (another hash) plays
+at once. Pass the app's version to the repository (`TemplateRepository(..., appVersion = ...)`) and the
+first launch of another version starts with an empty quarantine, since an update may have fixed the
+player; a template that still crashes is quarantined again after one more crash.
+`repository.crashGuard.clear()` lets every quarantined template try again (a developer option).
 
 Preparing also rewrites the template for the display it is drawn on (`LiveryResources.ForDisplay`,
 rc-players' `forDisplay`): the density and font scale are hardcoded, values no card binds are frozen,

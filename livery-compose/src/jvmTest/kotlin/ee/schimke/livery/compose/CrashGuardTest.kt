@@ -143,7 +143,7 @@ class CrashGuardTest {
     assertTrue(reason != null && "cannot be played" in reason, "the app's fallback, not the card: $reason")
     val error = second.events.single { it.type == TemplateEvent.Type.Error }
     assertEquals(crasher.entry.sha256, error.sha256)
-    assertTrue("crashed the app" in error.detail.orEmpty())
+    assertTrue(error.detail.orEmpty().startsWith(CrashGuard.CRASH_DETAIL_PREFIX), error.detail)
 
     // The catalog's fixed template is another hash: it plays, in the same launch.
     assertEquals(null, show(second, fixed))

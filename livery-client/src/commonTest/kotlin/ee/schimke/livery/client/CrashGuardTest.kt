@@ -56,6 +56,33 @@ class CrashGuardTest {
     assertFalse(CrashGuard(store).isQuarantined("a"))
   }
 
+  @Test fun anotherAppVersionStartsWithNoQuarantine() = runTest {
+    val store = MemoryKeyValueStore()
+    CrashGuard(store, appVersion = "41").arm("a")
+    assertTrue(CrashGuard(store, appVersion = "41").isQuarantined("a"))
+    assertFalse(CrashGuard(store, appVersion = "42").isQuarantined("a"), "the update may have fixed the player")
+    assertFalse(CrashGuard(store, appVersion = "42").isQuarantined("a"))
+  }
+
+  @Test fun aCrashInTheNewVersionIsQuarantinedAgain() = runTest {
+    val store = MemoryKeyValueStore()
+    CrashGuard(store, appVersion = "41").arm("a")
+    CrashGuard(store, appVersion = "42").arm("a")
+    assertTrue(CrashGuard(store, appVersion = "42").isQuarantined("a"))
+  }
+
+  @Test fun theSameVersionKeepsItsQuarantine() = runTest {
+    val store = MemoryKeyValueStore()
+    CrashGuard(store, appVersion = "41").arm("a")
+    repeat(3) { assertTrue(CrashGuard(store, appVersion = "41").isQuarantined("a")) }
+  }
+
+  @Test fun noVersionKeepsTheQuarantineAcrossVersions() = runTest {
+    val store = MemoryKeyValueStore()
+    CrashGuard(store, appVersion = "41").arm("a")
+    assertTrue(CrashGuard(store).isQuarantined("a"))
+  }
+
   @Test fun aReleasedClaimIsNotQuarantined() = runTest {
     val store = MemoryKeyValueStore()
     val guard = CrashGuard(store)

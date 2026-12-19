@@ -18,8 +18,17 @@ import kotlinx.coroutines.sync.withLock
  * A process that ends for another reason while a template's first card is drawing (killed in the
  * background within that moment) quarantines it too: the same cost as a crash, the app's own card
  * until the catalog changes, and never a blank slot.
+ *
+ * Given an [appVersion], the quarantine lasts only while the app stays at that version: the first
+ * process of another version (an update, or a rollback) starts with none, since the crash may
+ * have been the player's and the update its fix. A template that still crashes is quarantined
+ * again, after one more crash. Null keeps the quarantine across versions.
  */
-class CrashGuard(private val store: KeyValueStore, private val maxQuarantined: Int = 64) {
+class CrashGuard(
+  private val store: KeyValueStore,
+  private val maxQuarantined: Int = 64,
+  private val appVersion: String? = null,
+) {
   private val mutex = Mutex()
   private var loaded: Set<String>? = null
   // Hashes armed in this process (their marker written), with how many cards claim each, and
@@ -83,7 +92,7 @@ class CrashGuard(private val store: KeyValueStore, private val maxQuarantined: I
     if (armed.isEmpty()) store.remove(DRAWING) else store.put(DRAWING, armed.keys.joinToString(SEPARATOR))
   }
 
-  /** Forgets every quarantined hash (a developer option, or after the app was updated). */
+  /** Forgets every quarantined hash (a developer option; an [appVersion] change does this itself). */
   suspend fun clear() {
     mutex.withLock {
       loaded = emptySet()
@@ -95,6 +104,12 @@ class CrashGuard(private val store: KeyValueStore, private val maxQuarantined: I
 
   private suspend fun loadLocked(): Set<String> {
     loaded?.let { return it }
+    if (appVersion != null && store.get(VERSION) != appVersion) {
+      // Another version's markers and quarantine say nothing about this one's player.
+      store.remove(QUARANTINED)
+      store.remove(DRAWING)
+      store.put(VERSION, appVersion)
+    }
     val before = split(store.get(QUARANTINED))
     val crashed = split(store.get(DRAWING))
     val all = (before + crashed).toList().takeLast(maxQuarantined).toSet()
@@ -112,6 +127,13 @@ class CrashGuard(private val store: KeyValueStore, private val maxQuarantined: I
   companion object {
     internal const val DRAWING = "livery.crash-guard.drawing"
     internal const val QUARANTINED = "livery.crash-guard.quarantined"
+    internal const val VERSION = "livery.crash-guard.app-version"
+
+    /**
+     * The start of the `detail` of the error event a host sends when a quarantined template is
+     * first asked for in a process, so analytics can tell a crash from other errors.
+     */
+    const val CRASH_DETAIL_PREFIX = "crash:"
     private const val SEPARATOR = ","
   }
 }
