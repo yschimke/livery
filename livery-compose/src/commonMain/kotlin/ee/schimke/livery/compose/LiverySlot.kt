@@ -278,6 +278,16 @@ internal class DrawClaims {
   private var alive = true
   private val held = ArrayList<String>()
 
+  /** [claimed] without suspending, for a claim taken in composition: false if this is busy or has left. */
+  fun claimedNow(sha256: String): Boolean {
+    if (!mutex.tryLock()) return false
+    try {
+      return alive && held.add(sha256)
+    } finally {
+      mutex.unlock()
+    }
+  }
+
   suspend fun claimed(sha256: String, release: suspend (String) -> Unit) {
     val kept = mutex.withLock { if (alive) held.add(sha256) else false }
     if (!kept) release(sha256)

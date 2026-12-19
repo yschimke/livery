@@ -35,17 +35,33 @@ class CrashGuard(
   // those whose card has drawn since.
   private val armed = LinkedHashMap<String, Int>()
   private val cleared = HashSet<String>()
-  // [armed]'s keys and [cleared], for [isGuarded] to read without the lock.
-  @kotlin.concurrent.Volatile private var guarded: Set<String> = emptySet()
+  // [cleared], for [hasDrawn] to read without the lock.
+  @kotlin.concurrent.Volatile private var drawnNow: Set<String> = emptySet()
 
   /**
-   * Whether a card of [sha256] may draw at once: a card about to draw it holds a claim ([arm]), or
-   * one has drawn it, in this process. Never suspends; false means the card must [arm] first.
+   * Whether a card of [sha256] has drawn in this process: a later card may draw it at once, with no
+   * marker. Never suspends.
    */
-  fun isGuarded(sha256: String): Boolean = sha256 in guarded
+  fun hasDrawn(sha256: String): Boolean = sha256 in drawnNow
 
-  private fun updateGuardedLocked() {
-    guarded = armed.keys + cleared
+  /**
+   * Joins the claims on [sha256] without suspending, when another card already holds one (its
+   * marker is written): true, and one more claim for [drawn] or [release] to end. False, and nothing
+   * to release, when no card holds one, or the guard is busy: then [arm] it.
+   */
+  fun tryJoin(sha256: String): Boolean {
+    if (!mutex.tryLock()) return false
+    try {
+      val claims = armed[sha256] ?: return false
+      armed[sha256] = claims + 1
+      return true
+    } finally {
+      mutex.unlock()
+    }
+  }
+
+  private fun updateDrawnLocked() {
+    drawnNow = cleared.toSet()
   }
 
   /**
@@ -72,7 +88,7 @@ class CrashGuard(
       val claims = armed[sha256] ?: 0
       armed[sha256] = claims + 1
       if (claims == 0) writeArmedLocked()
-      updateGuardedLocked()
+      updateDrawnLocked()
       return true
     }
   }
@@ -82,7 +98,7 @@ class CrashGuard(
     mutex.withLock {
       cleared += sha256
       if (armed.remove(sha256) != null) writeArmedLocked()
-      updateGuardedLocked()
+      updateDrawnLocked()
     }
   }
 
@@ -98,7 +114,7 @@ class CrashGuard(
       } else {
         armed.remove(sha256)
         writeArmedLocked()
-        updateGuardedLocked()
+        updateDrawnLocked()
       }
     }
   }
@@ -112,7 +128,7 @@ class CrashGuard(
     mutex.withLock {
       loaded = emptySet()
       armed.clear()
-      updateGuardedLocked()
+      updateDrawnLocked()
       store.remove(QUARANTINED)
       store.remove(DRAWING)
     }

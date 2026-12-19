@@ -171,8 +171,20 @@ class LiveryResources(
   /** Records that a card of [template] is about to draw for the first time in this process ([CrashGuard.arm]). */
   internal suspend fun armDraw(template: LoadedTemplate): Boolean = repository.crashGuard.arm(template.entry.sha256)
 
-  /** Whether a card of [template] may draw at once, its crash-guard marker held or not needed ([CrashGuard.isGuarded]). */
-  internal fun isGuarded(template: LoadedTemplate): Boolean = repository.crashGuard.isGuarded(template.entry.sha256)
+  /**
+   * Whether a card of [template] may draw at once, without suspending: its template has drawn in
+   * this process, or another card holds its crash-guard marker and [claims] now holds a claim on it
+   * too ([CrashGuard.tryJoin]), so it stays written while this card draws.
+   */
+  internal fun guardNow(template: LoadedTemplate, claims: DrawClaims): Boolean {
+    val sha = template.entry.sha256
+    val guard = repository.crashGuard
+    if (guard.hasDrawn(sha)) return true
+    if (!guard.tryJoin(sha)) return false
+    if (claims.claimedNow(sha)) return true
+    firstFrameScope.launch { releaseDraw(sha) }
+    return false
+  }
 
   /**
    * Readies [template]'s crash-guard marker for a card about to draw it, the claim held by [claims]:

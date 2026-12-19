@@ -236,7 +236,7 @@ private fun PlayTemplate(plan: RenderPlan, host: LiveryHost, modifier: Modifier,
       onDispose { host.resources.firstFrameScope.launch { guardClaims.leave { host.resources.releaseDraw(it) } } }
     }
     val guarded = remember(plan.template.entry.sha256, host) {
-      val now = host.resources.isGuarded(plan.template)
+      val now = host.resources.guardNow(plan.template, guardClaims)
       val early = if (now) null else host.resources.beforeFirstFrame(host.firstFrameBudgetMillis) { guard(plan.template, guardClaims) }
       mutableStateOf(now || early?.let { host.resources.awaitBeforeFirstFrame(host.firstFrameBudgetMillis, it) } != null)
     }
