@@ -178,6 +178,16 @@ class TemplateRepository(
   suspend fun current(): Manifest? = usable() ?: bundledManifest()
 
   /**
+   * Drops rebuildable in-memory caches (the parsed manifest and memoized document bytes) without
+   * modifying persisted storage or [revision]. Subsequent reads reload from [kv] and [blobs] on
+   * demand; call from memory-pressure callbacks such as Android's `onTrimMemory`.
+   */
+  suspend fun releaseMemory() {
+    stateLock.withLock { current = null }
+    documents.clear()
+  }
+
+  /**
    * A theme pack's named values from [current], to pass as a slot's `extra` bindings (themes are
    * pushed beside the data); null when the catalog has no pack [id].
    */

@@ -30,4 +30,8 @@ internal class DocumentMemo(private val max: Int) {
       if (ref.compareAndSet(current, next)) return bytes
     }
   }
+
+  fun clear() {
+    ref.store(emptyMap())
+  }
 }
