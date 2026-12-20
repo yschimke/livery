@@ -160,6 +160,20 @@ class Experiments(
     return themeArm(manifest()?.experiments.orEmpty(), ctx, excluded) { e -> armOf(e, ctx)?.id }
   }
 
+  /**
+   * Milliseconds until [themeFor] may answer differently as time passes: the earliest start or end,
+   * after now, of an experiment with an arm that names a `theme`; null when none is due.
+   */
+  suspend fun nextThemeChangeDelayMs(): Long? {
+    val now = context().nowEpochMs
+    val next = manifest()?.experiments.orEmpty()
+      .filter { e -> e.arms.any { it.theme != null } }
+      .flatMap { listOfNotNull(it.startEpochMs, it.endEpochMs) }
+      .filter { it > now }
+      .minOrNull() ?: return null
+    return (next - now).coerceAtLeast(1L)
+  }
+
   /** Whether the user explicitly opted out of [designId] (e.g. a design picked by a variant arm). */
   internal suspend fun isDesignOptedOut(designId: String): Boolean = designId in optOut().designs
 

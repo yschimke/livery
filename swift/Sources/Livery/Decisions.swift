@@ -264,6 +264,19 @@ public final class Experiments: @unchecked Sendable {
     return await ThemeArm.choose(experiments, context: ctx, optOut: excluded) { await self.armOf($0, ctx) }
   }
 
+  /// Milliseconds until `themeFor()` may answer differently as time passes, or nil when none is due.
+  public func nextThemeChangeDelayMs() async -> Int64? {
+    let now = await context().nowEpochMs
+    let experiments = await manifest()?.experiments ?? []
+    let next = experiments
+      .filter { e in e.arms.contains { $0.theme != nil } }
+      .flatMap { [$0.startEpochMs, $0.endEpochMs].compactMap { $0 } }
+      .filter { $0 > now }
+      .min()
+    guard let next else { return nil }
+    return max(1, next - now)
+  }
+
   /// Whether the user explicitly opted out of `designId` (e.g. a design picked by a variant arm).
   func isDesignOptedOut(_ designId: String) async -> Bool {
     await optOut().designs.contains(designId)

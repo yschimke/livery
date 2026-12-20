@@ -632,8 +632,7 @@ class TemplateRepository(
       return general.minByOrNull { it.id }
     }
     val candidates = if (theme != null) {
-      val named = manifest.themes.filter { it.id == theme || it.group == theme }
-      named.filter { it.mode == mode }.ifEmpty { named }
+      manifest.themes.filter { it.mode == mode && (it.id == theme || it.group == theme) }
     } else {
       manifest.themes.filter { it.automatic && it.mode == mode }
     }

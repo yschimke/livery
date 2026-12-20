@@ -234,12 +234,17 @@ fun rememberLiveryTheme(
     androidx.compose.runtime.mutableStateOf(initial)
   }
   androidx.compose.runtime.LaunchedEffect(host, mode, experiments, facts, themeId, revision) {
-    val arm = if (themeId == null) experiments?.themeFor() else null
-    val loaded = host.repository.resolveTheme(mode, theme = themeId ?: arm?.theme, facts = facts)
-    state.value = loaded?.let {
-      val fonts = host.resources.fontFamilies(it.assets)
-      val exp = if (arm != null) mapOf(arm.experiment to arm.arm) else emptyMap()
-      ResolvedLiveryTheme(it, fonts, exp)
+    while (true) {
+      val arm = if (themeId == null) experiments?.themeFor() else null
+      val loaded = host.repository.resolveTheme(mode, theme = themeId ?: arm?.theme, facts = facts)
+      state.value = loaded?.let {
+        val fonts = host.resources.fontFamilies(it.assets)
+        val exp = if (arm != null) mapOf(arm.experiment to arm.arm) else emptyMap()
+        ResolvedLiveryTheme(it, fonts, exp)
+      }
+      val delayMs = if (themeId == null) experiments?.nextThemeChangeDelayMs() else null
+      if (delayMs == null) break
+      kotlinx.coroutines.delay(delayMs)
     }
   }
   return state.value

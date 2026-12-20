@@ -344,12 +344,13 @@ class ExperimentsTest {
       startEpochMs = 1_000,
       endEpochMs = 2_000,
     )
+    val darkOnly = halloweenDark.copy(id = "spooky-dark-only", group = "spooky")
     val manifest = Manifest(
       catalog = "confetti",
       serial = 1,
       generatedAtEpochMs = 0,
       expiresAtEpochMs = 10_000,
-      themes = listOf(halloweenLight, halloweenDark, defaultDark),
+      themes = listOf(halloweenLight, halloweenDark, defaultDark, darkOnly),
       experiments = listOf(season),
     )
     val repo = TemplateRepository(
@@ -366,14 +367,24 @@ class ExperimentsTest {
     assertEquals("halloween-dark", repo.resolveTheme("dark", theme = arm?.theme)?.pack?.id)
     assertEquals("halloween-light", repo.resolveTheme("light", theme = arm?.theme)?.pack?.id)
 
+    // Named theme resolution stays within the requested mode (never returns a dark pack for light mode).
+    assertEquals("spooky-dark-only", repo.resolveTheme("dark", theme = "spooky")?.pack?.id)
+    assertNull(repo.resolveTheme("light", theme = "spooky"))
+
+    // Schedule boundary delays: before start -> wait until start; during -> wait until end; after -> null.
+    val before = Experiments({ manifest }, { ctx("u").copy(nowEpochMs = 500) })
+    assertEquals(500L, before.nextThemeChangeDelayMs())
+    assertEquals(500L, during.nextThemeChangeDelayMs())
+
     // Opting out by theme name reverts to automatic theme (never picks automatic=false Halloween pack).
     optOut = DesignOptOut(themes = setOf("halloween"))
     assertNull(during.themeFor())
     assertEquals("default-dark", repo.resolveTheme("dark", theme = during.themeFor()?.theme)?.pack?.id)
     assertNull(repo.resolveTheme("light", theme = during.themeFor()?.theme))
 
-    // Outside season: themeFor() is null.
+    // Outside season: themeFor() and nextThemeChangeDelayMs() are null.
     val outside = Experiments({ manifest }, { ctx("u").copy(nowEpochMs = 3_000) })
     assertNull(outside.themeFor())
+    assertNull(outside.nextThemeChangeDelayMs())
   }
 }
