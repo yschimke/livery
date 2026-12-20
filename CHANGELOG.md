@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.40.0](https://github.com/yschimke/livery/compare/v0.39.0...v0.40.0) (2026-12-20)
+
+
+### Features
+
+* add LiveryMaterialTheme wrapper and LiveryThemeState to livery-compose-material3 ([#291](https://github.com/yschimke/livery/issues/291)) ([eeead37](https://github.com/yschimke/livery/commit/eeead3739633851e54d436cef6e4fece5625f270))
+* seasonal Material 3 theme packs with shapes, typography, and font assets ([#290](https://github.com/yschimke/livery/issues/290)) ([349da7f](https://github.com/yschimke/livery/commit/349da7fe7a81b1bb28fd9d6ebf03a983aaad3b66))
+
+
+### Bug Fixes
+
+* normalize animated GIF frame canvas size and check placement arm experiment gates ([#288](https://github.com/yschimke/livery/issues/288)) ([6207edc](https://github.com/yschimke/livery/commit/6207edcb2361d5efc932b7aa635dc2ce215c34b4))
+
 ## [0.39.0](https://github.com/yschimke/livery/compare/v0.38.0...v0.39.0) (2026-12-20)
 
 
