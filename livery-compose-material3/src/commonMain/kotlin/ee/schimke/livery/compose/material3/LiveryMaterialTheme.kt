@@ -1,6 +1,7 @@
 package ee.schimke.livery.compose.material3
 
 import androidx.compose.material3.ColorScheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
@@ -187,6 +188,27 @@ fun androidx.compose.material3.Typography.withLiveryTheme(
   )
 }
 
+/** The [Color] stored under [role] in this [Bindings], or null when absent or not a colour. */
+fun Bindings.color(role: String): Color? = (values[role] as? NamedValue.Color)?.let { Color(it.argb) }
+
+/**
+ * This [Typography] with [family] applied to heading styles (display, headline, and title),
+ * leaving body and label styles untouched.
+ */
+fun androidx.compose.material3.Typography.withHeadingFont(
+  family: androidx.compose.ui.text.font.FontFamily,
+): androidx.compose.material3.Typography = copy(
+  displayLarge = displayLarge.copy(fontFamily = family),
+  displayMedium = displayMedium.copy(fontFamily = family),
+  displaySmall = displaySmall.copy(fontFamily = family),
+  headlineLarge = headlineLarge.copy(fontFamily = family),
+  headlineMedium = headlineMedium.copy(fontFamily = family),
+  headlineSmall = headlineSmall.copy(fontFamily = family),
+  titleLarge = titleLarge.copy(fontFamily = family),
+  titleMedium = titleMedium.copy(fontFamily = family),
+  titleSmall = titleSmall.copy(fontFamily = family),
+)
+
 /**
  * A resolved catalog theme ready to overlay onto a Material 3 [ColorScheme], [Shapes] and
  * [Typography], together with its loaded font families and any active experiment/season arm.
@@ -198,47 +220,77 @@ data class ResolvedLiveryTheme(
 ) {
   val bindings: Bindings get() = theme.bindings
 
+  /** The pack's `theme.primary` colour, useful for seeding a Material 3 tonal palette. */
+  val primaryColor: Color? get() = bindings.color(ThemeRoles.PRIMARY)
+
+  /** True when this theme was selected by an active season or experiment arm. */
+  val isFromExperiment: Boolean get() = experiments.isNotEmpty()
+
   fun applyTo(colorScheme: ColorScheme, surfaceIsCard: Boolean = false): ColorScheme =
     colorScheme.withLiveryTheme(bindings, surfaceIsCard = surfaceIsCard)
 
   fun applyTo(shapes: androidx.compose.material3.Shapes): androidx.compose.material3.Shapes =
     shapes.withLiveryTheme(bindings)
 
-  fun applyTo(typography: androidx.compose.material3.Typography): androidx.compose.material3.Typography =
-    typography.withLiveryTheme(bindings, fonts)
+  fun applyTo(
+    typography: androidx.compose.material3.Typography,
+    fallbackHeadingFont: androidx.compose.ui.text.font.FontFamily? = null,
+  ): androidx.compose.material3.Typography {
+    val fromPack = typography.withLiveryTheme(bindings, fonts)
+    val hasDisplayRole = (bindings.values[ThemeRoles.FONT_DISPLAY] as? NamedValue.Str)?.value?.isNotBlank() == true
+    return if (!hasDisplayRole && fallbackHeadingFont != null) fromPack.withHeadingFont(fallbackHeadingFont) else fromPack
+  }
 }
 
 /**
- * Resolves the active Material 3 theme from [host]'s catalog for [darkTheme] (`"dark"` / `"light"`),
- * observing [ee.schimke.livery.client.TemplateRepository.revision] so catalog refreshes and
- * `SlotPlanner.invalidate()` (after a user toggles a seasonal theme off) update the host theme
- * immediately.
+ * Resolved light and dark catalog themes kept together so a host app can derive a seed colour
+ * (from [seedColor]) before entering its own Material theme and pick the active mode with [forMode].
+ */
+data class LiveryThemeState(
+  val light: ResolvedLiveryTheme? = null,
+  val dark: ResolvedLiveryTheme? = null,
+) {
+  /** The light pack's `theme.primary` (falling back to dark), for seeding a tonal palette. */
+  val seedColor: Color? get() = light?.primaryColor ?: dark?.primaryColor
+
+  /** True when either mode's theme was selected by an active season or experiment arm. */
+  val isFromExperiment: Boolean get() = light?.isFromExperiment == true || dark?.isFromExperiment == true
+
+  /** The resolved theme for [darkTheme]. */
+  fun forMode(darkTheme: Boolean): ResolvedLiveryTheme? = if (darkTheme) dark else light
+}
+
+/**
+ * Resolves the active Material 3 theme from [repository] and [resources] for [darkTheme]
+ * (`"dark"` / `"light"`), observing [ee.schimke.livery.client.TemplateRepository.revision] and
+ * reevaluating automatically at theme experiment/season schedule boundaries.
  */
 @androidx.compose.runtime.Composable
 fun rememberLiveryTheme(
-  host: ee.schimke.livery.compose.LiveryHost,
+  repository: ee.schimke.livery.client.TemplateRepository,
+  resources: ee.schimke.livery.compose.LiveryResources,
   darkTheme: Boolean,
   experiments: ee.schimke.livery.client.Experiments? = null,
   facts: Map<String, String> = emptyMap(),
   themeId: String? = null,
 ): ResolvedLiveryTheme? {
   val mode = if (darkTheme) "dark" else "light"
-  val revision by host.repository.revision.collectAsState()
-  val initial = androidx.compose.runtime.remember(host, mode, facts, themeId, revision) {
+  val revision by repository.revision.collectAsState()
+  val initial = androidx.compose.runtime.remember(repository, resources, mode, facts, themeId, revision) {
     if (experiments != null && themeId == null) null
-    else host.repository.resolveThemeNow(mode, theme = themeId, facts = facts)?.let { loaded ->
-      ResolvedLiveryTheme(loaded, host.resources.fontFamiliesNow(loaded.assets))
+    else repository.resolveThemeNow(mode, theme = themeId, facts = facts)?.let { loaded ->
+      ResolvedLiveryTheme(loaded, resources.fontFamiliesNow(loaded.assets))
     }
   }
-  val state = androidx.compose.runtime.remember(host, mode, experiments, facts, themeId) {
+  val state = androidx.compose.runtime.remember(repository, resources, mode, experiments, facts, themeId) {
     androidx.compose.runtime.mutableStateOf(initial)
   }
-  androidx.compose.runtime.LaunchedEffect(host, mode, experiments, facts, themeId, revision) {
+  androidx.compose.runtime.LaunchedEffect(repository, resources, mode, experiments, facts, themeId, revision) {
     while (true) {
       val arm = if (themeId == null) experiments?.themeFor() else null
-      val loaded = host.repository.resolveTheme(mode, theme = themeId ?: arm?.theme, facts = facts)
+      val loaded = repository.resolveTheme(mode, theme = themeId ?: arm?.theme, facts = facts)
       state.value = loaded?.let {
-        val fonts = host.resources.fontFamilies(it.assets)
+        val fonts = resources.fontFamilies(it.assets)
         val exp = if (arm != null) mapOf(arm.experiment to arm.arm) else emptyMap()
         ResolvedLiveryTheme(it, fonts, exp)
       }
@@ -249,3 +301,191 @@ fun rememberLiveryTheme(
   }
   return state.value
 }
+
+/** [rememberLiveryTheme] backed by [host]'s repository and resources. */
+@androidx.compose.runtime.Composable
+fun rememberLiveryTheme(
+  host: ee.schimke.livery.compose.LiveryHost,
+  darkTheme: Boolean,
+  experiments: ee.schimke.livery.client.Experiments? = null,
+  facts: Map<String, String> = emptyMap(),
+  themeId: String? = null,
+): ResolvedLiveryTheme? = rememberLiveryTheme(
+  repository = host.repository,
+  resources = host.resources,
+  darkTheme = darkTheme,
+  experiments = experiments,
+  facts = facts,
+  themeId = themeId,
+)
+
+/**
+ * Resolves both light and dark catalog themes together in one effect, observing
+ * [ee.schimke.livery.client.TemplateRepository.revision] and theme experiment/season schedule
+ * boundaries. Useful when a host app needs [LiveryThemeState.seedColor] before deciding dark mode.
+ */
+@androidx.compose.runtime.Composable
+fun rememberLiveryThemeState(
+  repository: ee.schimke.livery.client.TemplateRepository,
+  resources: ee.schimke.livery.compose.LiveryResources,
+  experiments: ee.schimke.livery.client.Experiments? = null,
+  facts: Map<String, String> = emptyMap(),
+  themeId: String? = null,
+): LiveryThemeState {
+  val revision by repository.revision.collectAsState()
+  val initial = androidx.compose.runtime.remember(repository, resources, facts, themeId, revision) {
+    if (experiments != null && themeId == null) LiveryThemeState()
+    else LiveryThemeState(
+      light = repository.resolveThemeNow("light", theme = themeId, facts = facts)?.let {
+        ResolvedLiveryTheme(it, resources.fontFamiliesNow(it.assets))
+      },
+      dark = repository.resolveThemeNow("dark", theme = themeId, facts = facts)?.let {
+        ResolvedLiveryTheme(it, resources.fontFamiliesNow(it.assets))
+      },
+    )
+  }
+  val state = androidx.compose.runtime.remember(repository, resources, experiments, facts, themeId) {
+    androidx.compose.runtime.mutableStateOf(initial)
+  }
+  androidx.compose.runtime.LaunchedEffect(repository, resources, experiments, facts, themeId, revision) {
+    while (true) {
+      val arm = if (themeId == null) experiments?.themeFor() else null
+      val chosen = themeId ?: arm?.theme
+      val exp = if (arm != null) mapOf(arm.experiment to arm.arm) else emptyMap()
+      val light = repository.resolveTheme("light", theme = chosen, facts = facts)?.let {
+        ResolvedLiveryTheme(it, resources.fontFamilies(it.assets), exp)
+      }
+      val dark = repository.resolveTheme("dark", theme = chosen, facts = facts)?.let {
+        ResolvedLiveryTheme(it, resources.fontFamilies(it.assets), exp)
+      }
+      state.value = LiveryThemeState(light = light, dark = dark)
+      val delayMs = if (themeId == null) experiments?.nextThemeChangeDelayMs() else null
+      if (delayMs == null) break
+      kotlinx.coroutines.delay(delayMs)
+    }
+  }
+  return state.value
+}
+
+/** [rememberLiveryThemeState] backed by [host]'s repository and resources. */
+@androidx.compose.runtime.Composable
+fun rememberLiveryThemeState(
+  host: ee.schimke.livery.compose.LiveryHost,
+  experiments: ee.schimke.livery.client.Experiments? = null,
+  facts: Map<String, String> = emptyMap(),
+  themeId: String? = null,
+): LiveryThemeState = rememberLiveryThemeState(
+  repository = host.repository,
+  resources = host.resources,
+  experiments = experiments,
+  facts = facts,
+  themeId = themeId,
+)
+
+/**
+ * Applies [theme] over the current (or provided) Material 3 [colorScheme], [shapes], and
+ * [typography]. Pass `applyColors = false` when user-selected dynamic wallpaper colours should win
+ * while still applying the theme pack's shapes and typography.
+ */
+@androidx.compose.runtime.Composable
+fun LiveryMaterialTheme(
+  theme: ResolvedLiveryTheme?,
+  colorScheme: ColorScheme = androidx.compose.material3.MaterialTheme.colorScheme,
+  shapes: androidx.compose.material3.Shapes = androidx.compose.material3.MaterialTheme.shapes,
+  typography: androidx.compose.material3.Typography = androidx.compose.material3.MaterialTheme.typography,
+  applyColors: Boolean = true,
+  surfaceIsCard: Boolean = false,
+  fallbackHeadingFont: androidx.compose.ui.text.font.FontFamily? = null,
+  content: @Composable () -> Unit,
+) {
+  val themedColors = androidx.compose.runtime.remember(colorScheme, theme, applyColors, surfaceIsCard) {
+    if (applyColors && theme != null) theme.applyTo(colorScheme, surfaceIsCard = surfaceIsCard) else colorScheme
+  }
+  val themedShapes = androidx.compose.runtime.remember(shapes, theme) {
+    theme?.applyTo(shapes) ?: shapes
+  }
+  val themedTypography = androidx.compose.runtime.remember(typography, theme, fallbackHeadingFont) {
+    when {
+      theme != null -> theme.applyTo(typography, fallbackHeadingFont = fallbackHeadingFont)
+      fallbackHeadingFont != null -> typography.withHeadingFont(fallbackHeadingFont)
+      else -> typography
+    }
+  }
+  androidx.compose.material3.MaterialTheme(
+    colorScheme = themedColors,
+    shapes = themedShapes,
+    typography = themedTypography,
+    content = content,
+  )
+}
+
+/**
+ * Resolves the active Livery theme from [repository] and [resources] for [darkTheme] and wraps
+ * [content] in a Material 3 theme overlaid with its colours, shapes, and typography.
+ */
+@androidx.compose.runtime.Composable
+fun LiveryMaterialTheme(
+  repository: ee.schimke.livery.client.TemplateRepository,
+  resources: ee.schimke.livery.compose.LiveryResources,
+  darkTheme: Boolean = androidx.compose.foundation.isSystemInDarkTheme(),
+  experiments: ee.schimke.livery.client.Experiments? = null,
+  facts: Map<String, String> = emptyMap(),
+  themeId: String? = null,
+  colorScheme: ColorScheme = androidx.compose.material3.MaterialTheme.colorScheme,
+  shapes: androidx.compose.material3.Shapes = androidx.compose.material3.MaterialTheme.shapes,
+  typography: androidx.compose.material3.Typography = androidx.compose.material3.MaterialTheme.typography,
+  applyColors: Boolean = true,
+  surfaceIsCard: Boolean = false,
+  fallbackHeadingFont: androidx.compose.ui.text.font.FontFamily? = null,
+  content: @Composable () -> Unit,
+) {
+  val resolved = rememberLiveryTheme(
+    repository = repository,
+    resources = resources,
+    darkTheme = darkTheme,
+    experiments = experiments,
+    facts = facts,
+    themeId = themeId,
+  )
+  LiveryMaterialTheme(
+    theme = resolved,
+    colorScheme = colorScheme,
+    shapes = shapes,
+    typography = typography,
+    applyColors = applyColors,
+    surfaceIsCard = surfaceIsCard,
+    fallbackHeadingFont = fallbackHeadingFont,
+    content = content,
+  )
+}
+
+/** [LiveryMaterialTheme] backed by [host]'s repository and resources. */
+@androidx.compose.runtime.Composable
+fun LiveryMaterialTheme(
+  host: ee.schimke.livery.compose.LiveryHost,
+  darkTheme: Boolean = androidx.compose.foundation.isSystemInDarkTheme(),
+  experiments: ee.schimke.livery.client.Experiments? = null,
+  facts: Map<String, String> = emptyMap(),
+  themeId: String? = null,
+  colorScheme: ColorScheme = androidx.compose.material3.MaterialTheme.colorScheme,
+  shapes: androidx.compose.material3.Shapes = androidx.compose.material3.MaterialTheme.shapes,
+  typography: androidx.compose.material3.Typography = androidx.compose.material3.MaterialTheme.typography,
+  applyColors: Boolean = true,
+  surfaceIsCard: Boolean = false,
+  fallbackHeadingFont: androidx.compose.ui.text.font.FontFamily? = null,
+  content: @Composable () -> Unit,
+) = LiveryMaterialTheme(
+  repository = host.repository,
+  resources = host.resources,
+  darkTheme = darkTheme,
+  experiments = experiments,
+  facts = facts,
+  themeId = themeId,
+  colorScheme = colorScheme,
+  shapes = shapes,
+  typography = typography,
+  applyColors = applyColors,
+  surfaceIsCard = surfaceIsCard,
+  fallbackHeadingFont = fallbackHeadingFont,
+  content = content,
+)

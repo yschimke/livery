@@ -91,4 +91,38 @@ class LiveryMaterialThemeTest {
     assertEquals(androidx.compose.ui.text.font.FontFamily.Serif, themedType.bodyLarge.fontFamily)
     assertEquals(androidx.compose.ui.text.font.FontFamily.Serif, themedType.labelMedium.fontFamily)
   }
+
+  @Test fun liveryThemeStateAndHeadingFontFallback() {
+    val lightPack = ee.schimke.livery.protocol.ThemePack(
+      id = "brand-light",
+      title = "Brand Light",
+      mode = "light",
+      values = mapOf(ThemeRoles.PRIMARY to NamedValue.Color(0xFF6750A4)),
+    )
+    val darkPack = ee.schimke.livery.protocol.ThemePack(
+      id = "brand-dark",
+      title = "Brand Dark",
+      mode = "dark",
+      values = mapOf(ThemeRoles.PRIMARY to NamedValue.Color(0xFFD0BCFF)),
+    )
+    val light = ResolvedLiveryTheme(ee.schimke.livery.client.LoadedTheme(lightPack, Bindings(lightPack.values)))
+    val dark = ResolvedLiveryTheme(
+      ee.schimke.livery.client.LoadedTheme(darkPack, Bindings(darkPack.values)),
+      experiments = mapOf("halloween_2026" to "on"),
+    )
+    val state = LiveryThemeState(light = light, dark = dark)
+    assertEquals(Color(0xFF6750A4), state.seedColor)
+    assertEquals(light, state.forMode(darkTheme = false))
+    assertEquals(dark, state.forMode(darkTheme = true))
+    assertEquals(true, state.isFromExperiment)
+
+    // When a pack omits theme.font.display, fallbackHeadingFont applies to headings only.
+    val baseType = androidx.compose.material3.Typography()
+    val withFallback = light.applyTo(baseType, fallbackHeadingFont = androidx.compose.ui.text.font.FontFamily.Monospace)
+    assertEquals(androidx.compose.ui.text.font.FontFamily.Monospace, withFallback.displayLarge.fontFamily)
+    assertEquals(androidx.compose.ui.text.font.FontFamily.Monospace, withFallback.headlineSmall.fontFamily)
+    assertEquals(androidx.compose.ui.text.font.FontFamily.Monospace, withFallback.titleMedium.fontFamily)
+    assertEquals(baseType.bodyLarge.fontFamily, withFallback.bodyLarge.fontFamily)
+    assertEquals(baseType.labelMedium.fontFamily, withFallback.labelMedium.fontFamily)
+  }
 }

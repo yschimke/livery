@@ -30,6 +30,7 @@ kotlin {
       api(libs.cmp.material3)
       // Material 3's stable line predates Compose 1.12: hold the graph to the Compose Livery builds on.
       api(libs.cmp.ui)
+      implementation(libs.cmp.foundation)
     }
     commonTest.dependencies { implementation(kotlin("test")) }
   }
