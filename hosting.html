@@ -202,6 +202,23 @@ capture entry point then writes one tree per catalog, <code>&lt;out&gt;/&lt;name
 Anything the repository downloads replaces it. A remote source is optional: an app can start with
 only the baked catalog and add hosting later. Elsewhere, write a <code>livery build</code> output into the
 app's resources and pass a <code>TemplateRepository.Bundled(manifest, read)</code>.</p>
+<h2 id="memory-pressure">Memory pressure<a class="headerlink" href="#memory-pressure" title="Permanent link">#</a></h2>
+<p><code>TemplateRepository</code> keeps the parsed manifest and a bounded set of memoized document bytes
+(<code>memoizedDocuments</code>, 16 by default) in memory so repeat reads and plans do not hit disk. When the
+host OS signals memory pressure — such as Android's <code>ComponentCallbacks2.onTrimMemory</code>
+(<code>TRIM_MEMORY_UI_HIDDEN</code> or <code>TRIM_MEMORY_BACKGROUND</code>) — call the suspending <code>releaseMemory()</code> from
+an application coroutine scope:</p>
+<pre><code class="language-kotlin">override fun onTrimMemory(level: Int) {
+  super.onTrimMemory(level)
+  if (level &gt;= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+    appScope.launch { repository.releaseMemory() }
+  }
+}
+</code></pre>
+<p><code>releaseMemory()</code> clears only those rebuildable in-memory caches (the parsed manifest and memoized
+document bytes). Persisted storage (<code>kv</code> and <code>blobs</code>), any in-flight refresh, and
+<code>repository.revision</code> are left untouched; subsequent reads reload from disk on demand without
+causing slots to replan.</p>
     <p class="edit"><a href="https://github.com/yschimke/livery/blob/main/site/pages/hosting.md">Edit this page</a></p>
   </main>
 </div>
