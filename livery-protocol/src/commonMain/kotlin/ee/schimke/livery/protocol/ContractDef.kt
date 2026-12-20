@@ -406,6 +406,15 @@ object ThemeRoles {
   const val SURFACE_CONTAINER_LOW: String = "theme.surfaceContainerLow"
   const val SURFACE_CONTAINER_LOWEST: String = "theme.surfaceContainerLowest"
 
+  const val SHAPE_EXTRA_SMALL: String = "theme.shape.extraSmall"
+  const val SHAPE_SMALL: String = "theme.shape.small"
+  const val SHAPE_MEDIUM: String = "theme.shape.medium"
+  const val SHAPE_LARGE: String = "theme.shape.large"
+  const val SHAPE_EXTRA_LARGE: String = "theme.shape.extraLarge"
+
+  const val FONT_DISPLAY: String = "theme.font.display"
+  const val FONT_BODY: String = "theme.font.body"
+
   /** A small set most card designs need: accents, a surface to draw on and text on it. */
   val CORE: List<String> = listOf(PRIMARY, ON_PRIMARY, SECONDARY, TERTIARY, SURFACE, ON_SURFACE, ON_SURFACE_VARIANT)
 
@@ -421,6 +430,12 @@ object ThemeRoles {
       SURFACE_BRIGHT, SURFACE_DIM, SURFACE_CONTAINER, SURFACE_CONTAINER_HIGH, SURFACE_CONTAINER_HIGHEST,
       SURFACE_CONTAINER_LOW, SURFACE_CONTAINER_LOWEST,
     )
+
+  /** Material 3 shape corner-radius roles (in dp). */
+  val SHAPES: List<String> = listOf(SHAPE_EXTRA_SMALL, SHAPE_SMALL, SHAPE_MEDIUM, SHAPE_LARGE, SHAPE_EXTRA_LARGE)
+
+  /** Material 3 typography font-family roles. */
+  val FONTS: List<String> = listOf(FONT_DISPLAY, FONT_BODY)
 
   /** `theme.primary` → `primary`. */
   fun roleOf(name: String): String = name.removePrefix(PREFIX)

@@ -482,6 +482,7 @@ object CompatibilityCheck {
         val parts = buildList {
           if (arm.designs.isNotEmpty()) add(arm.designs.entries.joinToString { "${it.key} -> ${it.value}" })
           if (arm.variants.isNotEmpty()) add(arm.variants.entries.joinToString { "${it.key} -> variant ${it.value}" })
+          arm.theme?.let { add("theme -> $it") }
         }
         add("arm ${arm.id} (weight ${arm.weight})" + if (parts.isEmpty()) "" else ": ${parts.joinToString("; ")}")
       }

@@ -233,12 +233,18 @@ class CatalogBuilder(
       }
 
     contracts.groupBy { it.ref to it.minor }.filter { it.value.size > 1 }.forEach { problems += "duplicate contract ${it.key}" }
-    // A theme pack recolours a design: it names theme roles only, never a contract's data (PROTOCOL.md §4.2).
+    // A theme pack recolours a design or host Material 3 theme: it names theme roles only, never a contract's data (PROTOCOL.md §4.2).
     themes.groupBy { it.id }.filter { it.value.size > 1 }.forEach { problems += "duplicate theme pack ${it.key}" }
-    for (t in themes) {
+    val resolvedThemes = themes.map { t ->
       if (t.mode != "light" && t.mode != "dark") problems += "theme pack ${t.id}: mode '${t.mode}' is not light or dark"
       t.values.keys.filterNot { it.startsWith(ThemeRoles.PREFIX) && it.length > ThemeRoles.PREFIX.length }
         .forEach { problems += "theme pack ${t.id}: '$it' is not a theme role (${ThemeRoles.PREFIX}<role>)" }
+      val valueFonts = listOf(ThemeRoles.FONT_DISPLAY, ThemeRoles.FONT_BODY)
+        .mapNotNull { (t.values[it] as? ee.schimke.livery.protocol.NamedValue.Str)?.value?.takeIf(String::isNotBlank) }
+      val families = (t.fonts + valueFonts).distinct()
+      val matchedAssets = fonts.filter { f -> families.any { fam -> f.font?.family.equals(fam, ignoreCase = true) } }.map { it.sha256 }
+      val allAssets = (t.assets + matchedAssets).distinct().sorted()
+      t.copy(fonts = families, assets = allAssets)
     }
     for (c in contracts) ContractEvolution.problems(c).forEach { problems += "contract ${c.ref}.${c.minor}: $it" }
     for (c in contracts) for ((n, a) in c.actions) ActionGate.declarationProblems(n, a).forEach { problems += "contract ${c.ref}.${c.minor}: $it" }
@@ -352,7 +358,7 @@ class CatalogBuilder(
       }
     }
 
-    problems += Seasons.problems(seasons, designs)
+    problems += Seasons.problems(seasons, designs, resolvedThemes)
     // Seasons first: a season replaces a design under test while it runs.
     val experiments = seasons.mapNotNull { runCatching { Seasons.experiment(it) }.getOrNull() } + authored
     experiments.groupBy { it.id }.filter { it.value.size > 1 }.forEach { problems += "duplicate experiment or season ${it.key}" }
@@ -375,6 +381,11 @@ class CatalogBuilder(
         for ((ref, variant) in arm.variants) {
           if (designs.none { it.contract == ref && it.variant == variant && !it.revoked }) {
             problems += "experiment ${e.id} arm ${arm.id}: no design for $ref has variant '$variant'"
+          }
+        }
+        arm.theme?.let { themeRef ->
+          if (resolvedThemes.none { it.id == themeRef || it.group == themeRef }) {
+            problems += "experiment ${e.id} arm ${arm.id}: unknown theme '$themeRef'"
           }
         }
       }
@@ -423,7 +434,7 @@ class CatalogBuilder(
       contracts = contracts,
       designs = designs,
       templates = templates,
-      themes = themes,
+      themes = resolvedThemes,
       placements = placements,
       experiments = experiments,
       assetBase = if (layout is Layout.GitHubRelease) layout.downloadBase else "assets/",

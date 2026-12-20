@@ -26,6 +26,7 @@ kotlin {
   sourceSets {
     commonMain.dependencies {
       api(project(":livery-client"))
+      api(project(":livery-compose"))
       api(libs.cmp.material3)
       // Material 3's stable line predates Compose 1.12: hold the graph to the Compose Livery builds on.
       api(libs.cmp.ui)

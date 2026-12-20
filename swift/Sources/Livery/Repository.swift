@@ -49,6 +49,14 @@ public struct LoadedTemplate: Sendable {
   }
 }
 
+/// A resolved theme pack with its catalog font assets, ready for host theming or template bindings.
+public struct LoadedTheme: Sendable {
+  public var pack: ThemePack
+  public var assets: [AssetEntry]
+  public var bindings: [String: NamedValue] { pack.values }
+  public init(pack: ThemePack, assets: [AssetEntry] = []) { self.pack = pack; self.assets = assets }
+}
+
 public struct DesignSummary: Sendable {
   public var design: Design
   public var previews: [(preview: Preview, url: String)]
@@ -388,6 +396,41 @@ public actor TemplateRepository {
     return await bundled?.read(sha256)
   }
 
+  /// Resolves a theme pack for `mode` ("light" or "dark"), matching `theme` (id or group) when
+  /// given (allowing `automatic == false` packs such as seasonal themes), or the best matching
+  /// automatic theme for `facts`.
+  public func resolveTheme(mode: String, theme: String? = nil, facts: [String: String] = [:]) async -> LoadedTheme? {
+    guard let m = await current() else { return nil }
+    let named = theme != nil
+    let candidates = m.themes.filter { t in
+      guard t.mode == mode else { return false }
+      if let theme { return t.id == theme || t.group == theme }
+      return t.automatic
+    }
+    let ranked: [(pack: ThemePack, rank: AudienceRank?)] = candidates.compactMap { t in
+      if t.audience.isEmpty { return (t, nil) }
+      guard let r = t.audienceRank(facts) else { return nil }
+      return (t, r)
+    }
+    let best = ranked.sorted { a, b in
+      switch (a.rank, b.rank) {
+      case (let ra?, let rb?):
+        if ra != rb { return ra > rb }
+      case (_?, nil): return true
+      case (nil, _?): return false
+      case (nil, nil): break
+      }
+      if named {
+        let aExact = a.pack.id == theme, bExact = b.pack.id == theme
+        if aExact != bExact { return aExact }
+      }
+      return a.pack.id < b.pack.id
+    }.first?.pack
+    guard let pack = best else { return nil }
+    let assets = pack.assets.compactMap { m.asset($0) }
+    return LoadedTheme(pack: pack, assets: assets)
+  }
+
   public func retained() async -> Set<String> {
     _ = await manifest()
     let manifests = [current, preparing].compactMap { $0 }
@@ -395,7 +438,8 @@ public actor TemplateRepository {
     let es = manifests.flatMap { m in
       m.designs.filter { $0.install == .always || installed.contains($0.id) }.flatMap { entries(m, $0.id) }
     }
-    return Set(es.map(\.sha256) + es.flatMap(\.assets))
+    let themeAssets = manifests.flatMap { m in m.themes.flatMap(\.assets) }
+    return Set(es.map(\.sha256) + es.flatMap(\.assets) + themeAssets)
   }
 
   /// Deletes blobs this repository downloaded that no `Always` or installed design needs.
@@ -418,6 +462,13 @@ public actor TemplateRepository {
     var complete = true
     for d in m.designs where !d.revoked && (d.install == .always || installed.contains(d.id)) {
       for e in entries(m, d.id) { if await obtain(m, e) == nil { complete = false } }
+    }
+    for t in m.themes {
+      for sha in t.assets {
+        if await blobs.get(sha) != nil { continue }
+        guard let a = m.asset(sha) else { complete = false; continue }
+        if await fetchVerified(ResourceURLs.resolve(source.manifestURL, m.assetBase + a.fileName), a.sha256, a.bytes) == nil { complete = false }
+      }
     }
     return complete
   }

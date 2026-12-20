@@ -142,9 +142,10 @@ public struct DesignOptOut: Equatable, Sendable {
   public var experiments: Set<String>
   public var variants: Set<String>
   public var designs: Set<String>
+  public var themes: Set<String>
 
-  public init(experiments: Set<String> = [], variants: Set<String> = [], designs: Set<String> = []) {
-    self.experiments = experiments; self.variants = variants; self.designs = designs
+  public init(experiments: Set<String> = [], variants: Set<String> = [], designs: Set<String> = [], themes: Set<String> = []) {
+    self.experiments = experiments; self.variants = variants; self.designs = designs; self.themes = themes
   }
 
   public func excludes(_ experimentId: String, arm: Arm, contract: String, designVariant: (String) -> String? = { _ in nil }) -> Bool {
@@ -157,7 +158,37 @@ public struct DesignOptOut: Equatable, Sendable {
     return false
   }
 
+  public func excludesTheme(_ experimentId: String, arm: Arm) -> Bool {
+    if experiments.contains(experimentId) { return true }
+    if let t = arm.theme, themes.contains(t) { return true }
+    return false
+  }
+
   public static let none = DesignOptOut()
+}
+
+/// A user's arm of a season or experiment over the host app's theme (`ThemePack` id or group).
+public struct ThemeArm: Equatable, Sendable {
+  public var experiment: String
+  public var arm: String
+  public var theme: String?
+
+  public init(experiment: String, arm: String, theme: String? = nil) {
+    self.experiment = experiment; self.arm = arm; self.theme = theme
+  }
+
+  public static func choose(_ experiments: [Experiment], context: DecisionContext,
+                            optOut: DesignOptOut = .none,
+                            assign: (Experiment) async -> String?) async -> ThemeArm? {
+    for e in experiments {
+      guard e.arms.contains(where: { $0.theme != nil }), LocalBucketing.running(e, context) else { continue }
+      if optOut.experiments.contains(e.id) { continue }
+      guard let id = await assign(e), let arm = e.arms.first(where: { $0.id == id }) else { continue }
+      if optOut.excludesTheme(e.id, arm: arm) { continue }
+      return ThemeArm(experiment: e.id, arm: arm.id, theme: arm.theme)
+    }
+    return nil
+  }
 }
 
 /// A user's arm of an experiment over a contract's design or variant (§8.1). When both `designId`
@@ -223,6 +254,14 @@ public final class Experiments: @unchecked Sendable {
     let experiments = m?.experiments ?? []
     return await DesignArm.choose(experiments, contract: contract, context: ctx, optOut: excluded,
                                   designVariant: { id in m?.design(id)?.variant }) { await self.armOf($0, ctx) }
+  }
+
+  /// The user's active theme arm (from a running season or experiment whose arm names a `theme`), or nil.
+  public func themeFor() async -> ThemeArm? {
+    let ctx = await context()
+    let excluded = await optOut()
+    let experiments = await manifest()?.experiments ?? []
+    return await ThemeArm.choose(experiments, context: ctx, optOut: excluded) { await self.armOf($0, ctx) }
   }
 
   /// Whether the user explicitly opted out of `designId` (e.g. a design picked by a variant arm).

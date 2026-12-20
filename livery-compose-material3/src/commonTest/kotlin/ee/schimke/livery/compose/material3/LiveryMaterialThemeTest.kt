@@ -65,4 +65,30 @@ class LiveryMaterialThemeTest {
     val themed = base.withLiveryTheme(Bindings(mapOf(ThemeRoles.PRIMARY to NamedValue.Str("not a colour"))))
     assertEquals(base.toLiveryTheme(), themed.toLiveryTheme())
   }
+
+  @Test fun shapesAndTypographyOverlayFromThemePack() {
+    val halloween = Bindings(
+      mapOf(
+        ThemeRoles.PRIMARY to NamedValue.Color(0xFFFF6D00),
+        ThemeRoles.SHAPE_MEDIUM to NamedValue.F(2f),
+        ThemeRoles.SHAPE_LARGE to NamedValue.I(0),
+        ThemeRoles.FONT_DISPLAY to NamedValue.Str("Creepster"),
+        ThemeRoles.FONT_BODY to NamedValue.Str("serif"),
+      ),
+    )
+    val baseShapes = androidx.compose.material3.Shapes()
+    val themedShapes = baseShapes.withLiveryTheme(halloween)
+    assertEquals(androidx.compose.foundation.shape.RoundedCornerShape(androidx.compose.ui.unit.Dp(2f)), themedShapes.medium)
+    assertEquals(androidx.compose.foundation.shape.RoundedCornerShape(androidx.compose.ui.unit.Dp(0f)), themedShapes.large)
+    assertEquals(baseShapes.small, themedShapes.small)
+
+    val customDisplay = androidx.compose.ui.text.font.FontFamily.Cursive
+    val baseType = androidx.compose.material3.Typography()
+    val themedType = baseType.withLiveryTheme(halloween, fonts = mapOf("creepster" to customDisplay))
+    assertEquals(customDisplay, themedType.displayLarge.fontFamily)
+    assertEquals(customDisplay, themedType.headlineMedium.fontFamily)
+    assertEquals(customDisplay, themedType.titleSmall.fontFamily)
+    assertEquals(androidx.compose.ui.text.font.FontFamily.Serif, themedType.bodyLarge.fontFamily)
+    assertEquals(androidx.compose.ui.text.font.FontFamily.Serif, themedType.labelMedium.fontFamily)
+  }
 }

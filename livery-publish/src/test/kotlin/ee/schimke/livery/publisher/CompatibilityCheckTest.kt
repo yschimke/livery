@@ -226,4 +226,42 @@ class CompatibilityCheckTest {
     assertEquals("inactive", afterAvail.state)
     assertTrue(afterAvail.filters.any { "arm promo_exp/on" in it && "ended 2026-12-01..2026-12-15" in it }, afterAvail.toString())
   }
+
+  @Test fun seasonalThemePackBuildsWithoutBumpingMinClient() {
+    val new = copy()
+    File(new, "themes").mkdirs()
+    File(new, "themes/halloween-dark.json").writeText(
+      """
+      {
+        "id": "halloween-dark",
+        "title": "Halloween Dark",
+        "mode": "dark",
+        "group": "halloween",
+        "automatic": false,
+        "values": {
+          "theme.primary": { "type": "color", "argb": 4294929664 },
+          "theme.shape.medium": { "type": "float", "value": 2.0 },
+          "theme.font.display": { "type": "string", "value": "serif" }
+        }
+      }
+      """.trimIndent(),
+    )
+    File(new, "seasons").mkdirs()
+    File(new, "seasons/halloween.json").writeText(
+      """
+      {
+        "id": "halloween_2026",
+        "start": "2026-10-25",
+        "end": "2026-11-02",
+        "theme": "halloween"
+      }
+      """.trimIndent(),
+    )
+    val c = CompatibilityCheck.compareTrees(new, sample, "main", nowEpochMs = Seasons.instant("2026-10-31"))
+    assertTrue(c.report.ok, c.report.problems.toString())
+    // Additive theme pack + Arm.theme do not raise minClient for legacy clients.
+    assertEquals(c.before!!.manifest.minClient, c.after!!.manifest.minClient)
+    val expReport = c.report.experiments.single { it.id == "halloween_2026" }
+    assertTrue(expReport.changes.any { "theme -> halloween" in it }, expReport.toString())
+  }
 }
