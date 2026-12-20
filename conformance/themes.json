@@ -1,0 +1,165 @@
+{
+  "manifest": {
+    "catalog": "themes-conformance",
+    "serial": 1,
+    "generatedAtEpochMs": 0,
+    "expiresAtEpochMs": 10000,
+    "themes": [
+      {
+        "id": "default-light",
+        "title": "Default Light",
+        "mode": "light",
+        "values": {
+          "theme.primary": {
+            "type": "color",
+            "argb": 4284960932
+          }
+        }
+      },
+      {
+        "id": "default-dark",
+        "title": "Default Dark",
+        "mode": "dark",
+        "values": {
+          "theme.primary": {
+            "type": "color",
+            "argb": 4291869951
+          }
+        }
+      },
+      {
+        "id": "am-dark",
+        "title": "Android Makers Dark",
+        "mode": "dark",
+        "audience": [
+          {
+            "match": {
+              "conference": "androidmakers*"
+            },
+            "priority": 1
+          }
+        ],
+        "values": {
+          "theme.primary": {
+            "type": "color",
+            "argb": 4278222848
+          }
+        }
+      },
+      {
+        "id": "halloween-light",
+        "title": "Halloween Light",
+        "mode": "light",
+        "group": "halloween",
+        "automatic": false,
+        "values": {
+          "theme.primary": {
+            "type": "color",
+            "argb": 4294929664
+          }
+        }
+      },
+      {
+        "id": "halloween-dark",
+        "title": "Halloween Dark",
+        "mode": "dark",
+        "group": "halloween",
+        "automatic": false,
+        "values": {
+          "theme.primary": {
+            "type": "color",
+            "argb": 4294929664
+          }
+        }
+      },
+      {
+        "id": "spooky-dark-only",
+        "title": "Spooky Dark Only",
+        "mode": "dark",
+        "group": "spooky",
+        "automatic": false,
+        "values": {
+          "theme.primary": {
+            "type": "color",
+            "argb": 4294929664
+          }
+        }
+      },
+      {
+        "id": "a-winter",
+        "title": "Winter Group",
+        "mode": "light",
+        "group": "winter",
+        "automatic": false,
+        "values": {
+          "theme.primary": {
+            "type": "color",
+            "argb": 4278229503
+          }
+        }
+      },
+      {
+        "id": "winter",
+        "title": "Winter Exact",
+        "mode": "light",
+        "automatic": false,
+        "values": {
+          "theme.primary": {
+            "type": "color",
+            "argb": 4278238420
+          }
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "automatic light",
+      "mode": "light",
+      "expect": "default-light"
+    },
+    {
+      "name": "automatic dark general",
+      "mode": "dark",
+      "expect": "default-dark"
+    },
+    {
+      "name": "automatic dark audience targeted",
+      "mode": "dark",
+      "facts": {
+        "conference": "androidmakers-2026"
+      },
+      "expect": "am-dark"
+    },
+    {
+      "name": "named group light",
+      "mode": "light",
+      "theme": "halloween",
+      "expect": "halloween-light"
+    },
+    {
+      "name": "named group dark",
+      "mode": "dark",
+      "theme": "halloween",
+      "expect": "halloween-dark"
+    },
+    {
+      "name": "named group missing mode returns null",
+      "mode": "light",
+      "theme": "spooky",
+      "expect": null
+    },
+    {
+      "name": "exact id beats alphabetically earlier group",
+      "mode": "light",
+      "theme": "winter",
+      "expect": "winter"
+    },
+    {
+      "name": "unknown theme returns null",
+      "mode": "dark",
+      "theme": "missing",
+      "expect": null
+    }
+  ]
+}

@@ -680,6 +680,7 @@ level: a client that ignores them draws what it did before.
 | `actions.json` | §7, §7.1: a contract's actions (`set`s among them) and emitted arguments, and the arguments its event carries or why it is dropped |
 | `screens.json` | §8.2: screen placements, a requested presentation and depth, and the presentation used or why the screen is refused |
 | `design-arms.json` | §8.1: experiments with design arms, and per contract and user the design arm (experiment, arm, design or none) or `null` |
+| `themes.json` | §4.2: theme pack resolution across mode, named id/group tie-breaking, audience priority, and automatic filtering |
 | `cel.json` | §9: Livery's CEL subset: expressions over one `value` and `context`, and the result, `none`, an error, or a refusal to compile. Written by hand from CEL's definition, not generated; `livery-projection` runs it |
 
 The Kotlin client writes them (`./gradlew :livery-client:jvmTest -Plivery.conformance.update=true`)

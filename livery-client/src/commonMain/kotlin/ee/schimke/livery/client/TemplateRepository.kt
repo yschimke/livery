@@ -622,14 +622,20 @@ class TemplateRepository(
     theme: String?,
     facts: Map<String, String>,
   ): LoadedTheme? {
+    fun order(list: List<ee.schimke.livery.protocol.ThemePack>): ee.schimke.livery.protocol.ThemePack? =
+      list.minWithOrNull(
+        compareBy<ee.schimke.livery.protocol.ThemePack> { if (theme != null && it.id == theme) 0 else 1 }
+          .thenBy { it.id },
+      )
+
     fun pick(pool: List<ee.schimke.livery.protocol.ThemePack>): ee.schimke.livery.protocol.ThemePack? {
       if (pool.isEmpty()) return null
       val (targeted, general) = pool.partition { it.audience.isNotEmpty() }
       val ranked = targeted.mapNotNull { t -> t.audienceRank(facts)?.let { t to it } }
       ranked.maxOfOrNull { it.second }?.let { top ->
-        ranked.filter { it.second == top }.minByOrNull { it.first.id }?.first?.let { return it }
+        order(ranked.filter { it.second == top }.map { it.first })?.let { return it }
       }
-      return general.minByOrNull { it.id }
+      return order(general)
     }
     val candidates = if (theme != null) {
       manifest.themes.filter { it.mode == mode && (it.id == theme || it.group == theme) }
