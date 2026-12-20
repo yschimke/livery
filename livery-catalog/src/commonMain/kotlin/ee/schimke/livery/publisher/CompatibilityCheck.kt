@@ -393,11 +393,38 @@ object CompatibilityCheck {
         val end = p.endEpochMs
         val started = start == null || nowEpochMs >= start
         val ended = end != null && nowEpochMs >= end
-        val running = started && !ended
+        val armRef = p.arm
+        var armRunning = true
+        val armDetails = buildList {
+          if (armRef != null) {
+            val exp = manifest.experiments.firstOrNull { it.id == armRef.experiment }
+            if (exp == null) {
+              armRunning = false
+              add("unknown experiment ${armRef.experiment}")
+            } else {
+              val expStart = exp.startEpochMs
+              val expEnd = exp.endEpochMs
+              val expStarted = expStart == null || nowEpochMs >= expStart
+              val expEnded = expEnd != null && nowEpochMs >= expEnd
+              val armWeight = exp.arms.firstOrNull { it.id == armRef.arm }?.weight ?: 0
+              armRunning = expStarted && !expEnded && exp.allocationBasisPoints > 0 && armWeight > 0
+              val expParts = buildList {
+                window(expStart, expEnd)?.let { w -> add(if (!expStarted) "scheduled $w" else if (expEnded) "ended $w" else w) }
+                if (exp.allocationBasisPoints == 0) add("0% allocation")
+                else if (exp.allocationBasisPoints < 10_000) add("${exp.allocationBasisPoints / 100.0}%")
+                if (armWeight <= 0) add("0 weight")
+                addAll(formatConditions(exp.conditions))
+              }
+              add("arm ${armRef.experiment}/${armRef.arm}" + if (expParts.isEmpty()) "" else " (${expParts.joinToString(", ")})")
+            }
+          }
+        }
+        val running = started && !ended && armRunning
         val win = window(start, end)
         val conds = formatConditions(p.conditions)
         val details = buildList {
           win?.let { w -> add(if (!started) "scheduled $w" else if (ended) "ended $w" else w) }
+          addAll(armDetails)
           addAll(conds)
         }
         val label = "placement ${p.placement}" + if (details.isEmpty()) "" else ": ${details.joinToString(", ")}"

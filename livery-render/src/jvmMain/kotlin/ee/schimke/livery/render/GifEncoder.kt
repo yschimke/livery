@@ -21,17 +21,21 @@ object GifEncoder {
     val out = ByteArrayOutputStream()
     val writer = ImageIO.getImageWritersByFormatName("gif").asSequence().firstOrNull()
       ?: error("no GIF ImageWriter available on this JVM")
+    val decoded = pngFrames.mapIndexed { index, png ->
+      ImageIO.read(ByteArrayInputStream(png.toByteArray()))
+        ?: error("failed to decode PNG frame $index")
+    }
+    val canvasW = decoded.maxOf { it.width }
+    val canvasH = decoded.maxOf { it.height }
     ImageIO.createImageOutputStream(out).use { ios ->
       writer.output = ios
       val param = writer.defaultWriteParam
       writer.prepareWriteSequence(null)
-      for ((index, png) in pngFrames.withIndex()) {
-        val raw = ImageIO.read(ByteArrayInputStream(png.toByteArray()))
-          ?: error("failed to decode PNG frame $index")
-        val rgb = BufferedImage(raw.width, raw.height, BufferedImage.TYPE_INT_RGB).apply {
+      for ((index, raw) in decoded.withIndex()) {
+        val rgb = BufferedImage(canvasW, canvasH, BufferedImage.TYPE_INT_RGB).apply {
           val g = createGraphics()
           g.color = Color.WHITE
-          g.fillRect(0, 0, raw.width, raw.height)
+          g.fillRect(0, 0, canvasW, canvasH)
           g.drawImage(raw, 0, 0, null)
           g.dispose()
         }
