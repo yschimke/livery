@@ -76,12 +76,42 @@ class FirstAssigner(private val assigners: List<ExperimentAssigner>) : Experimen
  * A host that never reports impressions (a launcher or Wear widget) calls [exposed] when it knows
  * the user saw the plan.
  */
+/**
+ * Seasons, experiments, variants or designs the user turned off (from app Settings or an
+ * in-template dismiss action). Checked locally in [Experiments]; nothing leaves the device.
+ */
+data class DesignOptOut(
+  val experiments: Set<String> = emptySet(),
+  val variants: Set<String> = emptySet(),
+  val designs: Set<String> = emptySet(),
+) {
+  fun excludes(
+    experimentId: String,
+    arm: Arm,
+    contract: String,
+    designVariant: (String) -> String? = { null },
+  ): Boolean {
+    if (experimentId in experiments) return true
+    arm.designs[contract]?.let { id ->
+      if (id in designs) return true
+      if (designVariant(id)?.let { it in variants } == true) return true
+    }
+    if (arm.variants[contract]?.let { it in variants } == true) return true
+    return false
+  }
+
+  companion object {
+    val NONE: DesignOptOut = DesignOptOut()
+  }
+}
+
 @OptIn(ExperimentalAtomicApi::class)
 class Experiments(
   private val manifest: suspend () -> Manifest?,
   private val context: suspend () -> DecisionContext,
   private val assigner: ExperimentAssigner = LocalBucketing,
   private val events: EventSink = EventSink { },
+  private val optOut: suspend () -> DesignOptOut = { DesignOptOut.NONE },
 ) {
   private val exposed = AtomicReference(emptySet<Pair<String, String>>())
 
@@ -105,17 +135,28 @@ class Experiments(
    */
   suspend fun designFor(contract: String): DesignArm? {
     val ctx = context()
-    return designArm(manifest()?.experiments.orEmpty(), contract, ctx) { e -> armOf(e, ctx)?.id }
+    val excluded = optOut()
+    val m = manifest()
+    return designArm(
+      experiments = m?.experiments.orEmpty(),
+      contract = contract,
+      context = ctx,
+      optOut = excluded,
+      designVariant = { id -> m?.design(id)?.variant },
+    ) { e -> armOf(e, ctx)?.id }
   }
+
+  /** Whether the user explicitly opted out of [designId] (e.g. a design picked by a variant arm). */
+  internal suspend fun isDesignOptedOut(designId: String): Boolean = designId in optOut().designs
 
   /**
    * The next time [designFor] for [contract] may answer differently as time passes: the earliest start or end, after now, of an
-   * experiment with an arm that names a design for it; null when none is due. What a plan remembered with its arm holds until.
+   * experiment with an arm that names a design or variant for it; null when none is due. What a plan remembered with its arm holds until.
    */
   internal suspend fun changesAfter(contract: String): Long? {
     val now = context().nowEpochMs
     return manifest()?.experiments.orEmpty()
-      .filter { e -> e.arms.any { contract in it.designs } }
+      .filter { e -> e.arms.any { contract in it.designs || contract in it.variants } }
       .flatMap { listOfNotNull(it.startEpochMs, it.endEpochMs) }
       .filter { it > now }
       .minOrNull()
@@ -140,28 +181,39 @@ class Experiments(
 }
 
 /**
- * A user's arm of an experiment over a contract's design. [designId] is the design the arm picks,
- * or null for an arm that picks none (a control): that user draws the usual choice, and still
- * carries the arm, so an analysis has its control group.
+ * A user's arm of an experiment over a contract's design or variant. [designId] is the single
+ * design the arm picks, [variant] is the design variant it prefers (preserving per-audience
+ * selection), or both null for an arm that picks none (a control): that user draws the usual
+ * choice, and still carries the arm, so an analysis has its control group.
  */
-data class DesignArm(val experiment: String, val arm: String, val designId: String?)
+data class DesignArm(
+  val experiment: String,
+  val arm: String,
+  val designId: String? = null,
+  val variant: String? = null,
+)
 
 /**
  * PROTOCOL.md §8.1: the design arm for a slot of [contract]. Only experiments with an arm that
- * names a design for [contract] apply; the first of those, in manifest order, that is running and
- * gives the user an arm ([assign]) decides. Pinned with Swift by `conformance/design-arms.json`.
+ * names a design or variant for [contract] apply; the first of those, in manifest order, that is
+ * running, not opted out in [optOut], and gives the user an arm ([assign]) decides. Pinned with
+ * Swift by `conformance/design-arms.json`.
  */
 suspend fun designArm(
   experiments: List<Experiment>,
   contract: String,
   context: DecisionContext,
+  optOut: DesignOptOut = DesignOptOut.NONE,
+  designVariant: (String) -> String? = { null },
   assign: suspend (Experiment) -> String?,
 ): DesignArm? {
   for (e in experiments) {
-    if (e.arms.none { contract in it.designs } || !LocalBucketing.running(e, context)) continue
+    if (e.arms.none { contract in it.designs || contract in it.variants } || !LocalBucketing.running(e, context)) continue
+    if (e.id in optOut.experiments) continue
     val id = runCatching { assign(e) }.getOrNull() ?: continue
     val arm = e.arms.firstOrNull { it.id == id } ?: continue
-    return DesignArm(e.id, arm.id, arm.designs[contract])
+    if (optOut.excludes(e.id, arm, contract, designVariant)) continue
+    return DesignArm(e.id, arm.id, arm.designs[contract], arm.variants[contract])
   }
   return null
 }

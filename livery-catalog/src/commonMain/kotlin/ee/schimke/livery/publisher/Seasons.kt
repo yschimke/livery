@@ -34,8 +34,13 @@ data class Season(
   val id: String,
   val start: String,
   val end: String,
-  /** Contract (`id@major`) → the design its slots draw while the season runs. */
-  val designs: Map<String, String>,
+  /** Contract (`id@major`) → the single design its slots draw while the season runs. */
+  val designs: Map<String, String> = emptyMap(),
+  /**
+   * Contract (`id@major`) → the design variant (`winter`) its slots prefer while the season runs,
+   * preserving per-audience selection and falling back to `default` where an audience has none.
+   */
+  val variants: Map<String, String> = emptyMap(),
   val conditions: Conditions = Conditions(),
   val description: String? = null,
 )
@@ -69,7 +74,7 @@ object Seasons {
 
   fun experiment(s: Season): Experiment = Experiment(
     id = s.id,
-    arms = listOf(Arm(ARM, 1, s.designs)),
+    arms = listOf(Arm(ARM, 1, s.designs, s.variants)),
     startEpochMs = instant(s.start),
     endEpochMs = instant(s.end),
     conditions = s.conditions,
@@ -77,8 +82,8 @@ object Seasons {
   )
 
   /**
-   * Problems with [seasons] over [designs]: dates, designs, two seasons over one contract at once,
-   * and a season's design that automatic selection could pick outside it.
+   * Problems with [seasons] over [designs]: dates, designs, variants, two seasons over one contract
+   * at once, and a season's design that automatic selection could pick outside it.
    */
   fun problems(seasons: List<Season>, designs: List<Design>): List<String> = buildList {
     val ranges = mutableListOf<Triple<Season, Long, Long>>()
@@ -88,7 +93,9 @@ object Seasons {
       if (start != null && end != null) {
         if (end <= start) add("season ${s.id}: ends (${s.end}) before it starts (${s.start})") else ranges += Triple(s, start, end)
       }
-      if (s.designs.isEmpty()) add("season ${s.id}: names no design")
+      if (s.designs.isEmpty() && s.variants.isEmpty()) add("season ${s.id}: names no design or variant")
+      val both = s.designs.keys.intersect(s.variants.keys)
+      if (both.isNotEmpty()) add("season ${s.id}: names both a design and a variant for ${both.sorted()}")
       for ((ref, designId) in s.designs) {
         val d = designs.firstOrNull { it.id == designId }
         when {
@@ -101,10 +108,27 @@ object Seasons {
           d.automatic -> add("season ${s.id}: design $designId is automatic, so it would show outside the season too; set \"automatic\": false on it")
         }
       }
+      for ((ref, variant) in s.variants) {
+        val matching = designs.filter { it.contract == ref && it.variant == variant && !it.revoked }
+        if (matching.isEmpty()) {
+          add("season ${s.id}: no design for $ref has variant '$variant'")
+        } else {
+          for (d in matching) {
+            if (d.install != InstallPolicy.Always) {
+              add("season ${s.id}: design ${d.id} (variant '$variant') is ${d.install}; a season's design must be Always, or it shows only to people who installed it")
+            }
+            if (d.automatic) {
+              add("season ${s.id}: design ${d.id} (variant '$variant') is automatic, so it would show outside the season too; set \"automatic\": false on it")
+            }
+          }
+        }
+      }
     }
     // Two seasons over one contract at once would leave which draws to manifest order.
     for ((i, a) in ranges.withIndex()) for (b in ranges.drop(i + 1)) {
-      val shared = a.first.designs.keys.intersect(b.first.designs.keys)
+      val aContracts = a.first.designs.keys + a.first.variants.keys
+      val bContracts = b.first.designs.keys + b.first.variants.keys
+      val shared = aContracts.intersect(bContracts)
       if (shared.isNotEmpty() && a.second < b.third && b.second < a.third) {
         add("seasons ${a.first.id} and ${b.first.id} overlap for ${shared.sorted()}")
       }

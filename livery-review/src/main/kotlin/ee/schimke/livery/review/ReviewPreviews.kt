@@ -43,9 +43,17 @@ class ReviewPreviews(
   private val maxKept: Int = 4,
   /** Optional [TemplateCheck]s, run on each drawn example: [findings]. */
   private val checks: List<TemplateCheck> = emptyList(),
+  /** Whether to capture one animated GIF preview per changed design (first example). */
+  private val animate: AnimateMode = AnimateMode.Off,
+  private val animateDurationMs: Long = 2400L,
+  private val animateFps: Int = 12,
   private val render: (ByteString, Bindings, RenderSpec, RcImageLoader, RcTypefaceLoader, Boolean) -> TemplateRenderer.Rendered =
     { rc, b, spec, images, fonts, played -> TemplateRenderer.render(rc, b, spec, images, fonts, played) },
+  private val renderAnimation: (ByteString, Bindings, RenderSpec, RcImageLoader, RcTypefaceLoader, Long, Int, Boolean) -> ByteString? =
+    { rc, b, spec, images, fonts, dur, fps, force -> TemplateRenderer.renderAnimation(rc, b, spec, images, fonts, dur, fps, force) },
 ) {
+  enum class AnimateMode { Off, Auto, Always }
+
   /**
    * What [checks] found in each changed design's examples after the change, in the last [render]:
    * each said once per design, example and message, marked when the design drew it before too.
@@ -57,7 +65,9 @@ class ReviewPreviews(
     out.mkdirs()
     found.clear()
     val touched = c.report.templates.filter { it.status != "unchanged" }.map { it.design }.distinct()
-    return (touched + drawnDifferently(c.before, c.after).filter { it !in touched }).map { design -> preview(design, c.before, c.after, c.kept) }
+    return (touched + drawnDifferently(c.before, c.after).filter { it !in touched }).map { design ->
+      preview(design, c.before, c.after, c.kept, c.report.availability[design])
+    }
   }
 
   /**
@@ -81,12 +91,27 @@ class ReviewPreviews(
     before: CatalogBuilder.Output?,
     after: CatalogBuilder.Output?,
     kept: Map<String, Map<String, kotlinx.serialization.json.JsonObject>>,
+    availability: CompatibilityCheck.DesignAvailability?,
   ): DesignPreview {
     val now = after?.let { documents(it, design) }.orEmpty()
-    val was = before?.let { documents(it, design) }.orEmpty()
+    var was = before?.let { documents(it, design) }.orEmpty()
+    var baseDesign: String? = null
+    // For a newly added variant (e.g. a seasonal or forked design), draw its base design from
+    // `before` so the reviewer still gets a side-by-side visual diff.
+    if (was.isEmpty() && after != null && before != null) {
+      val baseId = after.manifest.design(design)?.let { CompatibilityCheck.baseDesignOf(it, after.manifest, before.manifest) }
+      if (baseId != null) {
+        val baseDocs = documents(before, baseId)
+        if (baseDocs.isNotEmpty()) {
+          was = baseDocs
+          baseDesign = baseId
+        }
+      }
+    }
     // A size only the old tree covers (a variant this change removes) still draws its before.
     val chosen = pick(now) ?: pick(was) ?: return DesignPreview(design, "", 0, 0, emptyList(),
-      if (size != null) "no template covers ${size.first}×${size.second} dp" else "no template is a Remote Compose document")
+      if (size != null) "no template covers ${size.first}×${size.second} dp" else "no template is a Remote Compose document",
+      baseDesign = baseDesign, availability = availability)
     // As authored, inside its target's range; for a document that can't say, at its smallest size,
     // or, with no minimum, the default within its maximum.
     val r = chosen.target.size
@@ -98,17 +123,19 @@ class ReviewPreviews(
     val a = same(now)?.let { it to after!! }
     val b = same(was)?.let { it to before!! }
     val contract = (a ?: b)!!.let { (t, output) -> contract(output, t) }
-      ?: return DesignPreview(design, describe(chosen), w, h, emptyList(), "no contract ${chosen.contract}")
+      ?: return DesignPreview(design, describe(chosen), w, h, emptyList(), "no contract ${chosen.contract}", baseDesign = baseDesign, availability = availability)
     // The design's own examples where it names them (the data it was made for), else the contract's
     // first; then the kept older data (KeptExamples): installed apps may still send it.
     val named = ((a ?: b)!!.second.manifest.designs.firstOrNull { it.id == design }?.examples).orEmpty()
     val examples = chooseExamples(contract.examples, named, maxExamples) + kept[contract.ref].orEmpty().entries.take(maxKept)
-    if (examples.isEmpty()) return DesignPreview(design, describe(chosen), w, h, emptyList(), "${contract.ref} has no examples")
-    val spec = runCatching { RenderSpec(w, h, density) }.getOrElse { return DesignPreview(design, describe(chosen), w, h, emptyList(), "size out of range") }
+    if (examples.isEmpty()) return DesignPreview(design, describe(chosen), w, h, emptyList(), "${contract.ref} has no examples", baseDesign = baseDesign, availability = availability)
+    val spec = runCatching { RenderSpec(w, h, density) }.getOrElse { return DesignPreview(design, describe(chosen), w, h, emptyList(), "size out of range", baseDesign = baseDesign, availability = availability) }
     return try {
       val beforeContract = b?.let { (t, output) -> contract(output, t) }
       val afterContract = a?.let { (t, output) -> contract(output, t) }
-      val shots = examples.map { (name, data) ->
+      var animatedUrl: String? = null
+      var animatedExample: String? = null
+      val shots = examples.mapIndexed { index, (name, data) ->
         // Each side binds the example with its own tree's contract: a changed default draws as it was.
         // An example only the new tree has may set inputs the old contract doesn't declare yet: the
         // before side leaves those out, as an app on the old minor would never send them.
@@ -133,30 +160,59 @@ class ReviewPreviews(
           drawn.played?.let { seen[side] = TemplateChecks.run(checks, it) }
           return drawn.png.also { File(out, file(design, name, side)).writeBytes(it.toByteArray()) }
         }
-        val after = draw(a, afterContract, "after")
+        val afterImg = draw(a, afterContract, "after")
+        if (index == 0 && animate != AnimateMode.Off && a != null && afterContract != null) {
+          val (t, output) = a
+          val bound = bindings(afterContract)
+          val rc = output.files["blobs/${t.sha256}.rc"]
+          if (bound != null && rc != null) {
+            val gif = renderAnimation(
+              rc, bound, spec.inSlot(t.target), CatalogImages(output, bound), CatalogFonts.forTemplate(output, t),
+              animateDurationMs, animateFps, animate == AnimateMode.Always,
+            )
+            if (gif != null) {
+              val animFile = file(design, name, "animated", "gif")
+              File(out, animFile).writeBytes(gif.toByteArray())
+              animatedUrl = imageBase + animFile
+              animatedExample = name
+            }
+          }
+        }
         // The same template, contract and assets on both sides, laid out the same, draw the same:
         // render it once. A target change can lay it out differently (RenderSpec.inSlot).
         val same = a != null && b != null && a.first.sha256 == b.first.sha256 && beforeContract == afterContract &&
           sameResources(a, b) && spec.inSlot(a.first.target) == spec.inSlot(b.first.target)
-        val before = if (same) after else draw(b, beforeContract, "before")
-        val was = (if (same) seen["after"] else seen["before"]).orEmpty().map { it.check to it.message }.toSet()
+        val beforeImg = if (same) afterImg else draw(b, beforeContract, "before")
+        val wasFindings = (if (same) seen["after"] else seen["before"]).orEmpty().map { it.check to it.message }.toSet()
         seen["after"].orEmpty().distinctBy { it.check to it.message }.forEach {
-          found += ReviewFinding(design, name, it, before = (it.check to it.message) in was)
+          found += ReviewFinding(design, name, it, before = (it.check to it.message) in wasFindings)
         }
         DesignPreview.Shot(
           example = name,
-          before = before?.let { url(design, name, if (same) "after" else "before") },
-          after = after?.let { url(design, name, "after") },
-          unchanged = before != null && after != null && before == after,
+          before = beforeImg?.let { url(design, name, if (same) "after" else "before") },
+          after = afterImg?.let { url(design, name, "after") },
+          unchanged = beforeImg != null && afterImg != null && beforeImg == afterImg,
         )
       }
-      DesignPreview(design, describe(chosen), w, h, shots, fitsContent = spec.inSlot(chosen.target).fitHeight)
+      DesignPreview(
+        design = design,
+        target = describe(chosen),
+        widthDp = w,
+        heightDp = h,
+        shots = shots,
+        fitsContent = spec.inSlot(chosen.target).fitHeight,
+        baseDesign = baseDesign,
+        availability = availability,
+        animated = animatedUrl,
+        animatedExample = animatedExample,
+      )
     } catch (e: NotBound) {
-      DesignPreview(design, describe(chosen), w, h, emptyList(), e.message)
+      DesignPreview(design, describe(chosen), w, h, emptyList(), e.message, baseDesign = baseDesign, availability = availability)
     } catch (e: Throwable) {
       val link = generateSequence(e) { it.cause }.firstOrNull { it is UnsatisfiedLinkError }
       DesignPreview(design, describe(chosen), w, h, emptyList(),
-        if (link != null) "Skia's native library didn't load on this host (${link.message})" else "${e::class.simpleName}: ${e.message}")
+        if (link != null) "Skia's native library didn't load on this host (${link.message})" else "${e::class.simpleName}: ${e.message}",
+        baseDesign = baseDesign, availability = availability)
     }
   }
 
@@ -212,9 +268,9 @@ class ReviewPreviews(
    * (design `a-b` with example `c`, design `a` with example `b-c`), and [safe] folds characters
    * together, so a short hash of the exact pair follows them.
    */
-  private fun file(design: String, example: String, side: String): String {
+  private fun file(design: String, example: String, side: String, ext: String = "png"): String {
     val id = "$design\u0000$example".encodeUtf8().sha256().hex().take(8)
-    return "${safe(design)}.${safe(example)}.$id.$side.png"
+    return "${safe(design)}.${safe(example)}.$id.$side.$ext"
   }
 
   private fun url(design: String, example: String, side: String) = imageBase + file(design, example, side)

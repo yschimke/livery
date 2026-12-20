@@ -74,17 +74,26 @@ public struct SlotPlanner: Sendable {
     }
     if query.designId == nil, let experiments, let arm = await experiments.designFor(query.contract) {
       let tag = [arm.experiment: arm.arm]
-      guard let design = arm.designId else {
-        // An arm without a design (a control) draws the usual choice, tagged with its arm.
+      if arm.designId == nil && arm.variant == nil {
+        // An arm without a design or variant (a control) draws the usual choice, tagged with its arm.
         guard let t = await usual() else { return fallback(query, "no template", nil) }
         return plan(t, data, extra, nil, nil, tag)
       }
       // An arm's design is automatic selection: never a skin nobody installed. Without a template
       // for this slot the usual choice draws, and the user wasn't exposed to the arm here.
-      if await repository.automaticallySelectable(design) {
+      if let design = arm.designId, await repository.automaticallySelectable(design) {
         var q = query
         q.designId = design
         if let t = await repository.resolve(q), t.entry.designId == design { return plan(t, data, extra, nil, nil, tag) }
+      }
+      if let variant = arm.variant {
+        var q = query
+        q.variant = variant
+        if let t = await repository.resolve(q, allowNonAutomaticVariant: true),
+          t.design?.variant == variant,
+          await !experiments.isDesignOptedOut(t.entry.designId) {
+          return plan(t, data, extra, nil, nil, tag)
+        }
       }
     }
     guard let t = await usual() else { return fallback(query, "no template", nil) }

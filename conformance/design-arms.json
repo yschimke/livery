@@ -54,8 +54,35 @@
           }
         }
       ]
+    },
+    {
+      "id": "winter_2026",
+      "arms": [
+        {
+          "id": "on",
+          "variants": {
+            "c/header@1": "winter"
+          }
+        }
+      ]
+    },
+    {
+      "id": "header_fallback",
+      "arms": [
+        {
+          "id": "alt",
+          "designs": {
+            "c/header@1": "header-alt"
+          }
+        }
+      ]
     }
   ],
+  "designVariants": {
+    "tile-retro": "retro",
+    "tile-late": "late",
+    "header-alt": "alt"
+  },
   "cases": [
     {
       "name": "c/tile@1 user-0",
@@ -483,6 +510,84 @@
       "name": "no experiment over the contract",
       "contract": "c/feed@1",
       "bucketingId": "user-0",
+      "expect": null
+    },
+    {
+      "name": "variant arm selected",
+      "contract": "c/header@1",
+      "bucketingId": "user-0",
+      "expect": {
+        "experiment": "winter_2026",
+        "arm": "on",
+        "variant": "winter"
+      }
+    },
+    {
+      "name": "variant arm opted out by experiment falls through",
+      "contract": "c/header@1",
+      "bucketingId": "user-0",
+      "optOut": {
+        "experiments": [
+          "winter_2026"
+        ]
+      },
+      "expect": {
+        "experiment": "header_fallback",
+        "arm": "alt",
+        "designId": "header-alt"
+      }
+    },
+    {
+      "name": "variant arm opted out by variant falls through",
+      "contract": "c/header@1",
+      "bucketingId": "user-0",
+      "optOut": {
+        "variants": [
+          "winter"
+        ]
+      },
+      "expect": {
+        "experiment": "header_fallback",
+        "arm": "alt",
+        "designId": "header-alt"
+      }
+    },
+    {
+      "name": "both header arms opted out",
+      "contract": "c/header@1",
+      "bucketingId": "user-0",
+      "optOut": {
+        "variants": [
+          "winter"
+        ],
+        "designs": [
+          "header-alt"
+        ]
+      },
+      "expect": null
+    },
+    {
+      "name": "design arm opted out by resolved design variant",
+      "contract": "c/tile@1",
+      "bucketingId": "user-0",
+      "optOut": {
+        "variants": [
+          "retro",
+          "late"
+        ]
+      },
+      "expect": null
+    },
+    {
+      "name": "design arm opted out by design id",
+      "contract": "c/tile@1",
+      "bucketingId": "user-0",
+      "optOut": {
+        "designs": [
+          "tile-retro",
+          "tile-late"
+        ]
+      },
       "expect": null
     }
   ]

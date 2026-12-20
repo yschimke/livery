@@ -272,4 +272,68 @@ class ReviewPreviewsTest {
     val copy = temp("copy").also { sample.copyRecursively(it) }
     assertEquals(emptyList(), ReviewPreviews(temp("previews")).render(CompatibilityCheck.compareTrees(sample, copy)))
   }
+
+  @Test fun aNewSeasonalVariantDiffsAgainstItsBaseAndShowsAvailability() {
+    val tree = temp("tree").also { sample.copyRecursively(it) }
+    val winterDir = File(tree, "designs/tile-winter").apply { mkdirs() }
+    javaClass.getResourceAsStream("/demo-tile.rc")!!.use { File(winterDir, "in-app.rc").writeBytes(it.readBytes()) }
+    File(tree, "designs/tile-default/in-app.json").copyTo(File(winterDir, "in-app.json"))
+    File(winterDir, "design.json").writeText(
+      """
+      {
+        "id": "tile-winter",
+        "contract": "live/status-tile@1",
+        "title": "Status tile (Winter)",
+        "variant": "winter",
+        "forkedFrom": "tile-default",
+        "install": "Always",
+        "automatic": false
+      }
+      """.trimIndent(),
+    )
+    File(tree, "seasons").mkdirs()
+    File(tree, "seasons/winter.json").writeText(
+      """
+      {
+        "id": "winter_2026",
+        "start": "2026-12-01",
+        "end": "2027-01-07",
+        "variants": { "live/status-tile@1": "winter" }
+      }
+      """.trimIndent(),
+    )
+    val out = temp("previews")
+    val c = CompatibilityCheck.compareTrees(tree, sample, "main", nowEpochMs = ee.schimke.livery.publisher.Seasons.instant("2026-12-20"))
+    val previews = ReviewPreviews(out, imageBase = "https://example.test/").render(c)
+    val winter = previews.single { it.design == "tile-winter" }
+    assertEquals("tile-default", winter.baseDesign)
+    assertEquals("partial", winter.availability?.state)
+    assertTrue(winter.shots.isNotEmpty() && winter.shots.all { it.before != null && it.after != null }, winter.toString())
+
+    val md = CompatibilityCheck.markdown(c.report, previews)
+    assertTrue("variant of `tile-default`" in md, md)
+    assertTrue("| base (`tile-default`) |" in md || "| unchanged |" in md, md)
+    assertTrue("partial (season winter_2026: 2026-12-01..2027-01-07)" in md, md)
+  }
+
+  @Test fun animateModeAlwaysCapturesLoopingGifForPrimaryExample() {
+    val tree = temp("tree").also { sample.copyRecursively(it) }
+    javaClass.getResourceAsStream("/demo-tile.rc")!!.use { File(tree, "designs/tile-default/in-app.rc").writeBytes(it.readBytes()) }
+    val out = temp("previews")
+    val c = CompatibilityCheck.compareTrees(tree, sample, "main")
+    val previews = ReviewPreviews(
+      out = out,
+      imageBase = "https://example.test/",
+      animate = ReviewPreviews.AnimateMode.Always,
+      animateDurationMs = 400L,
+      animateFps = 5,
+    ).render(c)
+    val tile = previews.single()
+    assertTrue(tile.animated != null && tile.animated!!.endsWith(".animated.gif"), tile.toString())
+    val gifFile = File(out, tile.animated!!.removePrefix("https://example.test/"))
+    val header = gifFile.readBytes().copyOfRange(0, 6).decodeToString()
+    assertEquals("GIF89a", header)
+    val md = CompatibilityCheck.markdown(c.report, previews)
+    assertTrue("**Animated** (`on`): <img src=\"https://example.test/tile-default.on." in md, md)
+  }
 }

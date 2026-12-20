@@ -181,6 +181,77 @@ object TemplateRenderer {
     }
   }
 
+  /**
+   * Renders [template] as a looping animated GIF when it animates over time (or always when
+   * [force] is true). Probes a frame 500 ms after the first to avoid encoding static templates.
+   */
+  fun renderAnimation(
+    template: ByteString,
+    bindings: Bindings,
+    spec: RenderSpec,
+    images: RcImageLoader = RcImageLoader.Default,
+    typefaces: RcTypefaceLoader = RcTypefaceLoader.Default,
+    durationMs: Long = 2400L,
+    fps: Int = 12,
+    force: Boolean = false,
+  ): ByteString? {
+    fun <T> withScene(block: (ImageComposeScene, (Image) -> ByteString) -> T): T {
+      val values = mutableStateMapOf<String, ee.schimke.composeai.rcplayer.runtime.RcNamedValue>().apply { putAll(bindings.toPlayerValues()) }
+      var contentPx = spec.heightPx
+      val size = if (spec.fitHeight) {
+        Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).heightIn(min = spec.minHeightDp.dp).onSizeChanged { contentPx = it.height }
+      } else {
+        Modifier.fillMaxSize()
+      }
+      val scene = ImageComposeScene(spec.widthPx, spec.heightPx, Density(spec.density)) {
+        CompositionLocalProvider(LocalRcInspection provides false) {
+          RcComposePlayer(
+            bytes = template.toByteArray(),
+            imageLoader = images,
+            modifier = size.let { m -> spec.background?.let { m.background(Color(it.toInt())) } ?: m },
+            theme = if (spec.dark) RcPlayerTheme.Dark else RcPlayerTheme.Light,
+            namedValues = values,
+            onEvent = {},
+            typefaces = typefaces,
+          )
+        }
+      }
+      return try {
+        scene.render(0)
+        fun capture(drawn: Image): ByteString {
+          val heightDp = if (spec.fitHeight) ceil(contentPx.coerceIn(1, spec.heightPx) / spec.density).toInt().coerceAtMost(spec.heightDp) else spec.heightDp
+          val heightPx = (heightDp * spec.density).toInt()
+          val img = if (heightPx == drawn.height) drawn else crop(drawn, heightPx)
+          return (img.encodeToData(EncodedImageFormat.PNG)?.bytes ?: error("PNG encoding failed")).toByteString()
+        }
+        block(scene, ::capture)
+      } finally {
+        scene.close()
+      }
+    }
+
+    if (!force) {
+      val animated = withScene { scene, capture ->
+        val frame0 = capture(scene.render(FRAME_NANOS))
+        val probe = capture(scene.render(FRAME_NANOS + PROBE_NANOS))
+        probe != frame0
+      }
+      if (!animated) return null
+    }
+
+    val safeFps = fps.coerceIn(1, 30)
+    val count = (durationMs * safeFps / 1000L).toInt().coerceIn(2, 60)
+    val stepNanos = 1_000_000_000L / safeFps
+    val frames = withScene { scene, capture ->
+      buildList(count) {
+        for (i in 0 until count) {
+          add(capture(scene.render(FRAME_NANOS + i * stepNanos)))
+        }
+      }
+    }
+    return GifEncoder.encode(frames, delayCentiseconds = (100 / safeFps).coerceAtLeast(2))
+  }
+
   /** The top [heightPx] of [image]. */
   private fun crop(image: Image, heightPx: Int): Image =
     Surface.makeRasterN32Premul(image.width, heightPx).use { surface ->
@@ -189,4 +260,5 @@ object TemplateRenderer {
     }
 
   private const val FRAME_NANOS = 16_000_000L
+  private const val PROBE_NANOS = 500_000_000L
 }

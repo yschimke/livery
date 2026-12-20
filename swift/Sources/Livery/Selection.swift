@@ -48,7 +48,7 @@ public enum TemplateSelector {
   }
 
   /// §5.2. `automatic` says which designs may be chosen without being named (`Always` or installed).
-  public static func select(_ manifest: Manifest, _ query: TemplateQuery, automatic: (Design) -> Bool = { _ in true }) -> TemplateEntry? {
+  public static func select(_ manifest: Manifest, _ query: TemplateQuery, automatic: (Design) -> Bool = { _ in true }, allowNonAutomaticVariant: Bool = false) -> TemplateEntry? {
     let candidates = manifest.templates.filter { eligible(manifest, $0, query) }
     if candidates.isEmpty { return nil }
     let designs = Dictionary(manifest.designs.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -63,8 +63,12 @@ public enum TemplateSelector {
       }
     }
     if let id = query.designId, let e = best(candidates.filter { $0.designId == id }) { return e }
-    // A design that isn't automatic plays only when named (above) or picked by an arm.
-    let auto = candidates.filter { designs[$0.designId].map { $0.automatic && automatic($0) } ?? false }
+    // A design that isn't automatic plays only when named (above) or picked by an arm (by id or variant).
+    let auto = candidates.filter {
+      designs[$0.designId].map { d in
+        (d.automatic || (allowNonAutomaticVariant && query.variant != nil && d.variant == query.variant)) && automatic(d)
+      } ?? false
+    }
     func byVariant(_ of: [TemplateEntry]) -> TemplateEntry? {
       func inVariant(_ v: String) -> [TemplateEntry] { of.filter { designs[$0.designId]?.variant == v } }
       if let v = query.variant, let e = best(inVariant(v)) { return e }
@@ -81,9 +85,9 @@ public enum TemplateSelector {
 
   /// §5.4: the first of `queries` that has a template, with its index (most specific first: this
   /// talk, its track, its category, then none).
-  public static func selectFirst(_ manifest: Manifest, _ queries: [TemplateQuery], automatic: (Design) -> Bool = { _ in true }) -> (index: Int, entry: TemplateEntry)? {
+  public static func selectFirst(_ manifest: Manifest, _ queries: [TemplateQuery], automatic: (Design) -> Bool = { _ in true }, allowNonAutomaticVariant: Bool = false) -> (index: Int, entry: TemplateEntry)? {
     for (i, q) in queries.enumerated() {
-      if let e = select(manifest, q, automatic: automatic) { return (i, e) }
+      if let e = select(manifest, q, automatic: automatic, allowNonAutomaticVariant: allowNonAutomaticVariant) { return (i, e) }
     }
     return nil
   }

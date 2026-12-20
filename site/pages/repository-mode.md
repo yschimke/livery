@@ -134,7 +134,8 @@ How experiments assign and report is on [Analytics and experiments](analytics-an
 
 ## Seasonal variants
 
-A season swaps the design a contract's slots draw, for everyone, between two dates:
+A season swaps the design — or activates a design variant — a contract's slots draw, for everyone,
+between two dates:
 
 ```json
 // catalog/seasons/winter.json
@@ -142,8 +143,18 @@ A season swaps the design a contract's slots draw, for everyone, between two dat
   "designs": { "live/status-tile@1": "tile-winter" } }
 ```
 
+For a contract with several designs narrowed by `audience` (one per brand or conference), use
+`variants` instead of `designs`:
+
+```json
+// catalog/seasons/winter.json
+{ "id": "winter_2026", "start": "2026-12-01", "end": "2027-01-07",
+  "variants": { "confetti/conference@1": "winter" } }
+```
+
 - `start` is inclusive and `end` exclusive: a date (midnight UTC) or an instant with its offset
-  (`2026-12-01T00:00:00+13:00`). `conditions` (platforms, locales, segments) narrow it.
+  (`2026-12-01T00:00:00+13:00`). `conditions` (platforms, locales, segments, `excludeSegments`)
+  narrow it.
 - The season's design is `Always` (downloaded with the catalog, so the day it starts needs no
   network) and `"automatic": false`, so ordinary selection never picks it, whatever else fits:
   only the season draws it, and pickers don't offer it. `livery build` refuses a season whose
@@ -153,8 +164,24 @@ A season swaps the design a contract's slots draw, for everyone, between two dat
   ```json
   // catalog/designs/tile-winter/design.json
   { "id": "tile-winter", "contract": "live/status-tile@1", "title": "Winter",
+    "variant": "winter", "forkedFrom": "tile-default",
     "install": "Always", "automatic": false }
   ```
+- **Diffs and availability in pull requests:** set `"forkedFrom"` on a variant (or let `livery
+  review` infer its base design from the season) so a pull request that adds a seasonal variant
+  still draws a side-by-side `base` vs `after` diff and size delta. The review table and preview
+  headings also show each design's availability (`active`, `partial` with its schedule, audience
+  and condition filters, or `inactive` when scheduled, ended or manual-only).
+- **Legacy clients:** `variants` on an arm is additive and does not raise `minClient` beyond level
+  6 (required by `"automatic": false`). Older clients that do not read `variants` ignore the
+  unknown key and keep drawing their usual `default` design without showing the seasonal design out
+  of season.
+- **Letting users turn a variant off:** pass a `DesignOptOut` provider to `Experiments` (or add a
+  segment to `DecisionContext.segments` matched by `conditions.excludeSegments`, such as
+  `"no-seasonal"` or `"reduced-motion"`), and call `SlotPlanner.invalidate()` after toggling a
+  setting or handling a template's dismiss action so the slot switches back immediately. To avoid
+  dead dismiss buttons on older clients, gate the control behind an optional boolean input
+  defaulting to `false`.
 - A season is written into the manifest as a one-arm experiment at full allocation, so any client
   that draws experiment design arms draws seasons (give the slot's planner an `Experiments`), and
   analytics see it as `exp_<id>`. Seasons come before the catalog's own experiments: a season
@@ -179,6 +206,11 @@ changed but draw the same (an optimisation) shows one row marked unchanged, and 
 `examples` alone changed is drawn too. Placeholders and
 documents that don't decode are listed as not drawn.
 
+For animated templates (snowfall, pulsing accents, shaders), set `animate: auto` (or `always`) on
+`catalog-review.yml` (or `--animate auto` on `livery review`): Livery probes each changed design's
+primary example for motion and, when frames differ, captures one looping GIF and embeds it below
+the static before/after table.
+
 The comment shows images from GitHub, so the workflow commits them, alone, to a branch of their
 own, `livery-previews/pr-<number>`, replaced on every push, and cites that commit. That needs
 `contents: write`:
@@ -186,7 +218,7 @@ own, `livery-previews/pr-<number>`, replaced on every push, and cites that commi
 ```yaml
   review:
     uses: yschimke/livery/.github/workflows/catalog-review.yml@v0.3.0
-    with: { source: catalog, livery-version: 0.3.0, previews: true }
+    with: { source: catalog, livery-version: 0.3.0, previews: true, animate: auto }
     permissions: { contents: write, pull-requests: write }
 ```
 

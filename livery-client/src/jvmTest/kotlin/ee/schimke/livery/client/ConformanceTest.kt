@@ -329,9 +329,29 @@ class ConformanceTest {
     check("screens.json", this.json.encodeToJsonElement(ScreenFixture.serializer(), ScreenFixture(json, cases)))
   }
 
-  @Serializable data class DesignArmExpect(val experiment: String, val arm: String, val designId: String? = null)
-  @Serializable data class DesignArmCase(val name: String, val contract: String, val bucketingId: String, val expect: DesignArmExpect?)
-  @Serializable data class DesignArmFixture(val experiments: List<Experiment>, val cases: List<DesignArmCase>)
+  @Serializable data class DesignOptOutJson(
+    val experiments: Set<String> = emptySet(),
+    val variants: Set<String> = emptySet(),
+    val designs: Set<String> = emptySet(),
+  )
+  @Serializable data class DesignArmExpect(
+    val experiment: String,
+    val arm: String,
+    val designId: String? = null,
+    val variant: String? = null,
+  )
+  @Serializable data class DesignArmCase(
+    val name: String,
+    val contract: String,
+    val bucketingId: String,
+    val optOut: DesignOptOutJson? = null,
+    val expect: DesignArmExpect?,
+  )
+  @Serializable data class DesignArmFixture(
+    val experiments: List<Experiment>,
+    val designVariants: Map<String, String> = emptyMap(),
+    val cases: List<DesignArmCase>,
+  )
 
   @Test fun designArms() {
     val experiments = listOf(
@@ -341,16 +361,29 @@ class ConformanceTest {
       Experiment("banner_look", listOf(Arm("bold", designs = mapOf("c/banner@1" to "banner-bold")), Arm("classic", designs = mapOf("c/banner@1" to "banner-classic"))), allocationBasisPoints = 5_000),
       // A later experiment over the tile decides only for users tile_look leaves out.
       Experiment("tile_late", listOf(Arm("late", designs = mapOf("c/tile@1" to "tile-late")))),
+      // A variant-scoped season over a contract, followed by a fallback design experiment.
+      Experiment("winter_2026", listOf(Arm("on", variants = mapOf("c/header@1" to "winter")))),
+      Experiment("header_fallback", listOf(Arm("alt", designs = mapOf("c/header@1" to "header-alt")))),
     )
+    val designVariants = mapOf("tile-retro" to "retro", "tile-late" to "late", "header-alt" to "alt")
     val cases = buildList {
-      for (c in listOf("c/tile@1", "c/banner@1")) for (i in 0 until 24) add(DesignArmCase("$c user-$i", c, "user-$i", null))
-      add(DesignArmCase("no experiment over the contract", "c/feed@1", "user-0", null))
+      for (c in listOf("c/tile@1", "c/banner@1")) for (i in 0 until 24) add(DesignArmCase("$c user-$i", c, "user-$i", null, null))
+      add(DesignArmCase("no experiment over the contract", "c/feed@1", "user-0", null, null))
+      add(DesignArmCase("variant arm selected", "c/header@1", "user-0", null, null))
+      add(DesignArmCase("variant arm opted out by experiment falls through", "c/header@1", "user-0", DesignOptOutJson(experiments = setOf("winter_2026")), null))
+      add(DesignArmCase("variant arm opted out by variant falls through", "c/header@1", "user-0", DesignOptOutJson(variants = setOf("winter")), null))
+      add(DesignArmCase("both header arms opted out", "c/header@1", "user-0", DesignOptOutJson(variants = setOf("winter"), designs = setOf("header-alt")), null))
+      add(DesignArmCase("design arm opted out by resolved design variant", "c/tile@1", "user-0", DesignOptOutJson(variants = setOf("retro", "late")), null))
+      add(DesignArmCase("design arm opted out by design id", "c/tile@1", "user-0", DesignOptOutJson(designs = setOf("tile-retro", "tile-late")), null))
     }.map { c ->
       val ctx = DecisionContext(1_000, "test", "en", 1, c.bucketingId)
-      val got = kotlinx.coroutines.runBlocking { designArm(experiments, c.contract, ctx) { LocalBucketing.assignNow(it, ctx) } }
-      c.copy(expect = got?.let { DesignArmExpect(it.experiment, it.arm, it.designId) })
+      val optOut = c.optOut?.let { DesignOptOut(it.experiments, it.variants, it.designs) } ?: DesignOptOut.NONE
+      val got = kotlinx.coroutines.runBlocking {
+        designArm(experiments, c.contract, ctx, optOut, designVariant = { designVariants[it] }) { LocalBucketing.assignNow(it, ctx) }
+      }
+      c.copy(expect = got?.let { DesignArmExpect(it.experiment, it.arm, it.designId, it.variant) })
     }
-    check("design-arms.json", json.encodeToJsonElement(DesignArmFixture.serializer(), DesignArmFixture(experiments, cases)))
+    check("design-arms.json", json.encodeToJsonElement(DesignArmFixture.serializer(), DesignArmFixture(experiments, designVariants, cases)))
   }
 
   // --- binding --------------------------------------------------------------------------------

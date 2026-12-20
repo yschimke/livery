@@ -122,19 +122,27 @@ final class ConformanceTests: XCTestCase {
   }
 
   struct DesignArmFixture: Decodable {
-    struct Expect: Decodable, Equatable { var experiment: String; var arm: String; var designId: String? }
-    struct Case: Decodable { var name: String; var contract: String; var bucketingId: String; var expect: Expect? }
+    struct OptOut: Decodable {
+      var experiments: Set<String>?
+      var variants: Set<String>?
+      var designs: Set<String>?
+    }
+    struct Expect: Decodable, Equatable { var experiment: String; var arm: String; var designId: String?; var variant: String? }
+    struct Case: Decodable { var name: String; var contract: String; var bucketingId: String; var optOut: OptOut?; var expect: Expect? }
     var experiments: [Experiment]
+    var designVariants: [String: String]?
     var cases: [Case]
   }
 
   func testDesignArms() async throws {
     let f = try JSONDecoder().decode(DesignArmFixture.self, from: fixture("design-arms.json"))
     XCTAssertFalse(f.cases.isEmpty)
+    let designVariants = f.designVariants ?? [:]
     for c in f.cases {
       let ctx = DecisionContext(nowEpochMs: 1_000, platform: "test", locale: "en", appVersion: 1, bucketingId: c.bucketingId)
-      let got = await DesignArm.choose(f.experiments, contract: c.contract, context: ctx) { LocalBucketing.assignNow($0, ctx) }
-      XCTAssertEqual(got.map { DesignArmFixture.Expect(experiment: $0.experiment, arm: $0.arm, designId: $0.designId) }, c.expect, c.name)
+      let optOut = c.optOut.map { DesignOptOut(experiments: $0.experiments ?? [], variants: $0.variants ?? [], designs: $0.designs ?? []) } ?? .none
+      let got = await DesignArm.choose(f.experiments, contract: c.contract, context: ctx, optOut: optOut, designVariant: { designVariants[$0] }) { LocalBucketing.assignNow($0, ctx) }
+      XCTAssertEqual(got.map { DesignArmFixture.Expect(experiment: $0.experiment, arm: $0.arm, designId: $0.designId, variant: $0.variant) }, c.expect, c.name)
     }
   }
 

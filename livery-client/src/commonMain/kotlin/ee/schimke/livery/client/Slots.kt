@@ -254,6 +254,16 @@ class SlotPlanner(
   }
 
   /**
+   * Drops remembered slot choices and bumps [TemplateRepository.revision] so displayed slots
+   * replan immediately with updated experiments, seasons and user opt-outs.
+   */
+  fun invalidate() {
+    chosen.store(emptyMap())
+    answers.store(emptyMap())
+    repository.bumpRevision()
+  }
+
+  /**
    * The template for [query], whose usual choice is [resolved] when the caller already has it, with the experiment arm that
    * chose it; null when none would draw.
    */
@@ -264,8 +274,9 @@ class SlotPlanner(
     val deadline = minOf(repository.validUntilEpochMs(), experiments?.changesAfter(query.contract) ?: Long.MAX_VALUE)
     val arm = if (query.designId == null) experiments?.designFor(query.contract) else null
     val design = arm?.designId
-    if (arm != null && design == null) {
-      // An arm without a design (a control) draws the usual choice, tagged with its arm.
+    val variant = arm?.variant
+    if (arm != null && design == null && variant == null) {
+      // An arm without a design or variant (a control) draws the usual choice, tagged with its arm.
       return usual()?.let { Chosen(0, deadline, it, mapOf(arm.experiment to arm.arm)) }
     }
     // An arm's design is automatic selection: never a skin nobody installed (AGENTS.md).
@@ -275,6 +286,13 @@ class SlotPlanner(
       repository.resolve(query.copy(designId = design))?.takeIf { it.entry.designId == design }?.let { t ->
         return Chosen(0, deadline, t, mapOf(arm.experiment to arm.arm))
       }
+    }
+    // A variant arm keeps per-audience selection and falls back to the usual design when this
+    // audience has no design in that variant (or the resolved design itself was opted out).
+    if (arm != null && variant != null) {
+      repository.resolve(query.copy(variant = variant), allowNonAutomaticVariant = true)
+        ?.takeIf { it.design?.variant == variant && experiments?.isDesignOptedOut(it.entry.designId) != true }
+        ?.let { t -> return Chosen(0, deadline, t, mapOf(arm.experiment to arm.arm)) }
     }
     return usual()?.let { Chosen(0, deadline, it, emptyMap()) }
   }

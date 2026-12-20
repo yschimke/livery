@@ -14,10 +14,11 @@ class ReviewCommand : LiveryCommand {
   livery review <src> --against <dir|git-rev> --previews <dir> [--image-base <url>] [--inspect]
       [--size <w>x<h>] [--density <d>]  the check's markdown report with each changed design
       [--check <ids|all>]               drawn before and after with its contract's examples:
-                                        PNGs in <dir>, cited as <url><file>; exits 1 when the
-                                        change isn't compatible. --check runs optional checks
-                                        on what each changed design draws (${TemplateChecks.all.joinToString { it.id }})
-                                        and reports them; they never change the exit code
+      [--animate <off|auto|always>]     PNGs in <dir>, cited as <url><file>; exits 1 when the
+      [--animate-duration <ms>]         change isn't compatible. --check runs optional checks
+      [--animate-fps <n>]               on what each changed design draws (${TemplateChecks.all.joinToString { it.id }})
+      [--now <date|iso-instant>]        and reports them; they never change the exit code.
+                                        --animate captures one looping GIF per animated design
 """
 
   override fun run(args: List<String>, env: Map<String, String>): Int {
@@ -35,8 +36,28 @@ class ReviewCommand : LiveryCommand {
       runCatching { TemplateChecks.named(opt("--check") ?: return fail("--check is a list of checks: ${TemplateChecks.all.joinToString { it.id }}, or all")) }
         .getOrElse { return fail(it.message ?: "--check") }
     } else emptyList()
-    val comparison = CompatibilityCheck.checkTrees(src, against, inspect = "--inspect" in args)
-    val reviewer = ReviewPreviews(out, opt("--image-base").orEmpty(), size, density, checks = checks)
+    val animate = when (val mode = opt("--animate")?.lowercase()) {
+      null, "off" -> ReviewPreviews.AnimateMode.Off
+      "auto" -> ReviewPreviews.AnimateMode.Auto
+      "always" -> ReviewPreviews.AnimateMode.Always
+      else -> return fail("--animate is off, auto or always (got '$mode')")
+    }
+    val animateDurationMs = opt("--animate-duration")?.let { it.toLongOrNull()?.takeIf { d -> d > 0 } ?: return fail("--animate-duration is milliseconds") } ?: 2400L
+    val animateFps = opt("--animate-fps")?.let { it.toIntOrNull()?.takeIf { f -> f in 1..30 } ?: return fail("--animate-fps is 1..30") } ?: 12
+    val nowEpochMs = opt("--now")?.let { text ->
+      runCatching { ee.schimke.livery.publisher.Seasons.instant(text) }.getOrElse { return fail("--now: ${it.message}") }
+    }
+    val comparison = CompatibilityCheck.checkTrees(src, against, inspect = "--inspect" in args, nowEpochMs = nowEpochMs)
+    val reviewer = ReviewPreviews(
+      out = out,
+      imageBase = opt("--image-base").orEmpty(),
+      size = size,
+      density = density,
+      checks = checks,
+      animate = animate,
+      animateDurationMs = animateDurationMs,
+      animateFps = animateFps,
+    )
     val previews = if (comparison.after == null) emptyList() else reviewer.render(comparison)
     print(CompatibilityCheck.markdown(comparison.report, previews))
     if (checks.isNotEmpty()) print(ReviewFinding.markdown(checks, reviewer.findings))
