@@ -101,7 +101,6 @@ Lee/schimke/livery/client/CrashGuard$quarantined$1;
 HSPLee/schimke/livery/client/CrashGuard$quarantined$1;-><init>(Lee/schimke/livery/client/CrashGuard;Lkotlin/coroutines/Continuation;)V
 Lee/schimke/livery/client/CrashGuard$release$1;
 HSPLee/schimke/livery/client/CrashGuard$release$1;-><init>(Lee/schimke/livery/client/CrashGuard;Lkotlin/coroutines/Continuation;)V
-HSPLee/schimke/livery/client/CrashGuard$release$1;->invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;
 Lee/schimke/livery/client/Crypto;
 Lee/schimke/livery/client/DevDelayedBlobStore;
 HSPLee/schimke/livery/client/DevDelayedBlobStore;-><init>(Lee/schimke/livery/client/BlobStore;)V
@@ -245,7 +244,7 @@ HSPLee/schimke/livery/client/TemplateRepository;->installedIds(Lkotlin/coroutine
 HSPLee/schimke/livery/client/TemplateRepository;->k(Ljava/lang/String;)Ljava/lang/String;
 HSPLee/schimke/livery/client/TemplateRepository;->loadCachedLocked(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 HSPLee/schimke/livery/client/TemplateRepository;->loaded(Lee/schimke/livery/protocol/Manifest;Lee/schimke/livery/protocol/TemplateEntry;Lokio/ByteString;Lee/schimke/livery/client/LoadedTemplate$Origin;)Lee/schimke/livery/client/LoadedTemplate;
-HSPLee/schimke/livery/client/TemplateRepository;->manifest(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+HPLee/schimke/livery/client/TemplateRepository;->manifest(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 HSPLee/schimke/livery/client/TemplateRepository;->resolve(Lee/schimke/livery/client/TemplateQuery;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 HSPLee/schimke/livery/client/TemplateRepository;->resolveFirst(Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 HSPLee/schimke/livery/client/TemplateRepository;->resolveFirstUntraced(Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
