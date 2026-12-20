@@ -409,10 +409,6 @@ class TemplateRepository(
     return !d.revoked && (d.install == InstallPolicy.Always || designId in installedIds())
   }
 
-  /** The variant name of [designId] in the active manifest, or null if unknown. */
-  internal suspend fun variantOf(designId: String): String? =
-    (usable() ?: bundledManifest())?.design(designId)?.variant
-
   /** Bumps [revision] so displayed slots observing the repository replan (e.g. after [SlotPlanner.invalidate]). */
   internal fun bumpRevision() {
     _revision.update { it + 1 }

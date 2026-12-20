@@ -304,13 +304,6 @@ public actor TemplateRepository {
     return await installedIds().contains(designId)
   }
 
-  /// The variant name of `designId` in the active manifest, or nil if unknown.
-  func variantOf(_ designId: String) async -> String? {
-    let m: Manifest?
-    if let u = await usable() { m = u } else { m = await bundledManifest() }
-    return m?.design(designId)?.variant
-  }
-
   /// A decision's or feed item's reference (§5.3): an exact `sha256` plays exactly or not at all.
   public func ensure(_ ref: TemplateRef, _ query: TemplateQuery) async -> LoadedTemplate? {
     let m = await usable()

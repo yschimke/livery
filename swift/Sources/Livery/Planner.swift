@@ -90,7 +90,7 @@ public struct SlotPlanner: Sendable {
         var q = query
         q.variant = variant
         if let t = await repository.resolve(q, allowNonAutomaticVariant: true),
-          await repository.variantOf(t.entry.designId) == variant,
+          t.design?.variant == variant,
           await !experiments.isDesignOptedOut(t.entry.designId) {
           return plan(t, data, extra, nil, nil, tag)
         }

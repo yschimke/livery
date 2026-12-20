@@ -291,7 +291,7 @@ class SlotPlanner(
     // audience has no design in that variant (or the resolved design itself was opted out).
     if (arm != null && variant != null) {
       repository.resolve(query.copy(variant = variant), allowNonAutomaticVariant = true)
-        ?.takeIf { repository.variantOf(it.entry.designId) == variant && experiments?.isDesignOptedOut(it.entry.designId) != true }
+        ?.takeIf { it.design?.variant == variant && experiments?.isDesignOptedOut(it.entry.designId) != true }
         ?.let { t -> return Chosen(0, deadline, t, mapOf(arm.experiment to arm.arm)) }
     }
     return usual()?.let { Chosen(0, deadline, it, emptyMap()) }

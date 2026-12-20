@@ -195,53 +195,61 @@ object TemplateRenderer {
     fps: Int = 12,
     force: Boolean = false,
   ): ByteString? {
-    val values = mutableStateMapOf<String, ee.schimke.composeai.rcplayer.runtime.RcNamedValue>().apply { putAll(bindings.toPlayerValues()) }
-    var contentPx = spec.heightPx
-    val size = if (spec.fitHeight) {
-      Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).heightIn(min = spec.minHeightDp.dp).onSizeChanged { contentPx = it.height }
-    } else {
-      Modifier.fillMaxSize()
-    }
-    val scene = ImageComposeScene(spec.widthPx, spec.heightPx, Density(spec.density)) {
-      CompositionLocalProvider(LocalRcInspection provides false) {
-        RcComposePlayer(
-          bytes = template.toByteArray(),
-          imageLoader = images,
-          modifier = size.let { m -> spec.background?.let { m.background(Color(it.toInt())) } ?: m },
-          theme = if (spec.dark) RcPlayerTheme.Dark else RcPlayerTheme.Light,
-          namedValues = values,
-          onEvent = {},
-          typefaces = typefaces,
-        )
+    fun <T> withScene(block: (ImageComposeScene, (Image) -> ByteString) -> T): T {
+      val values = mutableStateMapOf<String, ee.schimke.composeai.rcplayer.runtime.RcNamedValue>().apply { putAll(bindings.toPlayerValues()) }
+      var contentPx = spec.heightPx
+      val size = if (spec.fitHeight) {
+        Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).heightIn(min = spec.minHeightDp.dp).onSizeChanged { contentPx = it.height }
+      } else {
+        Modifier.fillMaxSize()
+      }
+      val scene = ImageComposeScene(spec.widthPx, spec.heightPx, Density(spec.density)) {
+        CompositionLocalProvider(LocalRcInspection provides false) {
+          RcComposePlayer(
+            bytes = template.toByteArray(),
+            imageLoader = images,
+            modifier = size.let { m -> spec.background?.let { m.background(Color(it.toInt())) } ?: m },
+            theme = if (spec.dark) RcPlayerTheme.Dark else RcPlayerTheme.Light,
+            namedValues = values,
+            onEvent = {},
+            typefaces = typefaces,
+          )
+        }
+      }
+      return try {
+        scene.render(0)
+        fun capture(drawn: Image): ByteString {
+          val heightDp = if (spec.fitHeight) ceil(contentPx.coerceIn(1, spec.heightPx) / spec.density).toInt().coerceAtMost(spec.heightDp) else spec.heightDp
+          val heightPx = (heightDp * spec.density).toInt()
+          val img = if (heightPx == drawn.height) drawn else crop(drawn, heightPx)
+          return (img.encodeToData(EncodedImageFormat.PNG)?.bytes ?: error("PNG encoding failed")).toByteString()
+        }
+        block(scene, ::capture)
+      } finally {
+        scene.close()
       }
     }
-    try {
-      scene.render(0)
-      val first = scene.render(FRAME_NANOS)
-      val heightDp = if (spec.fitHeight) ceil(contentPx.coerceIn(1, spec.heightPx) / spec.density).toInt().coerceAtMost(spec.heightDp) else spec.heightDp
-      val heightPx = (heightDp * spec.density).toInt()
-      fun capture(drawn: Image): ByteString {
-        val img = if (heightPx == drawn.height) drawn else crop(drawn, heightPx)
-        return (img.encodeToData(EncodedImageFormat.PNG)?.bytes ?: error("PNG encoding failed")).toByteString()
-      }
-      val frame0 = capture(first)
-      if (!force) {
+
+    if (!force) {
+      val animated = withScene { scene, capture ->
+        val frame0 = capture(scene.render(FRAME_NANOS))
         val probe = capture(scene.render(FRAME_NANOS + PROBE_NANOS))
-        if (probe == frame0) return null
+        probe != frame0
       }
-      val safeFps = fps.coerceIn(1, 30)
-      val count = (durationMs * safeFps / 1000L).toInt().coerceIn(2, 60)
-      val stepNanos = 1_000_000_000L / safeFps
-      val frames = buildList(count) {
-        add(frame0)
-        for (i in 1 until count) {
+      if (!animated) return null
+    }
+
+    val safeFps = fps.coerceIn(1, 30)
+    val count = (durationMs * safeFps / 1000L).toInt().coerceIn(2, 60)
+    val stepNanos = 1_000_000_000L / safeFps
+    val frames = withScene { scene, capture ->
+      buildList(count) {
+        for (i in 0 until count) {
           add(capture(scene.render(FRAME_NANOS + i * stepNanos)))
         }
       }
-      return GifEncoder.encode(frames, delayCentiseconds = (100 / safeFps).coerceAtLeast(2))
-    } finally {
-      scene.close()
     }
+    return GifEncoder.encode(frames, delayCentiseconds = (100 / safeFps).coerceAtLeast(2))
   }
 
   /** The top [heightPx] of [image]. */
