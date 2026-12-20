@@ -164,10 +164,13 @@ colours (dynamic colour included), `livery-compose-material3` gives
 `MaterialTheme.colorScheme.toLiveryTheme()` as the same bindings, with `theme.surface` from the
 scheme's `surfaceContainerHigh` (the surface a card sits on) unless you pass another. The other way,
 `colorScheme.withLiveryTheme(pack)`, `shapes.withLiveryTheme(pack)`, and
-`typography.withLiveryTheme(pack, fonts)` lay a theme pack's roles over Material 3 — or call
-`rememberLiveryTheme(host, darkTheme, experiments, facts)` to resolve the active light/dark pack
-(including seasonal themes from `seasons/*.json` and audience-targeted packs), load any catalog
-fonts, and apply colours, shapes, and typography together. Roles the pack doesn't set keep the
+`typography.withLiveryTheme(pack, fonts)` lay a theme pack's roles over Material 3 — or wrap the
+app in `LiveryMaterialTheme(repository, resources, darkTheme, experiments, facts)` (or
+`rememberLiveryThemeState` when the app needs the pack's `seedColor` before entering its own
+`MaterialTheme`) to resolve the active light/dark pack (including seasonal themes from
+`seasons/*.json` and audience-targeted packs), load any catalog fonts, and apply colours, shapes,
+and typography together. Pass `applyColors = false` when user-selected dynamic wallpaper colours
+should win while still applying shapes and typography. Roles the pack doesn't set keep the
 scheme's defaults, so a pack of a few roles works over a scheme seeded from its primary.
 `theme.surface` is a card's colour, so it becomes `surfaceContainerHigh`; pass `surfaceIsCard = false`
 for a pack whose surface is the screen's. Theme packs and placement rules come from
