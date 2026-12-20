@@ -172,3 +172,25 @@ The bundled catalog is trusted as the APK is: it isn't signature-checked and nev
 Anything the repository downloads replaces it. A remote source is optional: an app can start with
 only the baked catalog and add hosting later. Elsewhere, write a `livery build` output into the
 app's resources and pass a `TemplateRepository.Bundled(manifest, read)`.
+
+## Memory pressure
+
+`TemplateRepository` keeps the parsed manifest and a bounded set of memoized document bytes
+(`memoizedDocuments`, 16 by default) in memory so repeat reads and plans do not hit disk. When the
+host OS signals memory pressure — such as Android's `ComponentCallbacks2.onTrimMemory`
+(`TRIM_MEMORY_UI_HIDDEN` or `TRIM_MEMORY_BACKGROUND`) — call the suspending `releaseMemory()` from
+an application coroutine scope:
+
+```kotlin
+override fun onTrimMemory(level: Int) {
+  super.onTrimMemory(level)
+  if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+    appScope.launch { repository.releaseMemory() }
+  }
+}
+```
+
+`releaseMemory()` clears only those rebuildable in-memory caches (the parsed manifest and memoized
+document bytes). Persisted storage (`kv` and `blobs`), any in-flight refresh, and
+`repository.revision` are left untouched; subsequent reads reload from disk on demand without
+causing slots to replan.
