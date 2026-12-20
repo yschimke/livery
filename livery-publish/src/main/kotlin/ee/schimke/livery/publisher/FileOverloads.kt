@@ -12,23 +12,23 @@ private val SYSTEM: FileSystem = FileSystem.SYSTEM
 
 fun CatalogBuilder.build(src: File, layout: Layout, serial: Long? = null): CatalogBuilder.Output = build(SYSTEM, src.toOkioPath(), layout, serial)
 
-fun CompatibilityCheck.compare(src: File, old: File?, against: String = old?.path ?: "nothing", inspect: Boolean = false): CompatibilityCheck.Report =
-  compare(SYSTEM, src.toOkioPath(), old?.toOkioPath(), against, inspect)
+fun CompatibilityCheck.compare(src: File, old: File?, against: String = old?.path ?: "nothing", inspect: Boolean = false, nowEpochMs: Long? = null): CompatibilityCheck.Report =
+  compare(SYSTEM, src.toOkioPath(), old?.toOkioPath(), against, inspect, nowEpochMs)
 
-fun CompatibilityCheck.compareTrees(src: File, old: File?, against: String = old?.path ?: "nothing", inspect: Boolean = false): CompatibilityCheck.Comparison =
-  compareTrees(SYSTEM, src.toOkioPath(), old?.toOkioPath(), against, inspect)
+fun CompatibilityCheck.compareTrees(src: File, old: File?, against: String = old?.path ?: "nothing", inspect: Boolean = false, nowEpochMs: Long? = null): CompatibilityCheck.Comparison =
+  compareTrees(SYSTEM, src.toOkioPath(), old?.toOkioPath(), against, inspect, nowEpochMs)
 
 /**
  * Compares the tree at [src] with [against]: a directory, or a git revision of the repository [src]
  * is in. [inspect] decodes every document too (`livery build --inspect`): its reads, emits and types.
  */
-fun CompatibilityCheck.check(src: File, against: String, inspect: Boolean = false): CompatibilityCheck.Report = checkTrees(src, against, inspect).report
+fun CompatibilityCheck.check(src: File, against: String, inspect: Boolean = false, nowEpochMs: Long? = null): CompatibilityCheck.Report = checkTrees(src, against, inspect, nowEpochMs).report
 
 /** [check], keeping the built trees. */
-fun CompatibilityCheck.checkTrees(src: File, against: String, inspect: Boolean = false): CompatibilityCheck.Comparison {
-  File(against).takeIf { it.isDirectory }?.let { return compareTrees(src, it, against, inspect) }
+fun CompatibilityCheck.checkTrees(src: File, against: String, inspect: Boolean = false, nowEpochMs: Long? = null): CompatibilityCheck.Comparison {
+  File(against).takeIf { it.isDirectory }?.let { return compareTrees(src, it, against, inspect, nowEpochMs) }
   val (temp, old) = atRevision(src, against)
-  return try { compareTrees(src, old, against, inspect) } finally { temp.deleteRecursively() }
+  return try { compareTrees(src, old, against, inspect, nowEpochMs) } finally { temp.deleteRecursively() }
 }
 
 /** A git revision: a ref, tag or hash with `~`/`^` suffixes; never an option or a path outside git. */

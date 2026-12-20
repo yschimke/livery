@@ -137,27 +137,50 @@ public struct LocalRulesDecider: Sendable {
   }
 }
 
-/// A user's arm of an experiment over a contract's design (§8.1). `designId` is nil for an arm that
-/// picks none (a control): that user draws the usual choice and still carries the arm, so an
-/// analysis has its control group.
+/// Seasons, experiments, variants or designs the user turned off locally.
+public struct DesignOptOut: Equatable, Sendable {
+  public var experiments: Set<String>
+  public var variants: Set<String>
+  public var designs: Set<String>
+
+  public init(experiments: Set<String> = [], variants: Set<String> = [], designs: Set<String> = []) {
+    self.experiments = experiments; self.variants = variants; self.designs = designs
+  }
+
+  public func excludes(_ experimentId: String, arm: Arm, contract: String) -> Bool {
+    if experiments.contains(experimentId) { return true }
+    if let d = arm.designs[contract], designs.contains(d) { return true }
+    if let v = arm.variants[contract], variants.contains(v) { return true }
+    return false
+  }
+
+  public static let none = DesignOptOut()
+}
+
+/// A user's arm of an experiment over a contract's design or variant (§8.1). When both `designId`
+/// and `variant` are nil (a control), that user draws the usual choice and still carries the arm.
 public struct DesignArm: Equatable, Sendable {
   public var experiment: String
   public var arm: String
   public var designId: String?
+  public var variant: String?
 
-  public init(experiment: String, arm: String, designId: String? = nil) {
-    self.experiment = experiment; self.arm = arm; self.designId = designId
+  public init(experiment: String, arm: String, designId: String? = nil, variant: String? = nil) {
+    self.experiment = experiment; self.arm = arm; self.designId = designId; self.variant = variant
   }
 
-  /// §8.1: only experiments with an arm that names a design for `contract` apply; the first of
-  /// those, in manifest order, that is running and gives the user an arm (`assign`) decides.
-  /// Pinned with Kotlin by `conformance/design-arms.json`.
+  /// §8.1: only experiments with an arm that names a design or variant for `contract` apply; the
+  /// first of those, in manifest order, that is running, not opted out, and gives the user an arm
+  /// (`assign`) decides. Pinned with Kotlin by `conformance/design-arms.json`.
   public static func choose(_ experiments: [Experiment], contract: String, context: DecisionContext,
+                            optOut: DesignOptOut = .none,
                             assign: (Experiment) async -> String?) async -> DesignArm? {
     for e in experiments {
-      guard e.arms.contains(where: { $0.designs[contract] != nil }), LocalBucketing.running(e, context) else { continue }
+      guard e.arms.contains(where: { $0.designs[contract] != nil || $0.variants[contract] != nil }), LocalBucketing.running(e, context) else { continue }
+      if optOut.experiments.contains(e.id) { continue }
       guard let id = await assign(e), let arm = e.arms.first(where: { $0.id == id }) else { continue }
-      return DesignArm(experiment: e.id, arm: arm.id, designId: arm.designs[contract])
+      if optOut.excludes(e.id, arm: arm, contract: contract) { continue }
+      return DesignArm(experiment: e.id, arm: arm.id, designId: arm.designs[contract], variant: arm.variants[contract])
     }
     return nil
   }
@@ -172,12 +195,14 @@ public final class Experiments: @unchecked Sendable {
   private let context: @Sendable () async -> DecisionContext
   private let assigner: ExperimentAssigner
   private let events: EventSink
+  private let optOut: @Sendable () async -> DesignOptOut
   private let lock = NSLock()
   private var seen: Set<String> = []
 
   public init(manifest: @escaping @Sendable () async -> Manifest?, context: @escaping @Sendable () async -> DecisionContext,
-              assigner: ExperimentAssigner = LocalBucketing(), events: @escaping EventSink = { _ in }) {
-    self.manifest = manifest; self.context = context; self.assigner = assigner; self.events = events
+              assigner: ExperimentAssigner = LocalBucketing(), events: @escaping EventSink = { _ in },
+              optOut: @escaping @Sendable () async -> DesignOptOut = { .none }) {
+    self.manifest = manifest; self.context = context; self.assigner = assigner; self.events = events; self.optOut = optOut
   }
 
   /// The user's arm of `experimentId`, or nil when it isn't running for them.
@@ -189,8 +214,9 @@ public final class Experiments: @unchecked Sendable {
   /// The user's design arm for `contract` (`id@major`), or nil to select as usual.
   public func designFor(_ contract: String) async -> DesignArm? {
     let ctx = await context()
+    let excluded = await optOut()
     let experiments = await manifest()?.experiments ?? []
-    return await DesignArm.choose(experiments, contract: contract, context: ctx) { await self.armOf($0, ctx) }
+    return await DesignArm.choose(experiments, contract: contract, context: ctx, optOut: excluded) { await self.armOf($0, ctx) }
   }
 
   /// Passes every event on, adding one `Exposure` the first time an arm's template draws.

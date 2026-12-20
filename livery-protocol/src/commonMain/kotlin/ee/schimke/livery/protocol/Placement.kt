@@ -155,9 +155,19 @@ data class Experiment(
   val allocationBasisPoints: Int = 10_000,
 )
 
-/** One arm: its share among the [Experiment]'s arms, and the design it picks per contract (`id@major` → design id). */
+/**
+ * One arm: its share among the [Experiment]'s arms, and what it picks per contract (`id@major`):
+ * either one design ([designs]) or a design [variants] name (`winter`), which keeps per-audience
+ * selection and falls back to `default` for audiences without that variant. Legacy clients that
+ * don't read [variants] ignore it and keep drawing their usual automatic design.
+ */
 @Serializable
-data class Arm(val id: String, val weight: Int = 1, val designs: Map<String, String> = emptyMap())
+data class Arm(
+  val id: String,
+  val weight: Int = 1,
+  val designs: Map<String, String> = emptyMap(),
+  val variants: Map<String, String> = emptyMap(),
+)
 
 /** An arm of a manifest experiment, by id. */
 @Serializable

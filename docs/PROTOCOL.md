@@ -497,9 +497,10 @@ left unrewritten, which the host ignores.
 
 An experiment is `id` (lowercase letters, digits and `_`, starting with a letter, at most 20, so it
 names analytics parameters and remote configuration keys unchanged and two experiments never share
-one), `arms` (each an `id`, a `weight`, default 1, and `designs`: contract
-`id@major` → design id), a schedule (`startEpochMs` inclusive, `endEpochMs` exclusive),
-`conditions` as for placement rules, and `allocationBasisPoints` (default 10000).
+one), `arms` (each an `id`, a `weight`, default 1, `designs`: contract `id@major` → design id,
+and `variants`: contract `id@major` → design variant name), a schedule (`startEpochMs` inclusive,
+`endEpochMs` exclusive), `conditions` as for placement rules, and `allocationBasisPoints`
+(default 10000).
 
 It **runs** for a user within its schedule when the conditions match. Local assignment enrols the
 user when the bucket of `<id>:<bucketing id>` (as above) is below `allocationBasisPoints`, in the
@@ -510,13 +511,20 @@ client may take the arm from another assigner instead (a remote configuration se
 the experiment doesn't list counts as no answer.
 
 A slot of a contract that names no design takes its design arm from the experiments with an arm
-that names a design for that contract: the first of them, in manifest order, that is running and
-gives the user an arm. Experiments that name no design for the contract don't touch the slot. With
-an arm that names a design, the slot draws that design, when it has a template for the slot and
-automatic selection may pick it (the design is `Always` or installed, §5.2: an arm never draws a
-skin nobody installed); otherwise it selects as usual and carries no arm. With an arm that names
-none (a control), it selects as usual and carries the arm, so the control group is exposed the
-same way as the others. The first
+that names a design or variant for that contract: the first of them, in manifest order, that is
+running, not locally opted out by the user, and gives the user an arm. Experiments that name
+neither for the contract don't touch the slot. With an arm that names a design, the slot draws that
+design, when it has a template for the slot and automatic selection may pick it (the design is
+`Always` or installed, §5.2: an arm never draws a skin nobody installed); otherwise it selects as
+usual and carries no arm. With an arm that names a variant, selection runs as in §5.2 with that
+`variant` requested, allowing non-automatic (`automatic: false`) designs of that variant to
+participate alongside automatic ones while preserving `audience` priority: a targeted audience's
+`default` design still beats a general design of the requested variant, and if the chosen design
+does not have the requested variant the slot draws it without carrying the arm. Older clients that
+do not read `variants` ignore the unknown key and keep drawing their usual automatic design
+(provided seasonal designs set `automatic: false`, which requires level 6), so `variants` does not
+raise `minClient`. With an arm that names neither (a control), it selects as usual and carries the
+arm, so the control group is exposed the same way as the others. The first
 time a template an arm chose draws (its `Impression`, whether the arm picked its design or a rule
 for the arm decided it), the client emits one `Exposure` event for that experiment and arm. Planning
 is not exposure, and a host that reports no impressions reports exposure when it knows the user saw

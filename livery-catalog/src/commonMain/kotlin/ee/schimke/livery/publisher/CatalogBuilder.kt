@@ -362,11 +362,20 @@ class CatalogBuilder(
       if (e.arms.any { it.weight < 0 }) problems += "experiment ${e.id}: a negative weight"
       if (e.allocationBasisPoints !in 0..10_000) problems += "experiment ${e.id}: allocationBasisPoints ${e.allocationBasisPoints} is outside 0..10000"
       e.arms.groupBy { it.id }.filter { it.value.size > 1 }.forEach { problems += "experiment ${e.id}: duplicate arm ${it.key}" }
-      for (arm in e.arms) for ((ref, designId) in arm.designs) {
-        val d = designs.firstOrNull { it.id == designId }
-        when {
-          d == null -> problems += "experiment ${e.id} arm ${arm.id}: unknown design $designId"
-          d.contract != ref -> problems += "experiment ${e.id} arm ${arm.id}: design $designId is for ${d.contract}, not $ref"
+      for (arm in e.arms) {
+        val both = arm.designs.keys.intersect(arm.variants.keys)
+        if (both.isNotEmpty()) problems += "experiment ${e.id} arm ${arm.id}: names both a design and a variant for ${both.sorted()}"
+        for ((ref, designId) in arm.designs) {
+          val d = designs.firstOrNull { it.id == designId }
+          when {
+            d == null -> problems += "experiment ${e.id} arm ${arm.id}: unknown design $designId"
+            d.contract != ref -> problems += "experiment ${e.id} arm ${arm.id}: design $designId is for ${d.contract}, not $ref"
+          }
+        }
+        for ((ref, variant) in arm.variants) {
+          if (designs.none { it.contract == ref && it.variant == variant && !it.revoked }) {
+            problems += "experiment ${e.id} arm ${arm.id}: no design for $ref has variant '$variant'"
+          }
         }
       }
     }

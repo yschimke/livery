@@ -342,17 +342,20 @@ class TemplateRepository(
    * past [STALE_GRACE_MS] beyond its expiry), else the bundled catalog. Null means the app draws its
    * native fallback. Never touches the network; [ensure] does for on-demand designs.
    */
-  suspend fun resolve(query: TemplateQuery): LoadedTemplate? = resolveFirst(listOf(query))?.value
+  suspend fun resolve(query: TemplateQuery, allowNonAutomaticVariant: Boolean = false): LoadedTemplate? =
+    resolveFirst(listOf(query), allowNonAutomaticVariant)?.value
 
   /**
    * The template for the first of [queries] that has one, with that query's index: [resolve] for a
    * slot that asks most specific first (PROTOCOL.md §5.4). The downloaded catalog answers every
    * query before the bundled one is asked, as for a single query.
    */
-  suspend fun resolveFirst(queries: List<TemplateQuery>): IndexedValue<LoadedTemplate>? =
-    LiveryTrace.async({ "livery:resolve:${queries.firstOrNull()?.let { it.designId ?: it.contract }}" }) { resolveFirstUntraced(queries) }
+  suspend fun resolveFirst(queries: List<TemplateQuery>, allowNonAutomaticVariant: Boolean = false): IndexedValue<LoadedTemplate>? =
+    LiveryTrace.async({ "livery:resolve:${queries.firstOrNull()?.let { it.designId ?: it.contract }}" }) {
+      resolveFirstUntraced(queries, allowNonAutomaticVariant)
+    }
 
-  private suspend fun resolveFirstUntraced(queries: List<TemplateQuery>): IndexedValue<LoadedTemplate>? {
+  private suspend fun resolveFirstUntraced(queries: List<TemplateQuery>, allowNonAutomaticVariant: Boolean = false): IndexedValue<LoadedTemplate>? {
     val installed = installedIds()
     // Never draw a skin nobody installed, from the downloaded catalog or the bundled one; a design
     // the query names explicitly is still allowed.
@@ -366,7 +369,7 @@ class TemplateRepository(
       val cached = m.copy(templates = m.templates.filter { t -> t.sha256 in have && t.assets.all { it in have } })
       for ((i, query) in queries.withIndex()) {
         for (q in listOfNotNull(query, query.copy(designId = null).takeIf { query.designId != null })) {
-          val e = TemplateSelector.select(cached, q, automatic = automatic) ?: continue
+          val e = TemplateSelector.select(cached, q, automatic = automatic, allowNonAutomaticVariant = allowNonAutomaticVariant) ?: continue
           documentBytes(e.sha256) { blobs.get(e.sha256) }?.let { return IndexedValue(i, loaded(m, e, it, origin)) }
         }
       }
@@ -374,8 +377,8 @@ class TemplateRepository(
     val b = bundled ?: return null
     val bm = bundledManifest() ?: return null
     for ((i, query) in queries.withIndex()) {
-      val e = TemplateSelector.select(bm, query, automatic = automatic)
-        ?: TemplateSelector.select(bm, query.copy(designId = null), automatic = automatic)
+      val e = TemplateSelector.select(bm, query, automatic = automatic, allowNonAutomaticVariant = allowNonAutomaticVariant)
+        ?: TemplateSelector.select(bm, query.copy(designId = null), automatic = automatic, allowNonAutomaticVariant = allowNonAutomaticVariant)
         ?: continue
       documentBytes(e.sha256) { b.read(e.sha256) }?.let { return IndexedValue(i, loaded(bm, e, it, LoadedTemplate.Origin.Bundled)) }
     }
@@ -405,6 +408,10 @@ class TemplateRepository(
     val d = (usable() ?: bundledManifest())?.design(designId) ?: return false
     return !d.revoked && (d.install == InstallPolicy.Always || designId in installedIds())
   }
+
+  /** The variant name of [designId] in the active manifest, or null if unknown. */
+  internal suspend fun variantOf(designId: String): String? =
+    (usable() ?: bundledManifest())?.design(designId)?.variant
 
   /**
    * The epoch millisecond after which the answer [resolve] gives now stops holding for age: the cached catalog's

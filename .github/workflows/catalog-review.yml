@@ -96,6 +96,10 @@ on:
         description: Optional checks on what each changed design draws with its contract's examples, comma separated (`text-fit`, or `all`); empty for none. Needs `previews`. Report only, in a Checks section of the comment; they never fail the review.
         type: string
         default: ''
+      animate:
+        description: Optional animated GIF preview mode for changed designs (`off`, `auto`, or `always`); empty for off. Needs `previews`.
+        type: string
+        default: ''
       channel:
         description: When the pull request changes the catalog, build it (unsigned) and publish it under `channel/` on the preview branch, so an app can draw it before it merges (needs contents write). See catalog-try-link.yml for a link to it.
         type: boolean
@@ -163,6 +167,7 @@ jobs:
           PREVIEWS: ${{ inputs.previews }}
           PREVIEW_SIZE: ${{ inputs.preview-size }}
           CHECKS: ${{ inputs.checks }}
+          ANIMATE: ${{ inputs.animate }}
           SOURCE_ARTIFACT: ${{ inputs.source-artifact }}
           BASE_ARTIFACT: ${{ inputs.base-artifact }}
         run: |
@@ -184,11 +189,15 @@ jobs:
             echo "::warning::checks need previews: true (they look at what the previews draw); skipping them"
             CHECKS=""
           fi
+          if [ -n "$ANIMATE" ] && [ "$PREVIEWS" != "true" ]; then
+            echo "::warning::animate needs previews: true; skipping it"
+            ANIMATE=""
+          fi
           set +e
           if [ "$PREVIEWS" = "true" ]; then
             # Image paths start with a placeholder until the images have somewhere to live.
             "$LIVERY" review "$SOURCE" --against "$against" $INSPECT --previews "$RUNNER_TEMP/previews" \
-              --image-base '@@LIVERY_PREVIEWS@@/' ${PREVIEW_SIZE:+--size "$PREVIEW_SIZE"} ${CHECKS:+--check "$CHECKS"} > "$RUNNER_TEMP/review.md"
+              --image-base '@@LIVERY_PREVIEWS@@/' ${PREVIEW_SIZE:+--size "$PREVIEW_SIZE"} ${CHECKS:+--check "$CHECKS"} ${ANIMATE:+--animate "$ANIMATE"} > "$RUNNER_TEMP/review.md"
           else
             "$LIVERY" check "$SOURCE" --against "$against" $INSPECT --markdown > "$RUNNER_TEMP/review.md"
           fi

@@ -46,6 +46,7 @@ object TemplateSelector {
     manifest: Manifest,
     query: TemplateQuery,
     supportedMajor: Int? = null,
+    allowNonAutomaticVariant: Boolean = false,
     automatic: (Design) -> Boolean = { true },
   ): TemplateEntry? {
     val (_, major) = ContractRef.parse(query.contract)
@@ -63,8 +64,12 @@ object TemplateSelector {
       ).firstOrNull()
 
     query.designId?.let { id -> best(candidates.filter { it.designId == id })?.let { return it } }
-    // A design that isn't automatic plays only when named (above) or picked by an arm.
-    val auto = candidates.filter { liveDesigns.getValue(it.designId).let { d -> d.automatic && automatic(d) } }
+    // A design that isn't automatic plays only when named (above) or picked by an arm (by id or by variant).
+    val auto = candidates.filter {
+      liveDesigns.getValue(it.designId).let { d ->
+        (d.automatic || (allowNonAutomaticVariant && query.variant != null && d.variant == query.variant)) && automatic(d)
+      }
+    }
     fun byVariant(of: List<TemplateEntry>): TemplateEntry? {
       val inVariant = { v: String -> of.filter { liveDesigns.getValue(it.designId).variant == v } }
       query.variant?.let { v -> best(inVariant(v))?.let { return it } }
@@ -88,9 +93,10 @@ object TemplateSelector {
     manifest: Manifest,
     queries: List<TemplateQuery>,
     supportedMajor: Int? = null,
+    allowNonAutomaticVariant: Boolean = false,
     automatic: (Design) -> Boolean = { true },
   ): IndexedValue<TemplateEntry>? =
-    queries.withIndex().firstNotNullOfOrNull { (i, q) -> select(manifest, q, supportedMajor, automatic)?.let { IndexedValue(i, it) } }
+    queries.withIndex().firstNotNullOfOrNull { (i, q) -> select(manifest, q, supportedMajor, allowNonAutomaticVariant, automatic)?.let { IndexedValue(i, it) } }
 
   /**
    * Whether [t] may play for [query]: right contract, a live design, not revoked, needing no newer

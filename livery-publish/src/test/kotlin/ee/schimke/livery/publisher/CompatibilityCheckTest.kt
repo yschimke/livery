@@ -107,4 +107,61 @@ class CompatibilityCheckTest {
     assertEquals(listOf("state"), inApp.single { "compose" in it.target }.readsRemoved)
     assertEquals("unchanged", inApp.single { "androidx" in it.target }.status)
   }
+
+  @Test fun seasonalVariantTracksBaseDesignAvailabilityAndKeepsLegacyMinClient() {
+    val new = copy()
+    val winterDir = File(new, "designs/tile-winter").apply { mkdirs() }
+    File(new, "designs/tile-default/in-app.rc").copyTo(File(winterDir, "in-app.rc"))
+    File(new, "designs/tile-default/in-app.json").copyTo(File(winterDir, "in-app.json"))
+    File(winterDir, "design.json").writeText(
+      """
+      {
+        "id": "tile-winter",
+        "contract": "live/status-tile@1",
+        "title": "Status tile (Winter)",
+        "variant": "winter",
+        "forkedFrom": "tile-default",
+        "install": "Always",
+        "automatic": false
+      }
+      """.trimIndent(),
+    )
+    File(new, "seasons").mkdirs()
+    File(new, "seasons/winter.json").writeText(
+      """
+      {
+        "id": "winter_2026",
+        "start": "2026-12-01",
+        "end": "2027-01-07",
+        "variants": { "live/status-tile@1": "winter" },
+        "conditions": { "excludeSegments": ["no-seasonal"] }
+      }
+      """.trimIndent(),
+    )
+
+    // Before the season starts: inactive (scheduled).
+    val beforeSeason = CompatibilityCheck.compareTrees(new, sample, "main", nowEpochMs = Seasons.instant("2026-11-15"))
+    assertTrue(beforeSeason.report.ok, beforeSeason.report.problems.toString())
+    // Variant-scoped seasons do not raise minClient beyond level 6 (required by automatic=false).
+    assertEquals(6, beforeSeason.after!!.manifest.minClient)
+    val tpl = beforeSeason.report.templates.single { it.design == "tile-winter" }
+    assertEquals("tile-default", tpl.baseDesign)
+    assertTrue(tpl.baseBytes != null && tpl.baseBytes!! > 0)
+    val inactiveAvail = beforeSeason.report.availability["tile-winter"]!!
+    assertEquals("inactive", inactiveAvail.state)
+    assertTrue(inactiveAvail.filters.any { "scheduled 2026-12-01..2027-01-07" in it && "exclude: no-seasonal" in it }, inactiveAvail.toString())
+
+    // During the season: partial (with date window + excludeSegments filter).
+    val duringSeason = CompatibilityCheck.compare(new, sample, "main", nowEpochMs = Seasons.instant("2026-12-20"))
+    val partialAvail = duringSeason.availability["tile-winter"]!!
+    assertEquals("partial", partialAvail.state)
+    assertTrue(partialAvail.filters.any { "season winter_2026: 2026-12-01..2027-01-07, exclude: no-seasonal" in it }, partialAvail.toString())
+    // Base default design is fully active (conditions on the season mean it isn't unconditionally superseded).
+    assertEquals("active", duringSeason.availability["tile-default"]!!.state)
+
+    val md = CompatibilityCheck.markdown(duringSeason)
+    assertTrue("`tile-winter` (variant of `tile-default`)" in md, md)
+    assertTrue("Availability" in md, md)
+    assertTrue("partial (season winter_2026: 2026-12-01..2027-01-07, exclude: no-seasonal)" in md, md)
+  }
 }

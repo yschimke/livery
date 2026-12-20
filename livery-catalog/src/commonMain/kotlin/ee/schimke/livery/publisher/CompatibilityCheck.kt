@@ -37,8 +37,23 @@ object CompatibilityCheck {
     val problems: List<String>,
     /** What a reviewer should look at, but doesn't fail it. */
     val warnings: List<String>,
+    /** Whether each design in the new tree is `active`, `partial` (with filters) or `inactive`. */
+    val availability: Map<String, DesignAvailability> = emptyMap(),
   ) {
     val ok: Boolean get() = problems.isEmpty()
+  }
+
+  /**
+   * Whether a design is shown to users (`active`, `partial` or `inactive`) and the filter(s) or
+   * schedule that narrow or disable it.
+   */
+  @Serializable
+  data class DesignAvailability(
+    /** `active` (all users), `partial` (narrowed by a filter or schedule), or `inactive`. */
+    val state: String,
+    val filters: List<String> = emptyList(),
+  ) {
+    fun summary(): String = if (filters.isEmpty()) state else "$state (${filters.joinToString("; ")})"
   }
 
   /** An experiment, season or placement rule: what this change does to it. */
@@ -84,6 +99,10 @@ object CompatibilityCheck {
     val features: List<String> = emptyList(),
     /** Of [features], those this change brings in: every one is a note, and `livery check --deny-new-features` fails on them. */
     val featuresAdded: List<String> = emptyList(),
+    /** For a newly added variant, the base design it derives from (`forkedFrom` or the design its season replaces). */
+    val baseDesign: String? = null,
+    /** Compiled size of [baseDesign]'s matching template in the base tree, when [status] is `added`. */
+    val baseBytes: Long? = null,
   )
 
   /** A check, with the two trees it built: what [ReviewPreviews]-style tools render from. */
@@ -98,14 +117,29 @@ object CompatibilityCheck {
   )
 
   /** Compares two source trees; [old] may be missing (nothing published yet) or not build. */
-  fun compare(fileSystem: FileSystem, src: Path, old: Path?, against: String = old?.toString() ?: "nothing", inspect: Boolean = false): Report =
-    compareTrees(fileSystem, src, old, against, inspect).report
+  fun compare(
+    fileSystem: FileSystem,
+    src: Path,
+    old: Path?,
+    against: String = old?.toString() ?: "nothing",
+    inspect: Boolean = false,
+    nowEpochMs: Long? = null,
+  ): Report =
+    compareTrees(fileSystem, src, old, against, inspect, nowEpochMs).report
 
   /** [compare], keeping the built trees. */
-  fun compareTrees(fileSystem: FileSystem, src: Path, old: Path?, against: String = old?.toString() ?: "nothing", inspect: Boolean = false): Comparison =
-    compareTrees(Node(fileSystem, src), old?.let { Node(fileSystem, it) }, against, inspect)
+  fun compareTrees(
+    fileSystem: FileSystem,
+    src: Path,
+    old: Path?,
+    against: String = old?.toString() ?: "nothing",
+    inspect: Boolean = false,
+    nowEpochMs: Long? = null,
+  ): Comparison =
+    compareTrees(Node(fileSystem, src), old?.let { Node(fileSystem, it) }, against, inspect, nowEpochMs)
 
-  internal fun compareTrees(src: Node, old: Node?, against: String, inspect: Boolean): Comparison {
+  @OptIn(kotlin.time.ExperimentalTime::class)
+  internal fun compareTrees(src: Node, old: Node?, against: String, inspect: Boolean, nowEpochMs: Long? = null): Comparison {
     val problems = mutableListOf<String>()
     val warnings = mutableListOf<String>()
     val new = try {
@@ -131,6 +165,8 @@ object CompatibilityCheck {
     val experiments = experimentReports(before, new, warnings)
     val placements = placementReports(before?.manifest, new.manifest)
     val designs = designReports(before?.manifest, new.manifest)
+    val now = nowEpochMs ?: kotlin.time.Clock.System.now().toEpochMilliseconds()
+    val availability = new.manifest.designs.associate { d -> d.id to availabilityOf(d, new.manifest, new.seasons, now) }
     // Preview data the base had stays checked: kept when it changes or goes, and still binding.
     val kept = KeptExamples.load(src)
     if (old != null) KeptExamples.missing(src, old).forEach { m ->
@@ -146,7 +182,7 @@ object CompatibilityCheck {
         }
       }
     }
-    return Comparison(Report(against, contracts, templates, designs, experiments, placements, problems, warnings), before, new, kept)
+    return Comparison(Report(against, contracts, templates, designs, experiments, placements, problems, warnings, availability), before, new, kept)
   }
 
   private fun contractReports(old: Manifest?, new: Manifest): List<ContractReport> {
@@ -209,6 +245,9 @@ object CompatibilityCheck {
       if (a != null && b.requiresMinor > a.requiresMinor) {
         note("now needs contract minor ${b.requiresMinor} (was ${a.requiresMinor}): apps still on an older minor get another design")
       }
+      val newDesign = new.manifest.design(design)
+      val baseId = if (status == "added" && newDesign != null) baseDesignOf(newDesign, new.manifest, old?.manifest) else null
+      val baseTemplate = if (baseId != null) old?.manifest?.templates?.firstOrNull { it.designId == baseId && it.target == target } else null
       TemplateReport(
         k.first, k.second,
         status = status,
@@ -222,6 +261,8 @@ object CompatibilityCheck {
         notes = notes,
         features = b.features.sorted(),
         featuresAdded = featuresAdded,
+        baseDesign = baseId,
+        baseBytes = baseTemplate?.bytes,
       )
     }
   }
@@ -229,6 +270,172 @@ object CompatibilityCheck {
   private val JSON = kotlinx.serialization.json.Json { encodeDefaults = true }
 
   private fun time(ms: Long?): String = ms?.let { @OptIn(kotlin.time.ExperimentalTime::class) kotlin.time.Instant.fromEpochMilliseconds(it).toString() } ?: "open"
+
+  private fun shortTime(ms: Long?): String {
+    if (ms == null) return "open"
+    val iso = time(ms)
+    return if (iso.endsWith("T00:00:00Z")) iso.removeSuffix("T00:00:00Z") else iso
+  }
+
+  /**
+   * The design [design] is a variant of, for diffing a newly added seasonal, experimental or
+   * forked variant against what it replaces: explicit [ee.schimke.livery.protocol.Design.forkedFrom]
+   * first, else (for a non-automatic design targeted by a season or experiment) the automatic
+   * `default`-variant design of the same contract and audience.
+   */
+  fun baseDesignOf(
+    design: ee.schimke.livery.protocol.Design,
+    after: Manifest,
+    before: Manifest? = null,
+  ): String? {
+    design.forkedFrom?.takeIf { it != design.id }?.let { forked ->
+      if (before?.design(forked) != null || after.design(forked) != null) return forked
+    }
+    if (!design.automatic) {
+      val targeted = after.experiments.any { e ->
+        e.arms.any { it.designs[design.contract] == design.id || it.variants[design.contract] == design.variant }
+      }
+      if (targeted) {
+        val pool = (before?.designs.orEmpty() + after.designs).distinctBy { it.id }
+          .filter { it.contract == design.contract && it.automatic && !it.revoked && it.id != design.id && it.variant == ee.schimke.livery.protocol.Design.DEFAULT_VARIANT }
+        pool.firstOrNull { it.audience == design.audience }?.let { return it.id }
+        pool.firstOrNull { it.audience.isEmpty() }?.let { return it.id }
+        pool.firstOrNull()?.let { return it.id }
+      }
+    }
+    return null
+  }
+
+  /**
+   * Whether [design] is `active` (all users), `partial` (narrowed by a filter or schedule) or
+   * `inactive` at [nowEpochMs], with human-readable filter descriptions.
+   */
+  fun availabilityOf(
+    design: ee.schimke.livery.protocol.Design,
+    manifest: Manifest,
+    seasons: Set<String> = emptySet(),
+    nowEpochMs: Long,
+  ): DesignAvailability {
+    if (design.revoked) return DesignAvailability("inactive", listOf("revoked"))
+    val designFilters = buildList {
+      if (design.audience.isNotEmpty()) {
+        add("audience: " + design.audience.joinToString(" | ") { a -> a.match.entries.sortedBy { it.key }.joinToString(", ") { "${it.key}=${it.value}" } })
+      }
+      if (design.tags.isNotEmpty()) {
+        add("tags: " + design.tags.entries.sortedBy { it.key }.joinToString(", ") { "${it.key}=${it.value}" })
+      }
+      if (design.install != ee.schimke.livery.protocol.InstallPolicy.Always) {
+        add("install: ${design.install}")
+      }
+    }
+    val liveTemplates = manifest.templatesFor(design.id).filter { !it.revoked }
+    val requiredFeatures = if (liveTemplates.isNotEmpty() && liveTemplates.all { it.features.isNotEmpty() }) {
+      liveTemplates.map { it.features.toSet() }.reduce { a, b -> a.intersect(b) }.sorted()
+    } else emptyList()
+    val featureFilters = if (requiredFeatures.isNotEmpty()) listOf("features: ${requiredFeatures.joinToString()}") else emptyList()
+
+    fun formatConditions(c: ee.schimke.livery.protocol.Conditions): List<String> = buildList {
+      if (c.platforms.isNotEmpty()) add("platforms: ${c.platforms.sorted().joinToString()}")
+      if (c.locales.isNotEmpty()) add("locales: ${c.locales.sorted().joinToString()}")
+      if (c.minAppVersion != null || c.maxAppVersion != null) add("appVersion: ${c.minAppVersion ?: ""}..${c.maxAppVersion ?: ""}")
+      if (c.segments.isNotEmpty()) add("segments: ${c.segments.sorted().joinToString()}")
+      if (c.excludeSegments.isNotEmpty()) add("exclude: ${c.excludeSegments.sorted().joinToString()}")
+    }
+
+    fun window(start: Long?, end: Long?): String? =
+      if (start == null && end == null) null else "${shortTime(start)}..${shortTime(end)}"
+
+    if (!design.automatic) {
+      val refs = manifest.experiments.filter { e ->
+        e.arms.any { it.designs[design.contract] == design.id || it.variants[design.contract] == design.variant }
+      }
+      val places = manifest.placements.filter { it.template.designId == design.id }
+      if (refs.isEmpty() && places.isEmpty()) {
+        return DesignAvailability("inactive", listOf("manual only (automatic=false)") + designFilters + featureFilters)
+      }
+      val activeReasons = mutableListOf<String>()
+      val inactiveReasons = mutableListOf<String>()
+      var narrowedByRule = false
+      for (e in refs) {
+        val kind = if (e.id in seasons) "season" else "experiment"
+        val start = e.startEpochMs
+        val end = e.endEpochMs
+        val started = start == null || nowEpochMs >= start
+        val ended = end != null && nowEpochMs >= end
+        val running = started && !ended && e.allocationBasisPoints > 0
+        val win = window(start, end)
+        val conds = formatConditions(e.conditions)
+        val details = buildList {
+          win?.let { w ->
+            when {
+              !started -> add("scheduled $w")
+              ended -> add("ended $w")
+              else -> add(w)
+            }
+          }
+          if (e.allocationBasisPoints == 0) add("0% allocation")
+          else if (e.allocationBasisPoints < 10_000) add("${e.allocationBasisPoints / 100.0}%")
+          val totalWeight = e.arms.filter { it.weight > 0 }.sumOf { it.weight }
+          val armWeight = e.arms.filter { it.weight > 0 && (it.designs[design.contract] == design.id || it.variants[design.contract] == design.variant) }.sumOf { it.weight }
+          if (totalWeight > 0 && armWeight < totalWeight) add("arm ${armWeight * 100 / totalWeight}%")
+          addAll(conds)
+        }
+        val label = "$kind ${e.id}" + if (details.isEmpty()) "" else ": ${details.joinToString(", ")}"
+        if (running) {
+          activeReasons += label
+          if (win != null || e.allocationBasisPoints < 10_000 || e.arms.size > 1 || conds.isNotEmpty()) narrowedByRule = true
+        } else {
+          inactiveReasons += label
+        }
+      }
+      for (p in places) {
+        val start = p.startEpochMs
+        val end = p.endEpochMs
+        val started = start == null || nowEpochMs >= start
+        val ended = end != null && nowEpochMs >= end
+        val running = started && !ended
+        val win = window(start, end)
+        val conds = formatConditions(p.conditions)
+        val details = buildList {
+          win?.let { w -> add(if (!started) "scheduled $w" else if (ended) "ended $w" else w) }
+          addAll(conds)
+        }
+        val label = "placement ${p.placement}" + if (details.isEmpty()) "" else ": ${details.joinToString(", ")}"
+        if (running) { activeReasons += label; narrowedByRule = true } else inactiveReasons += label
+      }
+      return if (activeReasons.isEmpty()) {
+        DesignAvailability("inactive", inactiveReasons + designFilters + featureFilters)
+      } else {
+        val allFilters = activeReasons + designFilters + featureFilters
+        val state = if (narrowedByRule || designFilters.isNotEmpty() || featureFilters.isNotEmpty()) "partial" else "active"
+        DesignAvailability(state, allFilters)
+      }
+    }
+
+    val autoFilters = buildList {
+      if (design.variant != ee.schimke.livery.protocol.Design.DEFAULT_VARIANT) add("variant: ${design.variant}")
+      addAll(designFilters)
+      addAll(featureFilters)
+      // Note when a full-allocation unconditional season currently supersedes this design's contract.
+      manifest.experiments.firstOrNull { e ->
+        val start = e.startEpochMs
+        val end = e.endEpochMs
+        e.id in seasons &&
+          e.allocationBasisPoints == 10_000 &&
+          e.conditions == ee.schimke.livery.protocol.Conditions() &&
+          (start == null || nowEpochMs >= start) &&
+          (end == null || nowEpochMs < end) &&
+          e.arms.any { arm ->
+            (arm.designs[design.contract] != null && arm.designs[design.contract] != design.id) ||
+              (arm.variants[design.contract] != null && arm.variants[design.contract] != design.variant &&
+                manifest.designs.any { d -> d.contract == design.contract && d.variant == arm.variants[design.contract] && !d.revoked && d.audience == design.audience })
+          }
+      }?.let { s ->
+        add("superseded during season ${s.id}" + (window(s.startEpochMs, s.endEpochMs)?.let { " ($it)" } ?: ""))
+      }
+    }
+    return if (autoFilters.isEmpty()) DesignAvailability("active") else DesignAvailability("partial", autoFilters)
+  }
 
   /** The top-level fields that differ, as `field: old -> new`. */
   private fun <T> fieldChanges(serializer: kotlinx.serialization.KSerializer<T>, a: T, b: T, skip: Set<String> = emptySet()): List<String> {
@@ -244,7 +451,13 @@ object CompatibilityCheck {
     fun summary(e: ee.schimke.livery.protocol.Experiment): List<String> = buildList {
       add("runs ${time(e.startEpochMs)} to ${time(e.endEpochMs)}")
       if (kind(e.id) == "experiment") add("allocation ${e.allocationBasisPoints / 100.0}%")
-      for (arm in e.arms) add("arm ${arm.id} (weight ${arm.weight})" + if (arm.designs.isEmpty()) "" else ": " + arm.designs.entries.joinToString { "${it.key} -> ${it.value}" })
+      for (arm in e.arms) {
+        val parts = buildList {
+          if (arm.designs.isNotEmpty()) add(arm.designs.entries.joinToString { "${it.key} -> ${it.value}" })
+          if (arm.variants.isNotEmpty()) add(arm.variants.entries.joinToString { "${it.key} -> variant ${it.value}" })
+        }
+        add("arm ${arm.id} (weight ${arm.weight})" + if (parts.isEmpty()) "" else ": ${parts.joinToString("; ")}")
+      }
       if (e.conditions != ee.schimke.livery.protocol.Conditions()) add("conditions ${JSON.encodeToJsonElement(ee.schimke.livery.protocol.Conditions.serializer(), e.conditions)}")
     }
     return (before.keys + after.keys).sorted().mapNotNull { id ->
@@ -388,6 +601,13 @@ object CompatibilityCheck {
     val failure: String? = null,
     /** Drawn as tall as each example's content, from [widthDp] wide, as its slot lays it out: [heightDp] is its authored height. */
     val fitsContent: Boolean = false,
+    /** When [design] is a newly added variant, the base design drawn in the `before` row. */
+    val baseDesign: String? = null,
+    /** Whether [design] is `active`, `partial` (with filters) or `inactive`. */
+    val availability: DesignAvailability? = null,
+    /** Optional animated GIF URL/path for [animatedExample], when animation capture was enabled and motion was found. */
+    val animated: String? = null,
+    val animatedExample: String? = null,
   ) {
     data class Shot(val example: String, val before: String?, val after: String?, val unchanged: Boolean = false)
   }
@@ -451,12 +671,19 @@ object CompatibilityCheck {
       }
       appendLine()
     }
-    if (touched.isNotEmpty()) designTable(touched, byDesign)
+    if (touched.isNotEmpty()) designTable(touched, byDesign, r.availability)
     if (previews.isNotEmpty()) {
       appendLine("**Previews** (the contract's examples)")
       appendLine()
       for (p in previews) {
-        appendLine("`${p.design}` · ${p.target} at " + if (p.fitsContent) "${p.widthDp} dp wide, as tall as its content" else "${p.widthDp}×${p.heightDp} dp")
+        val avail = p.availability ?: r.availability[p.design]
+        val heading = buildList {
+          add("`${p.design}`")
+          p.baseDesign?.let { add("variant of `$it`") }
+          avail?.let { add(it.summary()) }
+          add("${p.target} at " + if (p.fitsContent) "${p.widthDp} dp wide, as tall as its content" else "${p.widthDp}×${p.heightDp} dp")
+        }.joinToString(" · ")
+        appendLine(heading)
         appendLine()
         if (p.failure != null || p.shots.isEmpty()) { appendLine("_not drawn: ${p.failure ?: "no examples"}_"); appendLine(); continue }
         val same = p.shots.all { it.unchanged }
@@ -466,8 +693,13 @@ object CompatibilityCheck {
         if (same) {
           appendLine("| unchanged | " + p.shots.joinToString(" | ") { img(it.after) } + " |")
         } else {
-          if (p.shots.any { it.before != null }) appendLine("| before | " + p.shots.joinToString(" | ") { img(it.before) } + " |")
+          val beforeLabel = p.baseDesign?.let { "base (`$it`)" } ?: "before"
+          if (p.shots.any { it.before != null }) appendLine("| $beforeLabel | " + p.shots.joinToString(" | ") { img(it.before) } + " |")
           appendLine("| after | " + p.shots.joinToString(" | ") { img(it.after) } + " |")
+        }
+        if (p.animated != null) {
+          appendLine()
+          appendLine("**Animated** (`${p.animatedExample ?: p.shots.first().example}`): ${img(p.animated)}")
         }
         appendLine()
       }
@@ -502,19 +734,28 @@ object CompatibilityCheck {
   }
 
   /** The table of the designs this change touches; columns that would be empty are left out. */
-  private fun StringBuilder.designTable(touched: List<String>, byDesign: Map<String, List<TemplateReport>>) {
-    class Row(val design: String, val changes: String, val size: String, val reads: String, val emits: String, val minor: String)
+  private fun StringBuilder.designTable(
+    touched: List<String>,
+    byDesign: Map<String, List<TemplateReport>>,
+    availability: Map<String, DesignAvailability> = emptyMap(),
+  ) {
+    class Row(val design: String, val availability: String, val changes: String, val size: String, val reads: String, val emits: String, val minor: String)
     val rows = touched.map { design ->
       val ts = byDesign.getValue(design)
       val live = ts.filter { it.status != "removed" }
+      val baseId = ts.firstNotNullOfOrNull { it.baseDesign }
+      val designLabel = if (baseId != null) "`$design` (variant of `$baseId`)" else "`$design`"
+      val avail = availability[design]?.summary()?.replace("|", "\\|").orEmpty()
       val statuses = ts.filter { it.status != "unchanged" }.groupingBy { it.status }.eachCount().entries
         .sortedBy { STATUS_ORDER.indexOf(it.key) }.joinToString(", ") { (s, n) -> "$n $s" }
       val size = range(live.map { it.bytes }).let { now ->
         val was = range(ts.filter { it.status != "added" }.mapNotNull { it.previousBytes })
+        val base = if (was == null) range(ts.mapNotNull { it.baseBytes }) else null
         when {
           now == null -> was?.let { "was $it" } ?: ""
-          was == null || was == now -> now
-          else -> "$now (was $was, ${percent(ts)})"
+          was != null && was != now -> "$now (was $was, ${percent(ts)})"
+          base != null && base != now -> "$now (base $base, ${percentAgainstBase(ts)})"
+          else -> now
         }
       }
       fun delta(add: (TemplateReport) -> List<String>, remove: (TemplateReport) -> List<String>) =
@@ -522,12 +763,13 @@ object CompatibilityCheck {
       val minors = live.map { it.requiresMinor }.distinct().sorted()
       val wasMinors = ts.mapNotNull { it.previousRequiresMinor }.distinct().sorted()
       val minor = if (wasMinors.isNotEmpty() && wasMinors != minors) "${minors.joinToString("/")} (was ${wasMinors.joinToString("/")})" else ""
-      Row(design, statuses, size, delta({ it.readsAdded }, { it.readsRemoved }), delta({ it.emitsAdded }, { it.emitsRemoved }), minor)
+      Row(designLabel, avail, statuses, size, delta({ it.readsAdded }, { it.readsRemoved }), delta({ it.emitsAdded }, { it.emitsRemoved }), minor)
     }
     val cols = buildList<Triple<String, String, (Row) -> String>> {
-      add(Triple("Design", "", { "`${it.design}`" }))
+      add(Triple("Design", "", { it.design }))
       add(Triple("Templates", "Templates = one per screen size or surface, with what happened to them", { it.changes }))
-      add(Triple("Size", "Size = the compiled file, with the previous size in brackets", { it.size }))
+      add(Triple("Size", "Size = the compiled file, with the previous or base size in brackets", { it.size }))
+      if (rows.any { it.availability.isNotEmpty() }) add(Triple("Availability", "Availability = whether the design is active, partially active (with its filter) or inactive", { it.availability }))
       if (rows.any { it.reads.isNotEmpty() }) add(Triple("Reads", "Reads = data fields now read (+) or no longer read (-)", { it.reads }))
       if (rows.any { it.emits.isNotEmpty() }) add(Triple("Sends", "Sends = actions the design may send, added (+) or removed (-)", { it.emits }))
       if (rows.any { it.minor.isNotEmpty() }) add(Triple("Needs", "Needs = the contract minor an app must support", { it.minor }))
@@ -592,6 +834,15 @@ object CompatibilityCheck {
   private fun percent(ts: List<TemplateReport>): String {
     val both = ts.filter { it.status == "changed" && it.previousBytes != null }
     val was = both.sumOf { it.previousBytes!! }.takeIf { it > 0 } ?: return ""
+    val now = both.sumOf { it.bytes }
+    val p = kotlin.math.floor((now - was) * 100.0 / was + 0.5).toLong()
+    return if (p > 0) "+$p%" else if (p < 0) "−${-p}%" else "±0%"
+  }
+
+  /** The change in total size of an added variant's templates against their base design. */
+  private fun percentAgainstBase(ts: List<TemplateReport>): String {
+    val both = ts.filter { it.status == "added" && it.baseBytes != null }
+    val was = both.sumOf { it.baseBytes!! }.takeIf { it > 0 } ?: return ""
     val now = both.sumOf { it.bytes }
     val p = kotlin.math.floor((now - was) * 100.0 / was + 0.5).toLong()
     return if (p > 0) "+$p%" else if (p < 0) "−${-p}%" else "±0%"

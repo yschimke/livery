@@ -2,12 +2,23 @@ package ee.schimke.livery.client
 
 import ee.schimke.livery.protocol.Arm
 import ee.schimke.livery.protocol.ArmRef
+import ee.schimke.livery.protocol.Audience
 import ee.schimke.livery.protocol.Conditions
+import ee.schimke.livery.protocol.Contract
+import ee.schimke.livery.protocol.Design
 import ee.schimke.livery.protocol.Experiment
 import ee.schimke.livery.protocol.FrequencyCap
+import ee.schimke.livery.protocol.InputSpec
+import ee.schimke.livery.protocol.InstallPolicy
+import ee.schimke.livery.protocol.Manifest
 import ee.schimke.livery.protocol.PlacementRule
+import ee.schimke.livery.protocol.PlayerCapabilities
+import ee.schimke.livery.protocol.Surfaces
+import ee.schimke.livery.protocol.Target
+import ee.schimke.livery.protocol.TemplateEntry
 import ee.schimke.livery.protocol.TemplateEvent
 import ee.schimke.livery.protocol.TemplateRef
+import ee.schimke.livery.protocol.ValueType
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -219,5 +230,72 @@ class ExperimentsTest {
     KeyValueFrequencyStore(kv).record("nudge", 5_000)
     assertEquals(1, KeyValueFrequencyStore(kv).impressions("nudge", 0))
     assertEquals(0, KeyValueFrequencyStore(kv).impressions("nudge", 6_000))
+  }
+
+  @Test fun variantArmPreservesAudiencesAndRespectsOptOut() = runTest {
+    val contract = Contract("confetti/conference", 1, inputs = mapOf("name" to InputSpec(ValueType.String, required = true)))
+    val amAudience = listOf(Audience(mapOf("conference" to "androidmakers*")))
+    val dfAudience = listOf(Audience(mapOf("conference" to "devfest*")))
+    val designs = listOf(
+      Design("confetti-header", contract.ref, "Confetti", install = InstallPolicy.Always),
+      Design("am-header", contract.ref, "AM", install = InstallPolicy.Always, audience = amAudience),
+      Design("df-header", contract.ref, "DF", install = InstallPolicy.Always, audience = dfAudience),
+      Design("confetti-header-winter", contract.ref, "Confetti Winter", variant = "winter", install = InstallPolicy.Always, automatic = false),
+      Design("am-header-winter", contract.ref, "AM Winter", variant = "winter", install = InstallPolicy.Always, automatic = false, audience = amAudience),
+    )
+    val blobs = designs.associate { d -> d.id to Fx.blob(d.id) }
+    val templates = designs.map { d ->
+      val b = blobs.getValue(d.id)
+      TemplateEntry(FakeCrypto.sha(b), b.size.toLong(), d.id, contract.ref, Target(Surfaces.IN_APP, 7))
+    }
+    val season = Experiment(
+      id = "winter_2026",
+      arms = listOf(Arm("on", 1, variants = mapOf(contract.ref to "winter"))),
+      startEpochMs = 1_000,
+      endEpochMs = 2_000,
+    )
+    val manifest = Manifest(
+      catalog = "confetti",
+      serial = 1,
+      generatedAtEpochMs = 0,
+      expiresAtEpochMs = 10_000,
+      contracts = listOf(contract),
+      designs = designs,
+      templates = templates,
+      experiments = listOf(season),
+    )
+    val repo = TemplateRepository(
+      StaticSource("https://cdn.example/c"), { _, _ -> FetchResult.Failed(503, "down") }, FakeCrypto, TrustPolicy.AllowUnsigned,
+      MemoryBlobStore(), MemoryKeyValueStore(), { 1_500 }, listOf(Fx.inApp),
+      TemplateRepository.Bundled(manifest) { sha -> blobs.values.firstOrNull { FakeCrypto.sha(it) == sha } },
+    )
+
+    var optOut = DesignOptOut.NONE
+    val experiments = Experiments({ manifest }, { ctx("u").copy(nowEpochMs = 1_500) }, optOut = { optOut })
+    val planner = SlotPlanner(repo, EventSink {}, { 1_500 }, experiments)
+    val caps = Fx.inApp.copy(maxRcApiLevel = 7)
+    val data = kotlinx.serialization.json.buildJsonObject { put("name", kotlinx.serialization.json.JsonPrimitive("x")) }
+
+    // Android Makers gets its own winter variant.
+    val am = (planner.forAppData(TemplateQuery(contract.ref, caps, facts = mapOf("conference" to "androidmakers-2026")), data) as PlanResult.Ready).plan
+    assertEquals("am-header-winter", am.template.entry.designId)
+    assertEquals(mapOf("winter_2026" to "on"), am.experiments)
+
+    // DevFest has no winter variant: keeps its own audience header (never clobbered by generic winter) and records no exposure.
+    val df = (planner.forAppData(TemplateQuery(contract.ref, caps, facts = mapOf("conference" to "devfest-london")), data) as PlanResult.Ready).plan
+    assertEquals("df-header", df.template.entry.designId)
+    assertEquals(emptyMap(), df.experiments)
+
+    // Unbranded conference gets the general winter variant.
+    val general = (planner.forAppData(TemplateQuery(contract.ref, caps, facts = mapOf("conference" to "other")), data) as PlanResult.Ready).plan
+    assertEquals("confetti-header-winter", general.template.entry.designId)
+    assertEquals(mapOf("winter_2026" to "on"), general.experiments)
+
+    // User opts out of the winter variant (or season) and invalidates SlotPlanner -> switches back immediately.
+    optOut = DesignOptOut(variants = setOf("winter"))
+    planner.invalidate()
+    val amAfterOptOut = (planner.forAppData(TemplateQuery(contract.ref, caps, facts = mapOf("conference" to "androidmakers-2026")), data) as PlanResult.Ready).plan
+    assertEquals("am-header", amAfterOptOut.template.entry.designId)
+    assertEquals(emptyMap(), amAfterOptOut.experiments)
   }
 }

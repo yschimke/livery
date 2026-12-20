@@ -910,20 +910,25 @@ public struct Experiment: Codable, Equatable, Sendable {
   }
 }
 
-/// One arm: its weight among the experiment's arms, and the design it picks per contract (`id@major` → design id).
+/// One arm: its weight among the experiment's arms, and what it picks per contract (`id@major`):
+/// either a single design (`designs`) or a design variant name (`variants`).
 public struct Arm: Codable, Equatable, Sendable {
   public var id: String
   public var weight: Int
   public var designs: [String: String]
+  public var variants: [String: String]
 
-  public init(id: String, weight: Int = 1, designs: [String: String] = [:]) { self.id = id; self.weight = weight; self.designs = designs }
+  public init(id: String, weight: Int = 1, designs: [String: String] = [:], variants: [String: String] = [:]) {
+    self.id = id; self.weight = weight; self.designs = designs; self.variants = variants
+  }
 
-  enum CodingKeys: String, CodingKey { case id, weight, designs }
+  enum CodingKeys: String, CodingKey { case id, weight, designs, variants }
   public init(from d: Decoder) throws {
     let c = try d.container(keyedBy: CodingKeys.self)
     id = try c.decode(String.self, forKey: .id)
     weight = try c.value(.weight, 1)
     designs = try c.value(.designs, [:])
+    variants = try c.value(.variants, [:])
   }
 }
 
