@@ -164,4 +164,66 @@ class CompatibilityCheckTest {
     assertTrue("Availability" in md, md)
     assertTrue("partial (season winter_2026: 2026-12-01..2027-01-07, exclude: no-seasonal)" in md, md)
   }
+
+  @Test fun placementArmGateAffectsAvailability() {
+    val new = copy()
+    val promoDir = File(new, "designs/tile-promo").apply { mkdirs() }
+    File(new, "designs/tile-default/in-app.rc").copyTo(File(promoDir, "in-app.rc"))
+    File(new, "designs/tile-default/in-app.json").copyTo(File(promoDir, "in-app.json"))
+    File(promoDir, "design.json").writeText(
+      """
+      {
+        "id": "tile-promo",
+        "contract": "live/status-tile@1",
+        "title": "Status tile (Promo)",
+        "install": "Always",
+        "automatic": false
+      }
+      """.trimIndent(),
+    )
+    File(new, "experiments").mkdirs()
+    File(new, "experiments/promo_exp.json").writeText(
+      """
+      {
+        "id": "promo_exp",
+        "startEpochMs": ${Seasons.instant("2026-12-01")},
+        "endEpochMs": ${Seasons.instant("2026-12-15")},
+        "allocationBasisPoints": 5000,
+        "arms": [{ "id": "control" }, { "id": "on" }]
+      }
+      """.trimIndent(),
+    )
+    File(new, "placements").mkdirs()
+    File(new, "placements/home_promo.json").writeText(
+      """
+      {
+        "id": "home-promo",
+        "placement": "home.top",
+        "priority": 10,
+        "arm": { "experiment": "promo_exp", "arm": "on" },
+        "template": { "contract": "live/status-tile@1", "designId": "tile-promo" },
+        "data": { "name": "Promo", "state": "on" }
+      }
+      """.trimIndent(),
+    )
+
+    // Before the gated experiment starts: placement is inactive.
+    val before = CompatibilityCheck.compare(new, sample, "main", nowEpochMs = Seasons.instant("2026-11-20"))
+    assertTrue(before.ok, before.problems.toString())
+    val beforeAvail = before.availability["tile-promo"]!!
+    assertEquals("inactive", beforeAvail.state)
+    assertTrue(beforeAvail.filters.any { "arm promo_exp/on" in it && "scheduled 2026-12-01..2026-12-15" in it }, beforeAvail.toString())
+
+    // During the gated experiment: placement is partial with arm details.
+    val during = CompatibilityCheck.compare(new, sample, "main", nowEpochMs = Seasons.instant("2026-12-10"))
+    val duringAvail = during.availability["tile-promo"]!!
+    assertEquals("partial", duringAvail.state)
+    assertTrue(duringAvail.filters.any { "arm promo_exp/on" in it && "50.0%" in it }, duringAvail.toString())
+
+    // After the gated experiment ends: placement is inactive.
+    val after = CompatibilityCheck.compare(new, sample, "main", nowEpochMs = Seasons.instant("2026-12-20"))
+    val afterAvail = after.availability["tile-promo"]!!
+    assertEquals("inactive", afterAvail.state)
+    assertTrue(afterAvail.filters.any { "arm promo_exp/on" in it && "ended 2026-12-01..2026-12-15" in it }, afterAvail.toString())
+  }
 }
