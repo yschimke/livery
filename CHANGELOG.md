@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.39.0](https://github.com/yschimke/livery/compare/v0.38.0...v0.39.0) (2026-12-20)
+
+
+### Features
+
+* **client:** add releaseMemory() to TemplateRepository ([#284](https://github.com/yschimke/livery/issues/284)) ([4e0c4ec](https://github.com/yschimke/livery/commit/4e0c4eca5010a85f20f1f2e3810ae868d4b8edad))
+* variant-aware review diffs, seasonal variants, opt-out, and animated GIF previews ([#287](https://github.com/yschimke/livery/issues/287)) ([30f5859](https://github.com/yschimke/livery/commit/30f585970a143246cb4f02d37b16e1a90bf21948))
+
+
+### Bug Fixes
+
+* **deps:** update dependency ee.schimke.composeai:rc-players-bom to v4.18.1 ([#285](https://github.com/yschimke/livery/issues/285)) ([0c41856](https://github.com/yschimke/livery/commit/0c418567eb9e4d2102eb3e8c5a4b73aa5052dbd9))
+* **security:** harden scoped trust keys, rollback checks, and key permissions ([#282](https://github.com/yschimke/livery/issues/282)) ([99f8292](https://github.com/yschimke/livery/commit/99f8292ed19c2447e38fbbad4c1bc6bccc114eee))
+
+
+### Performance Improvements
+
+* **baseline-profile:** refresh Android baseline profiles ([#286](https://github.com/yschimke/livery/issues/286)) ([c83af26](https://github.com/yschimke/livery/commit/c83af2620287836efc2218529dd372e3fedad7d2))
+* **baseline-profile:** refresh profiles and schedule weekly updates ([#281](https://github.com/yschimke/livery/issues/281)) ([4098935](https://github.com/yschimke/livery/commit/40989351c8fe7c4764d102c34d31ed79c32e7304))
+
 ## [0.38.0](https://github.com/yschimke/livery/compare/v0.37.0...v0.38.0) (2026-12-19)
 
 
