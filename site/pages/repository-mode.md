@@ -182,6 +182,16 @@ For a contract with several designs narrowed by `audience` (one per brand or con
   setting or handling a template's dismiss action so the slot switches back immediately. To avoid
   dead dismiss buttons on older clients, gate the control behind an optional boolean input
   defaulting to `false`.
+- **Seasonal host themes:** a season can also set `"theme": "halloween"` to switch the host app's
+  own Material 3 theme (colours, shapes, and typography/fonts) alongside or independently of card
+  variants. Define light and dark `ThemePack` files under `themes/` with the same `"group":
+  "halloween"` and `"automatic": false`, using `theme.*` colour roles, `theme.shape.*` corner sizes
+  (dp), and `theme.font.display` / `theme.font.body` (referencing bundled `fonts/` assets or system
+  families). The app resolves the active theme with `rememberLiveryTheme(host, darkTheme,
+  experiments, facts)` from `livery-compose-material3`, and users can opt out of a theme via
+  `DesignOptOut(themes = setOf("halloween"))` followed by `SlotPlanner.invalidate()`. Like
+  `variants`, `theme` on an arm and the new `ThemePack` fields are additive and do not raise
+  `minClient`.
 - A season is written into the manifest as a one-arm experiment at full allocation, so any client
   that draws experiment design arms draws seasons (give the slot's planner an `Experiments`), and
   analytics see it as `exp_<id>`. Seasons come before the catalog's own experiments: a season

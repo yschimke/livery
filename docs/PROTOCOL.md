@@ -263,9 +263,20 @@ and placement payloads), on a decision server, and in agent tools.
 ### 4.2 Named values in the document
 
 A template reads its data as Remote Compose named values in the `USER` domain, under the flattened
-names above. Theme roles are `theme.<role>`. A publisher must refuse a template whose `reads` names
-a value its contract cannot produce, and a theme pack that names anything but theme roles (it
-recolours a design; it never sets a contract's data) or whose `mode` is not `light` or `dark`.
+names above. Theme roles are `theme.<role>`: Material 3 colour roles (`theme.primary`, `theme.surface`,
+…), rounded-corner shape sizes in dp (`theme.shape.extraSmall` through `theme.shape.extraLarge`,
+floats), and typography font family names (`theme.font.display` and `theme.font.body`, strings,
+naming either a catalog font asset family or a built-in family such as `sans-serif`, `serif`, or
+`monospace`). A publisher must refuse a template whose `reads` names a value its contract cannot
+produce, and a theme pack that names anything but theme roles (it themes a design or host; it never
+sets a contract's data) or whose `mode` is not `light` or `dark`.
+
+A `ThemePack` may also carry `fonts` (font family names), `assets` (hashes of catalog font assets
+resolved by the publisher from `fonts` and `theme.font.*` values, prefetched and retained alongside
+templates), `group` (shared identifier pairing `light` and `dark` packs under one logical theme),
+`audience` (matched against facts as in §2.3), and `automatic` (`true` if absent; `false` for
+seasonal or experiment-only themes). All of these fields are additive with defaults and do not raise
+`minClient`: older clients ignore them and keep their usual theme.
 
 ### 4.3 Evolution
 
@@ -498,9 +509,9 @@ left unrewritten, which the host ignores.
 An experiment is `id` (lowercase letters, digits and `_`, starting with a letter, at most 20, so it
 names analytics parameters and remote configuration keys unchanged and two experiments never share
 one), `arms` (each an `id`, a `weight`, default 1, `designs`: contract `id@major` → design id,
-and `variants`: contract `id@major` → design variant name), a schedule (`startEpochMs` inclusive,
-`endEpochMs` exclusive), `conditions` as for placement rules, and `allocationBasisPoints`
-(default 10000).
+`variants`: contract `id@major` → design variant name, and optional `theme`: theme pack `id` or
+`group` for the host app's theme), a schedule (`startEpochMs` inclusive, `endEpochMs` exclusive),
+`conditions` as for placement rules, and `allocationBasisPoints` (default 10000).
 
 It **runs** for a user within its schedule when the conditions match. Local assignment enrols the
 user when the bucket of `<id>:<bucketing id>` (as above) is below `allocationBasisPoints`, in the
@@ -669,6 +680,7 @@ level: a client that ignores them draws what it did before.
 | `actions.json` | §7, §7.1: a contract's actions (`set`s among them) and emitted arguments, and the arguments its event carries or why it is dropped |
 | `screens.json` | §8.2: screen placements, a requested presentation and depth, and the presentation used or why the screen is refused |
 | `design-arms.json` | §8.1: experiments with design arms, and per contract and user the design arm (experiment, arm, design or none) or `null` |
+| `themes.json` | §4.2: theme pack resolution across mode, named id/group tie-breaking, audience priority, and automatic filtering |
 | `cel.json` | §9: Livery's CEL subset: expressions over one `value` and `context`, and the result, `none`, an error, or a refusal to compile. Written by hand from CEL's definition, not generated; `livery-projection` runs it |
 
 The Kotlin client writes them (`./gradlew :livery-client:jvmTest -Plivery.conformance.update=true`)

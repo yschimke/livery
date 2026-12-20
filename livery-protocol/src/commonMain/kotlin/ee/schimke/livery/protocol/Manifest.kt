@@ -197,9 +197,11 @@ data class Preview(
 }
 
 /**
- * A theme as data: named values (colours, dimensions, flags) pushed beside every template's own
- * data. Cheap to install (no blob) and combines with any design that reads `theme.*` roles. Fonts
- * can't be bound in a document, so a typeface belongs to a design variant, not a theme pack.
+ * A theme as data: named values (colours, shape radii, font families, flags) pushed beside
+ * templates and applied to the host's own Material 3 theme (`ColorScheme`, `Shapes`, `Typography`).
+ * Optional [fonts]/[assets] ship custom `.ttf`/`.otf` font files with the catalog; [group] pairs a
+ * `light` and `dark` pack under one name (e.g. `"halloween"`) for seasonal or experiment arms.
+ * All new fields have defaults so legacy clients ignore them safely.
  */
 @Serializable
 data class ThemePack(
@@ -208,4 +210,14 @@ data class ThemePack(
   val mode: String = "light",
   val values: Map<String, NamedValue>,
   val previews: List<Preview> = emptyList(),
+  /** Font families named by this theme (`theme.font.display`, `theme.font.body` or explicit). */
+  val fonts: List<String> = emptyList(),
+  /** Hashes of [AssetEntry]s (font files) this theme needs, prefetched with the catalog. */
+  val assets: List<String> = emptyList(),
+  /** Theme group name (e.g. `"halloween"`), pairing a `light` and `dark` pack for seasonal selection. */
+  val group: String? = null,
+  /** Who this theme is made for (PROTOCOL.md §2.3): empty for everyone. */
+  val audience: List<Audience> = emptyList(),
+  /** False keeps this theme for when a season, experiment arm or explicit id names it. */
+  val automatic: Boolean = true,
 )

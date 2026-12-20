@@ -519,6 +519,47 @@ class LiveryResources(
     return build(template, faces, loaded)
   }
 
+  /**
+   * Loads [assets] (a [ee.schimke.livery.client.LoadedTheme]'s font assets) into Compose
+   * [FontFamily] instances keyed by lowercase family name, reusing this cache's loaded fonts.
+   */
+  suspend fun fontFamilies(assets: List<ee.schimke.livery.protocol.AssetEntry>): Map<String, FontFamily> {
+    val faces = assets.mapNotNull { a ->
+      val f = a.font ?: return@mapNotNull null
+      Face(a.sha256, f.family, FontWeight(f.weight), if (f.italic) FontStyle.Italic else FontStyle.Normal)
+    }
+    if (faces.isEmpty()) return emptyMap()
+    val loaded = mutableMapOf<String, Font>()
+    for (face in faces) {
+      fonts[face.id]?.let { loaded[face.id] = it; continue }
+      val bytes = repository.asset(face.sha256) ?: continue
+      val font = runCatching {
+        withContext(Dispatchers.Default) {
+          LiveryTrace.section({ "livery:font-load:${face.sha256.take(8)}" }) { fontFrom(face.sha256, bytes, face.weight, face.style) }
+        }
+      }.getOrNull() ?: continue
+      fonts.put(face.id, font)
+      loaded[face.id] = font
+    }
+    return faces.groupBy { it.family.lowercase() }
+      .mapValues { (_, list) -> list.mapNotNull { loaded[it.id] } }
+      .filterValues { it.isNotEmpty() }
+      .mapValues { (_, list) -> FontFamily(list) }
+  }
+
+  /** Non-suspending [fontFamilies] when every face in [assets] is already cached in memory. */
+  fun fontFamiliesNow(assets: List<ee.schimke.livery.protocol.AssetEntry>): Map<String, FontFamily> {
+    val faces = assets.mapNotNull { a ->
+      val f = a.font ?: return@mapNotNull null
+      Face(a.sha256, f.family, FontWeight(f.weight), if (f.italic) FontStyle.Italic else FontStyle.Normal)
+    }
+    if (faces.isEmpty()) return emptyMap()
+    return faces.groupBy { it.family.lowercase() }
+      .mapValues { (_, list) -> list.mapNotNull { fonts[it.id] } }
+      .filterValues { it.isNotEmpty() }
+      .mapValues { (_, list) -> FontFamily(list) }
+  }
+
   /** An image loader for one slot, whose `livery:value/` images come from [bindings]. */
   fun imageLoader(bindings: () -> Bindings): RcImageLoader =
     images?.let { LiveryImageLoader(it, bindings, fallbackImages, ::cachedImage, ::keepImage) } ?: fallbackImages

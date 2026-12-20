@@ -417,8 +417,18 @@ public struct ThemePack: Codable, Equatable, Sendable {
   public var mode: String
   public var values: [String: NamedValue]
   public var previews: [Preview]
+  public var fonts: [String]
+  public var assets: [String]
+  public var group: String?
+  public var audience: [Audience]
+  public var automatic: Bool
 
-  enum CodingKeys: String, CodingKey { case id, title, mode, values, previews }
+  public init(id: String, title: String, mode: String = "light", values: [String: NamedValue], previews: [Preview] = [], fonts: [String] = [], assets: [String] = [], group: String? = nil, audience: [Audience] = [], automatic: Bool = true) {
+    self.id = id; self.title = title; self.mode = mode; self.values = values; self.previews = previews
+    self.fonts = fonts; self.assets = assets; self.group = group; self.audience = audience; self.automatic = automatic
+  }
+
+  enum CodingKeys: String, CodingKey { case id, title, mode, values, previews, fonts, assets, group, audience, automatic }
   public init(from d: Decoder) throws {
     let c = try d.container(keyedBy: CodingKeys.self)
     id = try c.decode(String.self, forKey: .id)
@@ -426,6 +436,16 @@ public struct ThemePack: Codable, Equatable, Sendable {
     mode = try c.value(.mode, "light")
     values = try c.decode([String: NamedValue].self, forKey: .values)
     previews = try c.value(.previews, [])
+    fonts = try c.value(.fonts, [])
+    assets = try c.value(.assets, [])
+    group = try c.decodeIfPresent(String.self, forKey: .group)
+    audience = try c.value(.audience, [])
+    automatic = try c.value(.automatic, true)
+  }
+
+  /// The best rank of `audience` for `facts`; nil when none matches (§2.3).
+  public func audienceRank(_ facts: [String: String]) -> AudienceRank? {
+    audience.compactMap { $0.rank(for: facts) }.max()
   }
 }
 
@@ -917,18 +937,20 @@ public struct Arm: Codable, Equatable, Sendable {
   public var weight: Int
   public var designs: [String: String]
   public var variants: [String: String]
+  public var theme: String?
 
-  public init(id: String, weight: Int = 1, designs: [String: String] = [:], variants: [String: String] = [:]) {
-    self.id = id; self.weight = weight; self.designs = designs; self.variants = variants
+  public init(id: String, weight: Int = 1, designs: [String: String] = [:], variants: [String: String] = [:], theme: String? = nil) {
+    self.id = id; self.weight = weight; self.designs = designs; self.variants = variants; self.theme = theme
   }
 
-  enum CodingKeys: String, CodingKey { case id, weight, designs, variants }
+  enum CodingKeys: String, CodingKey { case id, weight, designs, variants, theme }
   public init(from d: Decoder) throws {
     let c = try d.container(keyedBy: CodingKeys.self)
     id = try c.decode(String.self, forKey: .id)
     weight = try c.value(.weight, 1)
     designs = try c.value(.designs, [:])
     variants = try c.value(.variants, [:])
+    theme = try c.decodeIfPresent(String.self, forKey: .theme)
   }
 }
 

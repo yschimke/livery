@@ -37,6 +37,10 @@ data class AudienceRank(val priority: Int, val facts: Int) : Comparable<Audience
 fun Design.audienceRank(facts: Map<String, String>): AudienceRank? =
   audience.mapNotNull { it.rankFor(facts) }.maxOrNull()
 
+/** The best rank of [ThemePack.audience] for [facts]: null when none of them matches. */
+fun ThemePack.audienceRank(facts: Map<String, String>): AudienceRank? =
+  audience.mapNotNull { it.rankFor(facts) }.maxOrNull()
+
 /** [pattern] against [value], ignoring case; `*` matches any run of characters, nothing else is special. */
 internal fun globMatches(pattern: String, value: String): Boolean {
   val p = pattern.lowercase()

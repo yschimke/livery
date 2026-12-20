@@ -53,6 +53,13 @@ data class LoadedTemplate(
   enum class Origin { Fresh, Stale, Bundled }
 }
 
+/** A resolved theme pack with its named values and font assets from the same catalog. */
+data class LoadedTheme(
+  val pack: ee.schimke.livery.protocol.ThemePack,
+  val bindings: Bindings,
+  val assets: List<AssetEntry> = emptyList(),
+)
+
 /** A design as a picker shows it: before, during and after install. */
 data class DesignSummary(
   val design: Design,
@@ -192,7 +199,35 @@ class TemplateRepository(
    * pushed beside the data); null when the catalog has no pack [id].
    */
   suspend fun theme(id: String): Bindings? =
-    current()?.themes?.firstOrNull { it.id == id }?.let { Bindings(it.values) }
+    (usable() ?: bundledManifest())?.themes?.firstOrNull { it.id == id }?.let { Bindings(it.values) }
+
+  /**
+   * Resolves a [LoadedTheme] (values + font assets) for [mode] (`"light"` or `"dark"`): when
+   * [theme] is given (a theme pack `id` or `group`, e.g. from [Experiments.themeFor]), picks the
+   * matching pack for [mode] (even if `automatic = false`); otherwise picks the best automatic
+   * theme matching [facts] (by audience rank, then general). Returns null if no theme matches.
+   */
+  suspend fun resolveTheme(
+    mode: String,
+    theme: String? = null,
+    facts: Map<String, String> = emptyMap(),
+  ): LoadedTheme? {
+    val m = usable() ?: bundledManifest() ?: return null
+    return selectTheme(m, mode, theme, facts)
+  }
+
+  /**
+   * Non-suspending [resolveTheme] over the already-loaded in-memory or bundled manifest, so a host
+   * theme composable can apply the active theme on its very first frame without flickering.
+   */
+  fun resolveThemeNow(
+    mode: String,
+    theme: String? = null,
+    facts: Map<String, String> = emptyMap(),
+  ): LoadedTheme? {
+    val m = current?.takeIf { clock.nowEpochMs() < it.expiresAtEpochMs + STALE_GRACE_MS } ?: bundled?.manifest ?: return null
+    return selectTheme(m, mode, theme, facts)
+  }
 
   /**
    * Contract → every tag (name to value) a live design or template of it carries, in the downloaded catalog and the bundled
@@ -533,14 +568,15 @@ class TemplateRepository(
    */
   suspend fun prune(keep: Set<String> = emptySet()) = prune(listOf(this), keep)
 
-  /** Hashes this repository needs on disk: `Always` and installed designs, for every target, with their assets. */
+  /** Hashes this repository needs on disk: `Always` and installed designs, for every target, with their assets, plus theme font assets. */
   suspend fun retained(): Set<String> {
     val manifests = stateLock.withLock { listOfNotNull(loadCachedLocked(), preparing) }
     val installed = installedIds()
     val entries = manifests.flatMap { m ->
       m.designs.filter { it.install == InstallPolicy.Always || it.id in installed }.flatMap { entriesForTargets(m, it.id) }
     }
-    return (entries.map { it.sha256 } + entries.flatMap { it.assets }).toSet()
+    val themeAssets = manifests.flatMap { m -> m.themes.flatMap { it.assets } }
+    return (entries.map { it.sha256 } + entries.flatMap { it.assets } + themeAssets).toSet()
   }
 
   /**
@@ -571,7 +607,44 @@ class TemplateRepository(
           if (obtain(m, e) != null) added = true else complete = false
         }
       }
+    for (sha in m.themes.flatMap { it.assets }.distinct()) {
+      if (blobs.get(sha) != null) continue
+      val a = m.asset(sha) ?: continue
+      if (fetchVerified(resolveUrl(source.manifestUrl, m.assetBase + a.fileName), a.sha256, a.bytes) != null) added = true
+      else complete = false
+    }
     return Prefetched(added, complete)
+  }
+
+  private fun selectTheme(
+    manifest: Manifest,
+    mode: String,
+    theme: String?,
+    facts: Map<String, String>,
+  ): LoadedTheme? {
+    fun order(list: List<ee.schimke.livery.protocol.ThemePack>): ee.schimke.livery.protocol.ThemePack? =
+      list.minWithOrNull(
+        compareBy<ee.schimke.livery.protocol.ThemePack> { if (theme != null && it.id == theme) 0 else 1 }
+          .thenBy { it.id },
+      )
+
+    fun pick(pool: List<ee.schimke.livery.protocol.ThemePack>): ee.schimke.livery.protocol.ThemePack? {
+      if (pool.isEmpty()) return null
+      val (targeted, general) = pool.partition { it.audience.isNotEmpty() }
+      val ranked = targeted.mapNotNull { t -> t.audienceRank(facts)?.let { t to it } }
+      ranked.maxOfOrNull { it.second }?.let { top ->
+        order(ranked.filter { it.second == top }.map { it.first })?.let { return it }
+      }
+      return order(general)
+    }
+    val candidates = if (theme != null) {
+      manifest.themes.filter { it.mode == mode && (it.id == theme || it.group == theme) }
+    } else {
+      manifest.themes.filter { it.automatic && it.mode == mode }
+    }
+    val pack = pick(candidates) ?: return null
+    val resolvedAssets = pack.assets.mapNotNull(manifest::asset)
+    return LoadedTheme(pack, Bindings(pack.values), resolvedAssets)
   }
 
 

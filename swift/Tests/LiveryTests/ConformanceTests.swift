@@ -233,6 +233,37 @@ final class ConformanceTests: XCTestCase {
     }
   }
 
+  struct ThemeFixture: Decodable, Sendable {
+    struct Case: Decodable, Sendable {
+      var name: String
+      var mode: String
+      var theme: String?
+      var facts: [String: String]?
+      var expect: String?
+    }
+    var manifest: Manifest
+    var cases: [Case]
+  }
+
+  func testThemes() async throws {
+    let f = try JSONDecoder().decode(ThemeFixture.self, from: fixture("themes.json"))
+    XCTAssertFalse(f.cases.isEmpty)
+    let repo = TemplateRepository(
+      source: StaticSource("https://catalog.invalid/"),
+      fetcher: RepositoryTests.Host(files: [:]),
+      trust: .allowUnsigned,
+      blobs: MemoryBlobStore(),
+      kv: MemoryKeyValueStore(),
+      clock: { 1_000 },
+      targets: [],
+      bundled: .init(manifest: f.manifest) { _ in nil }
+    )
+    for c in f.cases {
+      let got = await repo.resolveTheme(mode: c.mode, theme: c.theme, facts: c.facts ?? [:])?.pack.id
+      XCTAssertEqual(got, c.expect, c.name)
+    }
+  }
+
   func testRolloutBucketsMatchKotlin() {
     // FNV-1a 32 of "exp:u1"; the Kotlin DecisionsTest uses the same inputs.
     XCTAssertEqual(LocalRulesDecider.bucket("exp", "u1"), LocalRulesDecider.bucket("exp", "u1"))

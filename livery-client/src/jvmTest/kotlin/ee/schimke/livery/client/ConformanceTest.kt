@@ -386,6 +386,31 @@ class ConformanceTest {
     check("design-arms.json", json.encodeToJsonElement(DesignArmFixture.serializer(), DesignArmFixture(experiments, designVariants, cases)))
   }
 
+  @Serializable data class ThemeCase(
+    val name: String,
+    val mode: String,
+    val theme: String? = null,
+    val facts: Map<String, String> = emptyMap(),
+    val expect: String? = null,
+  )
+  @Serializable data class ThemeFixture(
+    val manifest: Manifest,
+    val cases: List<ThemeCase>,
+  )
+
+  @Test fun themeSelection() = runBlocking {
+    val fixture = json.decodeFromString(ThemeFixture.serializer(), File(dir, "themes.json").readText())
+    val repo = TemplateRepository(
+      StaticSource("https://catalog.invalid/"), Fetcher { _, _ -> error("no network") }, FakeCrypto,
+      TrustPolicy.AllowUnsigned, MemoryBlobStore(), MemoryKeyValueStore(), Clock { 1_000 }, listOf(Fx.inApp),
+      TemplateRepository.Bundled(fixture.manifest) { null },
+    )
+    for (c in fixture.cases) {
+      val got = repo.resolveTheme(c.mode, theme = c.theme, facts = c.facts)?.pack?.id
+      assertEquals(c.expect, got, c.name)
+    }
+  }
+
   // --- binding --------------------------------------------------------------------------------
 
   @Test fun binding() {

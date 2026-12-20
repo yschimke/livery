@@ -155,19 +155,23 @@ design several audiences when it fits several (three integrations of the same ki
 whose audience matches, each with its rank. A catalog with an audience needs protocol level 9,
 which `livery build` sets.
 
-A **theme pack** (`themes/<id>.json`) is named values, usually `theme.*` colours, that a slot pushes
-beside its data: `repository.theme("dusk")` gives them as bindings to pass as `extra`. Changing a
-pack recolours every template that reads those names, with no new document. To use the app's own
-Material 3 colours (dynamic colour included), `livery-compose-material3` gives
+A **theme pack** (`themes/<id>.json`) is named values — `theme.*` colours, `theme.shape.*` rounded
+corner radii (dp), and `theme.font.display` / `theme.font.body` font family names (pointing to
+catalog `fonts/` assets or system families) — that a slot pushes beside its data:
+`repository.theme("dusk")` gives them as bindings to pass as `extra`. Changing a pack recolours
+every template that reads those names, with no new document. To use the app's own Material 3
+colours (dynamic colour included), `livery-compose-material3` gives
 `MaterialTheme.colorScheme.toLiveryTheme()` as the same bindings, with `theme.surface` from the
 scheme's `surfaceContainerHigh` (the surface a card sits on) unless you pass another. The other way,
-`colorScheme.withLiveryTheme(pack)` lays a theme pack's roles over a Material 3 scheme, so the app's
-own composables take the colours its templates draw with (from the next release). Roles the pack
-doesn't set keep the scheme's colour, so a pack of a few roles works over a scheme seeded from its
-primary. `theme.surface` is a card's colour, so it becomes `surfaceContainerHigh`; pass
-`surfaceIsCard = false` for a pack whose surface is the screen's. Theme packs and
-placement rules come from `repository.current()`: the downloaded catalog, or the bundled one before
-the first download.
+`colorScheme.withLiveryTheme(pack)`, `shapes.withLiveryTheme(pack)`, and
+`typography.withLiveryTheme(pack, fonts)` lay a theme pack's roles over Material 3 — or call
+`rememberLiveryTheme(host, darkTheme, experiments, facts)` to resolve the active light/dark pack
+(including seasonal themes from `seasons/*.json` and audience-targeted packs), load any catalog
+fonts, and apply colours, shapes, and typography together. Roles the pack doesn't set keep the
+scheme's defaults, so a pack of a few roles works over a scheme seeded from its primary.
+`theme.surface` is a card's colour, so it becomes `surfaceContainerHigh`; pass `surfaceIsCard = false`
+for a pack whose surface is the screen's. Theme packs and placement rules come from
+`repository.current()`: the downloaded catalog, or the bundled one before the first download.
 
 ## Install policies
 

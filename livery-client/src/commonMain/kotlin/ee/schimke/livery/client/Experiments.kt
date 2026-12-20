@@ -84,6 +84,7 @@ data class DesignOptOut(
   val experiments: Set<String> = emptySet(),
   val variants: Set<String> = emptySet(),
   val designs: Set<String> = emptySet(),
+  val themes: Set<String> = emptySet(),
 ) {
   fun excludes(
     experimentId: String,
@@ -99,6 +100,9 @@ data class DesignOptOut(
     if (arm.variants[contract]?.let { it in variants } == true) return true
     return false
   }
+
+  fun excludesTheme(experimentId: String, arm: Arm): Boolean =
+    experimentId in experiments || arm.theme?.let { it in themes } == true
 
   companion object {
     val NONE: DesignOptOut = DesignOptOut()
@@ -144,6 +148,30 @@ class Experiments(
       optOut = excluded,
       designVariant = { id -> m?.design(id)?.variant },
     ) { e -> armOf(e, ctx)?.id }
+  }
+
+  /**
+   * The user's active theme arm (from a running season or experiment whose arm names a `theme`),
+   * or null when none applies or the user opted out.
+   */
+  suspend fun themeFor(): ThemeArm? {
+    val ctx = context()
+    val excluded = optOut()
+    return themeArm(manifest()?.experiments.orEmpty(), ctx, excluded) { e -> armOf(e, ctx)?.id }
+  }
+
+  /**
+   * Milliseconds until [themeFor] may answer differently as time passes: the earliest start or end,
+   * after now, of an experiment with an arm that names a `theme`; null when none is due.
+   */
+  suspend fun nextThemeChangeDelayMs(): Long? {
+    val now = context().nowEpochMs
+    val next = manifest()?.experiments.orEmpty()
+      .filter { e -> e.arms.any { it.theme != null } }
+      .flatMap { listOfNotNull(it.startEpochMs, it.endEpochMs) }
+      .filter { it > now }
+      .minOrNull() ?: return null
+    return (next - now).coerceAtLeast(1L)
   }
 
   /** Whether the user explicitly opted out of [designId] (e.g. a design picked by a variant arm). */
@@ -194,6 +222,16 @@ data class DesignArm(
 )
 
 /**
+ * A user's arm of a season or experiment over the host app's theme (`ThemePack` id or group).
+ * [theme] is null for a control arm.
+ */
+data class ThemeArm(
+  val experiment: String,
+  val arm: String,
+  val theme: String? = null,
+)
+
+/**
  * PROTOCOL.md §8.1: the design arm for a slot of [contract]. Only experiments with an arm that
  * names a design or variant for [contract] apply; the first of those, in manifest order, that is
  * running, not opted out in [optOut], and gives the user an arm ([assign]) decides. Pinned with
@@ -214,6 +252,27 @@ suspend fun designArm(
     val arm = e.arms.firstOrNull { it.id == id } ?: continue
     if (optOut.excludes(e.id, arm, contract, designVariant)) continue
     return DesignArm(e.id, arm.id, arm.designs[contract], arm.variants[contract])
+  }
+  return null
+}
+
+/**
+ * The theme arm for the host app: the first experiment (seasons come first) with an arm naming a
+ * `theme` that is running, not opted out in [optOut], and gives the user an arm.
+ */
+suspend fun themeArm(
+  experiments: List<Experiment>,
+  context: DecisionContext,
+  optOut: DesignOptOut = DesignOptOut.NONE,
+  assign: suspend (Experiment) -> String?,
+): ThemeArm? {
+  for (e in experiments) {
+    if (e.arms.none { it.theme != null } || !LocalBucketing.running(e, context)) continue
+    if (e.id in optOut.experiments) continue
+    val id = runCatching { assign(e) }.getOrNull() ?: continue
+    val arm = e.arms.firstOrNull { it.id == id } ?: continue
+    if (optOut.excludesTheme(e.id, arm)) continue
+    return ThemeArm(e.id, arm.id, arm.theme)
   }
   return null
 }

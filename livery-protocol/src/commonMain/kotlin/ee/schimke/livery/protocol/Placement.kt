@@ -167,6 +167,8 @@ data class Arm(
   val weight: Int = 1,
   val designs: Map<String, String> = emptyMap(),
   val variants: Map<String, String> = emptyMap(),
+  /** Optional theme pack id or group (`"halloween"`) active while this arm runs. */
+  val theme: String? = null,
 )
 
 /** An arm of a manifest experiment, by id. */

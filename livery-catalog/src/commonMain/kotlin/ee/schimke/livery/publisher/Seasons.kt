@@ -41,6 +41,8 @@ data class Season(
    * preserving per-audience selection and falling back to `default` where an audience has none.
    */
   val variants: Map<String, String> = emptyMap(),
+  /** Optional theme pack id or group (`"halloween"`) active for the host app while the season runs. */
+  val theme: String? = null,
   val conditions: Conditions = Conditions(),
   val description: String? = null,
 )
@@ -74,7 +76,7 @@ object Seasons {
 
   fun experiment(s: Season): Experiment = Experiment(
     id = s.id,
-    arms = listOf(Arm(ARM, 1, s.designs, s.variants)),
+    arms = listOf(Arm(ARM, 1, s.designs, s.variants, s.theme)),
     startEpochMs = instant(s.start),
     endEpochMs = instant(s.end),
     conditions = s.conditions,
@@ -82,10 +84,15 @@ object Seasons {
   )
 
   /**
-   * Problems with [seasons] over [designs]: dates, designs, variants, two seasons over one contract
-   * at once, and a season's design that automatic selection could pick outside it.
+   * Problems with [seasons] over [designs] and [themes]: dates, designs, variants, themes, two
+   * seasons over one contract or theme at once, and seasonal entries that automatic selection could
+   * pick outside the season.
    */
-  fun problems(seasons: List<Season>, designs: List<Design>): List<String> = buildList {
+  fun problems(
+    seasons: List<Season>,
+    designs: List<Design>,
+    themes: List<ee.schimke.livery.protocol.ThemePack> = emptyList(),
+  ): List<String> = buildList {
     val ranges = mutableListOf<Triple<Season, Long, Long>>()
     for (s in seasons) {
       val start = runCatching { instant(s.start) }.onFailure { add("season ${s.id}: start ${it.message}") }.getOrNull()
@@ -93,7 +100,9 @@ object Seasons {
       if (start != null && end != null) {
         if (end <= start) add("season ${s.id}: ends (${s.end}) before it starts (${s.start})") else ranges += Triple(s, start, end)
       }
-      if (s.designs.isEmpty() && s.variants.isEmpty()) add("season ${s.id}: names no design or variant")
+      if (s.designs.isEmpty() && s.variants.isEmpty() && s.theme.isNullOrBlank()) {
+        add("season ${s.id}: names no design, variant or theme")
+      }
       val both = s.designs.keys.intersect(s.variants.keys)
       if (both.isNotEmpty()) add("season ${s.id}: names both a design and a variant for ${both.sorted()}")
       for ((ref, designId) in s.designs) {
@@ -123,14 +132,31 @@ object Seasons {
           }
         }
       }
+      s.theme?.let { themeRef ->
+        val matching = themes.filter { it.id == themeRef || it.group == themeRef }
+        if (matching.isEmpty()) {
+          add("season ${s.id}: unknown theme '$themeRef'")
+        } else {
+          for (t in matching) {
+            if (t.automatic) {
+              add("season ${s.id}: theme ${t.id} is automatic, so it would apply outside the season too; set \"automatic\": false on it")
+            }
+          }
+        }
+      }
     }
-    // Two seasons over one contract at once would leave which draws to manifest order.
+    // Two seasons over one contract or theme at once would leave which draws to manifest order.
     for ((i, a) in ranges.withIndex()) for (b in ranges.drop(i + 1)) {
-      val aContracts = a.first.designs.keys + a.first.variants.keys
-      val bContracts = b.first.designs.keys + b.first.variants.keys
-      val shared = aContracts.intersect(bContracts)
-      if (shared.isNotEmpty() && a.second < b.third && b.second < a.third) {
-        add("seasons ${a.first.id} and ${b.first.id} overlap for ${shared.sorted()}")
+      if (a.second < b.third && b.second < a.third) {
+        val aContracts = a.first.designs.keys + a.first.variants.keys
+        val bContracts = b.first.designs.keys + b.first.variants.keys
+        val shared = aContracts.intersect(bContracts)
+        if (shared.isNotEmpty()) {
+          add("seasons ${a.first.id} and ${b.first.id} overlap for ${shared.sorted()}")
+        }
+        if (a.first.theme != null && b.first.theme != null) {
+          add("seasons ${a.first.id} and ${b.first.id} overlap for theme")
+        }
       }
     }
   }
