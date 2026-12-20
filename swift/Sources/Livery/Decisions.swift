@@ -147,9 +147,12 @@ public struct DesignOptOut: Equatable, Sendable {
     self.experiments = experiments; self.variants = variants; self.designs = designs
   }
 
-  public func excludes(_ experimentId: String, arm: Arm, contract: String) -> Bool {
+  public func excludes(_ experimentId: String, arm: Arm, contract: String, designVariant: (String) -> String? = { _ in nil }) -> Bool {
     if experiments.contains(experimentId) { return true }
-    if let d = arm.designs[contract], designs.contains(d) { return true }
+    if let d = arm.designs[contract] {
+      if designs.contains(d) { return true }
+      if let v = designVariant(d), variants.contains(v) { return true }
+    }
     if let v = arm.variants[contract], variants.contains(v) { return true }
     return false
   }
@@ -174,12 +177,13 @@ public struct DesignArm: Equatable, Sendable {
   /// (`assign`) decides. Pinned with Kotlin by `conformance/design-arms.json`.
   public static func choose(_ experiments: [Experiment], contract: String, context: DecisionContext,
                             optOut: DesignOptOut = .none,
+                            designVariant: (String) -> String? = { _ in nil },
                             assign: (Experiment) async -> String?) async -> DesignArm? {
     for e in experiments {
       guard e.arms.contains(where: { $0.designs[contract] != nil || $0.variants[contract] != nil }), LocalBucketing.running(e, context) else { continue }
       if optOut.experiments.contains(e.id) { continue }
       guard let id = await assign(e), let arm = e.arms.first(where: { $0.id == id }) else { continue }
-      if optOut.excludes(e.id, arm: arm, contract: contract) { continue }
+      if optOut.excludes(e.id, arm: arm, contract: contract, designVariant: designVariant) { continue }
       return DesignArm(experiment: e.id, arm: arm.id, designId: arm.designs[contract], variant: arm.variants[contract])
     }
     return nil
@@ -215,8 +219,15 @@ public final class Experiments: @unchecked Sendable {
   public func designFor(_ contract: String) async -> DesignArm? {
     let ctx = await context()
     let excluded = await optOut()
-    let experiments = await manifest()?.experiments ?? []
-    return await DesignArm.choose(experiments, contract: contract, context: ctx, optOut: excluded) { await self.armOf($0, ctx) }
+    let m = await manifest()
+    let experiments = m?.experiments ?? []
+    return await DesignArm.choose(experiments, contract: contract, context: ctx, optOut: excluded,
+                                  designVariant: { id in m?.design(id)?.variant }) { await self.armOf($0, ctx) }
+  }
+
+  /// Whether the user explicitly opted out of `designId` (e.g. a design picked by a variant arm).
+  func isDesignOptedOut(_ designId: String) async -> Bool {
+    await optOut().designs.contains(designId)
   }
 
   /// Passes every event on, adding one `Exposure` the first time an arm's template draws.

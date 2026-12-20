@@ -85,10 +85,20 @@ data class DesignOptOut(
   val variants: Set<String> = emptySet(),
   val designs: Set<String> = emptySet(),
 ) {
-  fun excludes(experimentId: String, arm: Arm, contract: String): Boolean =
-    experimentId in experiments ||
-      arm.designs[contract]?.let { it in designs } == true ||
-      arm.variants[contract]?.let { it in variants } == true
+  fun excludes(
+    experimentId: String,
+    arm: Arm,
+    contract: String,
+    designVariant: (String) -> String? = { null },
+  ): Boolean {
+    if (experimentId in experiments) return true
+    arm.designs[contract]?.let { id ->
+      if (id in designs) return true
+      if (designVariant(id)?.let { it in variants } == true) return true
+    }
+    if (arm.variants[contract]?.let { it in variants } == true) return true
+    return false
+  }
 
   companion object {
     val NONE: DesignOptOut = DesignOptOut()
@@ -126,8 +136,18 @@ class Experiments(
   suspend fun designFor(contract: String): DesignArm? {
     val ctx = context()
     val excluded = optOut()
-    return designArm(manifest()?.experiments.orEmpty(), contract, ctx, excluded) { e -> armOf(e, ctx)?.id }
+    val m = manifest()
+    return designArm(
+      experiments = m?.experiments.orEmpty(),
+      contract = contract,
+      context = ctx,
+      optOut = excluded,
+      designVariant = { id -> m?.design(id)?.variant },
+    ) { e -> armOf(e, ctx)?.id }
   }
+
+  /** Whether the user explicitly opted out of [designId] (e.g. a design picked by a variant arm). */
+  internal suspend fun isDesignOptedOut(designId: String): Boolean = designId in optOut().designs
 
   /**
    * The next time [designFor] for [contract] may answer differently as time passes: the earliest start or end, after now, of an
@@ -184,6 +204,7 @@ suspend fun designArm(
   contract: String,
   context: DecisionContext,
   optOut: DesignOptOut = DesignOptOut.NONE,
+  designVariant: (String) -> String? = { null },
   assign: suspend (Experiment) -> String?,
 ): DesignArm? {
   for (e in experiments) {
@@ -191,7 +212,7 @@ suspend fun designArm(
     if (e.id in optOut.experiments) continue
     val id = runCatching { assign(e) }.getOrNull() ?: continue
     val arm = e.arms.firstOrNull { it.id == id } ?: continue
-    if (optOut.excludes(e.id, arm, contract)) continue
+    if (optOut.excludes(e.id, arm, contract, designVariant)) continue
     return DesignArm(e.id, arm.id, arm.designs[contract], arm.variants[contract])
   }
   return null

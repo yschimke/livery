@@ -254,12 +254,13 @@ class SlotPlanner(
   }
 
   /**
-   * Drops remembered slot choices so the next plan re-evaluates experiments, seasons and user
-   * opt-outs (call after the user toggles a preference or dismisses a seasonal variant).
+   * Drops remembered slot choices and bumps [TemplateRepository.revision] so displayed slots
+   * replan immediately with updated experiments, seasons and user opt-outs.
    */
   fun invalidate() {
     chosen.store(emptyMap())
     answers.store(emptyMap())
+    repository.bumpRevision()
   }
 
   /**
@@ -287,10 +288,10 @@ class SlotPlanner(
       }
     }
     // A variant arm keeps per-audience selection and falls back to the usual design when this
-    // audience has no design in that variant (and the user wasn't exposed to the arm here).
+    // audience has no design in that variant (or the resolved design itself was opted out).
     if (arm != null && variant != null) {
       repository.resolve(query.copy(variant = variant), allowNonAutomaticVariant = true)
-        ?.takeIf { repository.variantOf(it.entry.designId) == variant }
+        ?.takeIf { repository.variantOf(it.entry.designId) == variant && experiments?.isDesignOptedOut(it.entry.designId) != true }
         ?.let { t -> return Chosen(0, deadline, t, mapOf(arm.experiment to arm.arm)) }
     }
     return usual()?.let { Chosen(0, deadline, it, emptyMap()) }

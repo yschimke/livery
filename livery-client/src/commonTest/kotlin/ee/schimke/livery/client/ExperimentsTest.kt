@@ -291,11 +291,30 @@ class ExperimentsTest {
     assertEquals("confetti-header-winter", general.template.entry.designId)
     assertEquals(mapOf("winter_2026" to "on"), general.experiments)
 
-    // User opts out of the winter variant (or season) and invalidates SlotPlanner -> switches back immediately.
+    // User opts out of the winter variant and invalidates SlotPlanner -> bumps revision and switches back immediately.
+    val revBefore = repo.revision.value
     optOut = DesignOptOut(variants = setOf("winter"))
     planner.invalidate()
-    val amAfterOptOut = (planner.forAppData(TemplateQuery(contract.ref, caps, facts = mapOf("conference" to "androidmakers-2026")), data) as PlanResult.Ready).plan
-    assertEquals("am-header", amAfterOptOut.template.entry.designId)
-    assertEquals(emptyMap(), amAfterOptOut.experiments)
+    assertTrue(repo.revision.value > revBefore, "invalidate() must bump repository revision for displayed slots")
+    val amAfterVariantOptOut = (planner.forAppData(TemplateQuery(contract.ref, caps, facts = mapOf("conference" to "androidmakers-2026")), data) as PlanResult.Ready).plan
+    assertEquals("am-header", amAfterVariantOptOut.template.entry.designId)
+    assertEquals(emptyMap(), amAfterVariantOptOut.experiments)
+
+    // Opting out of a specific design ID also excludes it when selected via a variant-scoped arm.
+    optOut = DesignOptOut(designs = setOf("am-header-winter"))
+    planner.invalidate()
+    val amAfterDesignOptOut = (planner.forAppData(TemplateQuery(contract.ref, caps, facts = mapOf("conference" to "androidmakers-2026")), data) as PlanResult.Ready).plan
+    assertEquals("am-header", amAfterDesignOptOut.template.entry.designId)
+    assertEquals(emptyMap(), amAfterDesignOptOut.experiments)
+    // General conference still gets its winter header because only am-header-winter was dismissed.
+    val generalStillWinter = (planner.forAppData(TemplateQuery(contract.ref, caps, facts = mapOf("conference" to "other")), data) as PlanResult.Ready).plan
+    assertEquals("confetti-header-winter", generalStillWinter.template.entry.designId)
+
+    // Conversely, opting out of a variant name also excludes a design-scoped arm pointing to a design of that variant.
+    val designScopedSeason = manifest.copy(experiments = listOf(
+      Experiment("winter_direct", listOf(Arm("on", 1, designs = mapOf(contract.ref to "am-header-winter"))), startEpochMs = 1_000, endEpochMs = 2_000),
+    ))
+    val directExp = Experiments({ designScopedSeason }, { ctx("u").copy(nowEpochMs = 1_500) }, optOut = { DesignOptOut(variants = setOf("winter")) })
+    assertNull(directExp.designFor(contract.ref))
   }
 }

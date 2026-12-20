@@ -413,6 +413,11 @@ class TemplateRepository(
   internal suspend fun variantOf(designId: String): String? =
     (usable() ?: bundledManifest())?.design(designId)?.variant
 
+  /** Bumps [revision] so displayed slots observing the repository replan (e.g. after [SlotPlanner.invalidate]). */
+  internal fun bumpRevision() {
+    _revision.update { it + 1 }
+  }
+
   /**
    * The epoch millisecond after which the answer [resolve] gives now stops holding for age: the cached catalog's
    * expiry plus [STALE_GRACE_MS], or [Long.MAX_VALUE] when the bundled catalog answers (it does not age out).
