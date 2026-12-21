@@ -6,19 +6,21 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.widget.RemoteViews
-import androidx.annotation.RequiresApi
-import ee.schimke.composeai.rcwidget.launcher.RcLauncherWidgets
+import ee.schimke.composeai.rcwidget.launcher.RcPlatformWidgets
 import ee.schimke.composeai.rcwidget.launcher.RcWidgetSizing
+import ee.schimke.composeai.rcwidget.launcher.widgetSnapshot
 import ee.schimke.livery.client.ActionArguments
 import ee.schimke.livery.client.CacheOnly
 import ee.schimke.livery.client.EventSink
-import ee.schimke.livery.client.PlanResult
-import ee.schimke.livery.client.TemplateQuery
 import ee.schimke.livery.client.ImageResolver
+import ee.schimke.livery.client.PlanResult
+import ee.schimke.livery.client.RenderPlan
+import ee.schimke.livery.client.TemplateQuery
 import ee.schimke.livery.instantiate.CachedImages
 import ee.schimke.livery.instantiate.InstantiateResult
 import ee.schimke.livery.instantiate.WidgetTap
@@ -28,10 +30,10 @@ import ee.schimke.livery.protocol.TemplateEvent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -59,7 +61,7 @@ data class WidgetSlot(
 
 /**
  * A launcher AppWidget drawn from a Livery template (Android 16+, where the launcher plays Remote
- * Compose documents in `RemoteViews` draw instructions; older launchers get [fallback]).
+ * Compose documents in `RemoteViews` draw instructions; older launchers get a tappable snapshot).
  *
  * For each widget, on update and on resize: [plan] chooses the template and data for the widget's
  * cell (usually `SlotPlanner.forAppData` / `forDecision` with [WidgetSlot.query]); the template is
@@ -98,12 +100,37 @@ abstract class LiveryLauncherWidgetProvider : AppWidgetProvider() {
    * The `PendingIntent` a tap on [action] sends: by default a broadcast back to this provider,
    * delivered to [onTap]. Override for an action that must start an activity (opening the app),
    * which Android doesn't allow from a broadcast receiver: e.g.
-   * `RcLauncherWidgets.actionActivity(context, launchIntent, widgetId, actionId)`.
+   * `RcPlatformWidgets.actionActivity(context, launchIntent, widgetId, actionId)`.
    */
   protected open fun tapIntent(context: Context, widgetId: Int, actionId: Int, action: String): PendingIntent =
-    RcLauncherWidgets.actionBroadcast(context, javaClass, widgetId, actionId, action)
+    RcPlatformWidgets.actionBroadcast(context, javaClass, widgetId, actionId, action)
 
-  /** What to show when no template can be drawn (older launcher, offline first run, bad data). */
+  /** Describe the snapshot for accessibility. Return null to use [fallback] on older launchers. */
+  protected open fun snapshotDescription(context: Context, slot: WidgetSlot, plan: RenderPlan): String? =
+    context.applicationInfo.loadLabel(context.packageManager).toString()
+
+  /**
+   * An older launcher cannot fill in metadata. Bake arguments into an immutable broadcast with
+   * a distinct identity for each region (two rows may emit the same action with different IDs).
+   * Argument-free actions use [tapIntent] as usual. Override for argument-bearing activity links.
+   */
+  protected open fun snapshotTapIntent(
+    context: Context, widgetId: Int, actionId: Int, action: String, metadata: String?, region: Int,
+  ): PendingIntent {
+    val args = requireNotNull(ActionArguments.parse(metadata))
+    if (args.isEmpty()) return tapIntent(context, widgetId, actionId, action)
+    val intent = Intent(context, javaClass).apply {
+      setAction(RcPlatformWidgets.ACTION_WIDGET_ACTION)
+      data = Uri.parse("${context.packageName}://widget-snapshot/$widgetId/$actionId/$region")
+      putExtra(RcPlatformWidgets.EXTRA_WIDGET_ID, widgetId)
+      putExtra(RcPlatformWidgets.EXTRA_ACTION_ID, actionId)
+      putExtra(RcPlatformWidgets.EXTRA_ACTION_PAYLOAD, action)
+      putExtra(RcPlatformWidgets.EXTRA_REMOTE_COMPOSE_METADATA, metadata)
+    }
+    return PendingIntent.getBroadcast(context, actionId, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+  }
+
+  /** What to show when no template can be drawn (offline first run, bad data, unsupported snapshot). */
   protected open fun fallback(context: Context, widgetId: Int, reason: String): RemoteViews? = null
 
   protected open val events: EventSink = EventSink { }
@@ -131,8 +158,8 @@ abstract class LiveryLauncherWidgetProvider : AppWidgetProvider() {
   }
 
   override fun onReceive(context: Context, intent: Intent) {
-    if (intent.action != RcLauncherWidgets.ACTION_WIDGET_ACTION) return super.onReceive(context, intent)
-    val tap = runCatching { RcLauncherWidgets.tapOf(intent) }.getOrNull() ?: return
+    if (intent.action != RcPlatformWidgets.ACTION_WIDGET_ACTION) return super.onReceive(context, intent)
+    val tap = runCatching { RcPlatformWidgets.tapOf(intent) }.getOrNull() ?: return
     // The tap's static payload is the contract action; its metadata, evaluated when tapped, the arguments.
     val action = tap.staticPayload ?: return
     val args = ActionArguments.parse(tap.metadata?.actionPayload) ?: return
@@ -144,9 +171,7 @@ abstract class LiveryLauncherWidgetProvider : AppWidgetProvider() {
 
   private suspend fun update(context: Context, manager: AppWidgetManager, id: Int, retries: Retries) {
     val views = runCatching {
-      // Android 16 is the first whose launcher plays Remote Compose layouts in draw instructions.
-      if (Build.VERSION.SDK_INT >= RcLauncherWidgets.MIN_HOST_API && RcLauncherWidgets.isSupported) render(context, manager, id, retries)
-      else fallback(context, id, "launcher can't play Remote Compose")
+      render(context, manager, id, retries)
     }
       .onFailure {
         Log.w(TAG, "widget $id failed", it)
@@ -156,7 +181,6 @@ abstract class LiveryLauncherWidgetProvider : AppWidgetProvider() {
     views?.let { manager.updateAppWidget(id, it) }
   }
 
-  @RequiresApi(RcLauncherWidgets.MIN_HOST_API)
   private suspend fun render(context: Context, manager: AppWidgetManager, id: Int, retries: Retries): RemoteViews? {
     val size = RcWidgetSizing.slotOf(manager, id)
     val slot = WidgetSlot(id, size.widthDp, size.heightDp, capabilities(context))
@@ -176,7 +200,6 @@ abstract class LiveryLauncherWidgetProvider : AppWidgetProvider() {
     class Failed(val reason: String, val appOwned: Boolean) : Attempt
   }
 
-  @RequiresApi(RcLauncherWidgets.MIN_HOST_API)
   private suspend fun attempt(context: Context, slot: WidgetSlot, retries: Retries): Attempt {
     val id = slot.widgetId
     // Planning downloads nothing here (CacheOnly): a template not on the device yet is fetched
@@ -205,10 +228,30 @@ abstract class LiveryLauncherWidgetProvider : AppWidgetProvider() {
       }
       is InstantiateResult.Ok -> result
     }
+    if (Build.VERSION.SDK_INT < RcPlatformWidgets.MIN_HOST_API || !RcPlatformWidgets.isSupported) {
+      val description = snapshotDescription(context, slot, plan)
+        ?: return Attempt.Failed("snapshot disabled", appOwned = false)
+      val views = try {
+        // Only the Android View player needs the main thread. Keep planning and binding off it.
+        withContext(Dispatchers.Main.immediate) {
+          var region = 0
+          widgetSnapshot(context, ok.bytes.toByteArray(), (slot.widthDp * density).toInt(),
+            (slot.heightDp * density).toInt(), description) { actionId, metadata ->
+            val action = ok.actions.getValue(actionId)
+            snapshotTapIntent(context, id, actionId, action, metadata, region++) to action
+          }.also { require(ok.actions.isEmpty() || region > 0) { "No actionable snapshot regions" } }
+        }
+      } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        return Attempt.Failed(e.message ?: "snapshot failed", appOwned = plan.decision == null && plan.feedItem == null)
+      }
+      return Attempt.Drawn(views)
+    }
     val taps = ok.actions.mapValues { (actionId, action) -> tapIntent(context, id, actionId, action) }
     // No Impression: publishing isn't drawing, and a launcher doesn't say when (or whether) the
     // widget is on screen (PROTOCOL.md §8).
-    return Attempt.Drawn(RcLauncherWidgets.remoteViews(ok.bytes.toByteArray(), taps))
+    return Attempt.Drawn(RcPlatformWidgets.remoteViews(ok.bytes.toByteArray(), taps))
   }
 
   /** Downloads an update's renders skipped, by widget, run after every widget is published. */

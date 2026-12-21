@@ -3,7 +3,7 @@ plugins {
 }
 
 // Launcher AppWidgets: Livery templates instantiated per widget size and handed to the launcher as
-// RemoteViews draw instructions, through rc-players' rc-widget-launcher.
+// native draw instructions or a snapshot, without AndroidX authoring libraries.
 android {
   namespace = "ee.schimke.livery.widgets.launcher"
   compileSdk { version = release(37) { minorApiLevel = 1 } }
@@ -23,6 +23,24 @@ kotlin { jvmToolchain(17) }
 dependencies {
   api(project(":livery-instantiate"))
   implementation(platform(libs.rc.players.bom))
-  implementation(libs.rc.widget.launcher)
-  implementation(libs.kotlinx.coroutines.core)
+  implementation(libs.rc.widget.launcher.core)
+  implementation(libs.kotlinx.coroutines.android)
+  testImplementation(kotlin("test-junit"))
+  testImplementation(libs.robolectric)
+}
+
+// Resolve the pre-draw-instructions launcher SDK with Gradle, as in livery-capture.
+val robolectricSdk by configurations.creating {
+  isCanBeConsumed = false
+  isTransitive = false
+}
+dependencies { robolectricSdk(libs.robolectric.sdk35) }
+val prepareRobolectricSdk by tasks.registering(Sync::class) {
+  from(robolectricSdk)
+  into(layout.buildDirectory.dir("robolectric-sdk"))
+}
+tasks.withType<Test>().configureEach {
+  dependsOn(prepareRobolectricSdk)
+  systemProperty("robolectric.offline", "true")
+  systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric-sdk").get().asFile.absolutePath)
 }
