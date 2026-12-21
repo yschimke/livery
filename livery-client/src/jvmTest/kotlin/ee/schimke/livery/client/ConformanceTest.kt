@@ -398,6 +398,20 @@ class ConformanceTest {
     val cases: List<ThemeCase>,
   )
 
+  @Test fun incompleteThemeUpdateKeepsThePreviousCatalog() = runBlocking {
+    val base = json.decodeFromString(ThemeFixture.serializer(), File(dir, "themes.json").readText())
+    var payload = json.encodeToString(Manifest.serializer(), base.manifest).encodeUtf8()
+    val repo = TemplateRepository(
+      StaticSource("https://catalog.invalid/"), Fetcher { url, _ ->
+        if (url.endsWith("manifest.json")) FetchResult.Ok(payload, null) else FetchResult.Failed(404, "absent")
+      }, FakeCrypto, TrustPolicy.AllowUnsigned, MemoryBlobStore(), MemoryKeyValueStore(), Clock { 1_000 }, listOf(Fx.inApp),
+    )
+    assertEquals(RefreshResult.Updated(1), repo.refresh())
+    payload = File(dir, "missing-theme-asset.json").readText().encodeUtf8()
+    kotlin.test.assertIs<RefreshResult.Failed>(repo.refresh(force = true))
+    assertEquals(1L, repo.current()?.serial)
+  }
+
   @Test fun themeSelection() = runBlocking {
     val fixture = json.decodeFromString(ThemeFixture.serializer(), File(dir, "themes.json").readText())
     val repo = TemplateRepository(

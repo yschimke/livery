@@ -1,0 +1,12 @@
+{
+  "catalog": "themes-conformance",
+  "serial": 2,
+  "generatedAtEpochMs": 0,
+  "expiresAtEpochMs": 10000,
+  "themes": [{
+    "id": "missing",
+    "title": "Missing font",
+    "values": {},
+    "assets": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]
+  }]
+}

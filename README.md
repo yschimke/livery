@@ -49,12 +49,12 @@ Early. In this repository today:
 | `livery-amplitude` | `AmplitudeAnalyticsSink`: Livery events in Amplitude, arms as user properties |
 | `livery-notifications` | `LiveryNotifications`: notification bodies (Android 16+) from Livery templates, with taps through `LiveryNotificationReceiver` |
 | `livery-catalog` | the catalog build and checks `livery` runs, in common Kotlin over any Okio file system (on disk, or a `FakeFileSystem` in a browser, an IDE plugin or an agent): `CatalogBuilder`, `CompatibilityCheck.compare`, kept examples, previews, imports |
-| `livery-publish` | `livery` CLI: validate a source tree (`--inspect` reads every document), write a static or GitHub-release catalog, sign, verify, `check` a change against what is published (`--markdown` for a pull request; `review` adds before and after pictures), `play` a template as that release plays it (Compose, or Android 16's launcher widget player), and `import` a document from any authoring tool. Repository mode: reusable `catalog-review` / `catalog-publish` workflows run a catalog from a GitHub repository alone |
+| `livery-publish` | `livery` CLI: validate a source tree (`--inspect` reads every document), write a static or GitHub-release catalog, sign, verify, [`explain` a selection](site/pages/repository-mode.md#explain-a-selection), `check` a change against what is published (`--markdown` for a pull request; `review` adds before and after pictures), `play` a template as that release plays it (Compose, or Android 16's launcher widget player), and `import` a document from any authoring tool. Repository mode: reusable `catalog-review` / `catalog-publish` workflows run a catalog from a GitHub repository alone |
 | `livery-render` | headless PNG renders of templates on the JVM, through rc-players' Compose player; `CatalogPreviews`, every template in a catalog with each example in each mode (the plugin's `renderLiveryPreviews`) |
 | `livery-mcp-core` | the agent tools as a transport-free MCP server in common Kotlin, over any Okio file system; renders, git history and revision checks come from an `McpHost` |
 | `livery-sessions-server` | optional: agent sessions over HTTP on Ktor: `SessionServer` with the app's `SessionKind`s (its drafts, gate and tools), `sessionRoutes` (the person's long-polled routes, the agent's MCP endpoint), `SessionFile` across restarts |
 | `livery-sessions-templates` | optional: `TemplateKind`, Livery's own kind of agent session: drafts of a Remote Compose template for a contract and target, held to the gate for unsigned documents, with `templateSessionRoutes` for the person's app |
-| `livery-sessions-core` | optional: agent sessions ([SESSIONS.md](docs/SESSIONS.md)) in common Kotlin: `SessionRelay` and `SessionLinks` (codes, links, presence, the conversation with the agent's steps, long-polls, what a restart keeps), `transcript` (steps grouped into the agent's turns), with each kind's drafts behind a `DraftStore`; routes and MCP tools come with `livery-sessions-server` (*Planned*) |
+| `livery-sessions-core` | optional: agent sessions ([SESSIONS.md](docs/SESSIONS.md)) in common Kotlin: `SessionRelay` and `SessionLinks` (codes, links, presence, the conversation with the agent's steps, long-polls, what a restart keeps), `transcript` (steps grouped into the agent's turns), with each kind's drafts behind a `DraftStore`; routes and MCP tools come with `livery-sessions-server` |
 | `livery-mcp` | `livery-mcp` CLI: agent tools (MCP over stdio) over a catalog source tree: contracts, data and template validation, previews, drafts, one-document previews, version history |
 | `livery-capture-cmp` | author templates in Compose with rc-players' Compose Multiplatform creation API: contract-typed named values (`LiveryValues`) and capture per target from a plain JVM test, a server or a browser, with no Android, Robolectric or AndroidX alpha |
 | `livery-capture` | the same on AndroidX's `remote-creation-compose`, from a Robolectric test: for templates composed with AndroidX-only component libraries. Its `LiveryValues` is `livery-capture-cmp`'s, generated against AndroidX's types |
@@ -69,8 +69,10 @@ Early. In this repository today:
 | `conformance/` | fixtures every client must reproduce: selection, binding, resources, signing |
 | `samples/catalog` | a promo banner, a feed article, a poll and a live tile, with launcher and Wear widget targets, an image and a font. `banner-classic` and `poll-card` are Kotlin (`livery-capture-cmp`'s `samples/SampleDesigns.kt`), captured at build time by `./gradlew :livery-capture-cmp:sampleCatalogs` into `livery-capture-cmp/build/samples/catalog`, never committed; `tile-default/in-app.rc` is a committed real document; the other `.rc` and font files are placeholders |
 
-Planned: the Android View player, phone-to-watch template sync, a web client, and an optional
-server (with an image proxy and live agent sessions). See the
+The optional `livery-server` module stores and serves immutable component previews with Ktor.
+For live agent sessions, use `livery-sessions-server`.
+
+Planned: the Android View player, phone-to-watch template sync, a web client and an image proxy. See the
 [roadmap](docs/DESIGN.md#roadmap).
 
 ## Try it
@@ -83,6 +85,7 @@ samples=livery-capture-cmp/build/samples/catalog            # built by `build` (
 livery keygen sample                                   # sample.key (secret), sample.pub (embed in apps)
 livery build $samples build/catalog --key sample.key --key-id sample-1
 livery verify build/catalog --pub sample.pub --key-id sample-1
+livery explain $samples --contract feed/article@1 --width 360 --mode dark --user preview
 
 # As GitHub release assets:
 livery build $samples build/release --github <owner>/<repo> --tag catalog-1 --key sample.key --key-id sample-1

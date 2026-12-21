@@ -39,6 +39,8 @@ object CompatibilityCheck {
     val warnings: List<String>,
     /** Whether each design in the new tree is `active`, `partial` (with filters) or `inactive`. */
     val availability: Map<String, DesignAvailability> = emptyMap(),
+    val themes: List<RuleReport> = emptyList(),
+    val downloads: DownloadSize? = null,
   ) {
     val ok: Boolean get() = problems.isEmpty()
   }
@@ -163,6 +165,7 @@ object CompatibilityCheck {
 
     val templates = templateReports(before, new, warnings)
     val experiments = experimentReports(before, new, warnings)
+    val themes = themeReports(before?.manifest, new.manifest, warnings)
     val placements = placementReports(before?.manifest, new.manifest)
     val designs = designReports(before?.manifest, new.manifest)
     val now = nowEpochMs ?: kotlin.time.Clock.System.now().toEpochMilliseconds()
@@ -182,7 +185,11 @@ object CompatibilityCheck {
         }
       }
     }
-    return Comparison(Report(against, contracts, templates, designs, experiments, placements, problems, warnings, availability), before, new, kept)
+    val report = Report(
+      against, contracts, templates, designs, experiments, placements, problems, warnings, availability,
+      themes, DownloadSize.compare(before?.manifest, new.manifest),
+    )
+    return Comparison(report, before, new, kept)
   }
 
   private fun contractReports(old: Manifest?, new: Manifest): List<ContractReport> {
@@ -362,7 +369,12 @@ object CompatibilityCheck {
         val end = e.endEpochMs
         val started = start == null || nowEpochMs >= start
         val ended = end != null && nowEpochMs >= end
-        val running = started && !ended && e.allocationBasisPoints > 0
+        val weighted = e.arms.filter { it.weight > 0 }
+        val totalWeight = weighted.sumOf { it.weight.toLong() }
+        val armWeight = weighted.filter {
+          it.designs[design.contract] == design.id || it.variants[design.contract] == design.variant
+        }.sumOf { it.weight.toLong() }
+        val running = started && !ended && e.allocationBasisPoints > 0 && armWeight > 0
         val win = window(start, end)
         val conds = formatConditions(e.conditions)
         val details = buildList {
@@ -375,8 +387,6 @@ object CompatibilityCheck {
           }
           if (e.allocationBasisPoints == 0) add("0% allocation")
           else if (e.allocationBasisPoints < 10_000) add("${e.allocationBasisPoints / 100.0}%")
-          val totalWeight = e.arms.filter { it.weight > 0 }.sumOf { it.weight }
-          val armWeight = e.arms.filter { it.weight > 0 && (it.designs[design.contract] == design.id || it.variants[design.contract] == design.variant) }.sumOf { it.weight }
           if (totalWeight > 0 && armWeight < totalWeight) add("arm ${armWeight * 100 / totalWeight}%")
           addAll(conds)
         }
@@ -584,6 +594,7 @@ object CompatibilityCheck {
   /** The report as people read it in a terminal or a CI log. */
   fun text(r: Report): String = buildString {
     appendLine("livery check against ${short(r.against)}: ${if (r.ok) "compatible: nothing breaks for existing apps" else "NOT compatible: ${plural(r.problems.size, "problem")} to fix"}")
+    r.downloads?.let { appendLine(it.summary()); appendLine("Largest blobs: " + it.largest.joinToString()) }
     if (r.contracts.isNotEmpty()) appendLine("\ncontracts")
     for (c in r.contracts) {
       appendLine("  ${c.contract} ${c.fromMinor ?: "-"} -> ${c.toMinor ?: "-"}${if (c.breaking) "  BREAKING" else ""}")
@@ -602,7 +613,7 @@ object CompatibilityCheck {
     }
     val same = r.templates.count { it.status == "unchanged" }
     if (same > 0) appendLine("\n  $same template(s) unchanged")
-    for ((title, rules) in listOf("designs" to r.designs, "experiments and seasons" to r.experiments, "placement rules" to r.placements)) {
+    for ((title, rules) in listOf("designs" to r.designs, "experiments and seasons" to r.experiments, "themes" to r.themes, "placement rules" to r.placements)) {
       if (rules.isEmpty()) continue
       appendLine("\n$title")
       for (x in rules) {
@@ -732,13 +743,23 @@ object CompatibilityCheck {
         appendLine()
       }
     }
-    for ((title, rules) in listOf("Designs changed" to r.designs, "Experiments and seasons changed" to r.experiments, "Placement rules changed" to r.placements)) {
+    for ((title, rules) in listOf("Designs changed" to r.designs, "Experiments and seasons changed" to r.experiments, "Themes changed" to r.themes, "Placement rules changed" to r.placements)) {
       if (rules.isEmpty()) continue
       appendLine("**$title**")
       for (x in rules) {
         appendLine("- ${x.status} ${x.kind} `${x.id}`")
         x.changes.forEach { appendLine("  - ${it.replace("|", "\\|")}") }
       }
+      appendLine()
+    }
+    r.downloads?.takeIf {
+      it.updateBytes != 0L || changed.isNotEmpty() || r.designs.isNotEmpty() || r.themes.isNotEmpty() || !r.ok
+    }?.let {
+      appendLine("<details><summary>${it.summary()}</summary>")
+      appendLine()
+      it.largest.forEach { blob -> appendLine("- $blob") }
+      appendLine()
+      appendLine("</details>")
       appendLine()
     }
     if (changed.isNotEmpty()) {
@@ -832,7 +853,7 @@ object CompatibilityCheck {
   private fun summary(r: Report, changed: List<TemplateReport>, designs: Int, touched: List<String>): String? {
     val total = r.templates.size
     val rules = listOf(Triple(r.designs, "design", "designs"), Triple(r.experiments, "experiment or season", "experiments or seasons"),
-      Triple(r.placements, "placement rule", "placement rules"))
+      Triple(r.themes, "theme", "themes"), Triple(r.placements, "placement rule", "placement rules"))
       .filter { it.first.isNotEmpty() }.map { (x, one, many) -> "${x.size} ${if (x.size == 1) one else many}" }
     val parts = buildList {
       if (total > 0) {

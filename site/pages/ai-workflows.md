@@ -41,6 +41,7 @@ claude mcp add livery -- /abs/path/livery-mcp path/to/catalog --write --preview-
 | --- | --- |
 | `list_contracts`, `get_contract` | what each contract lets a template read and emit, with its examples |
 | `list_designs` | the designs for a contract, with each template's target and declared reads and emits |
+| `explain_selection` | runs one [selection scenario](repository-mode.md#explain-a-selection) with the same query, context and mode as the CLI |
 | `validate_data` | binds data the way every client does (`ContractBinder`): the values it would play, or every problem |
 | `validate_template` | decodes a `.rc` and reads its own named values and actions, checked against the contract; returns the sidecar to submit |
 | `render_preview` | a PNG of a template with an example or the agent's data, at a size and density, light or dark |

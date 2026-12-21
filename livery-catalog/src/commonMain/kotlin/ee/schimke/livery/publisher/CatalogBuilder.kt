@@ -243,6 +243,9 @@ class CatalogBuilder(
         .mapNotNull { (t.values[it] as? ee.schimke.livery.protocol.NamedValue.Str)?.value?.takeIf(String::isNotBlank) }
       val families = (t.fonts + valueFonts).distinct()
       val matchedAssets = fonts.filter { f -> families.any { fam -> f.font?.family.equals(fam, ignoreCase = true) } }.map { it.sha256 }
+      for (sha in t.assets) {
+        if (fonts.none { it.sha256 == sha }) problems += "theme pack ${t.id}: unknown font asset $sha"
+      }
       val allAssets = (t.assets + matchedAssets).distinct().sorted()
       t.copy(fonts = families, assets = allAssets)
     }

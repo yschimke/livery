@@ -260,6 +260,27 @@ data class LiveryThemeState(
   fun forMode(darkTheme: Boolean): ResolvedLiveryTheme? = if (darkTheme) dark else light
 }
 
+/** Count font loading and assignment against the current window. Discard a result that expired in flight. */
+internal suspend fun <T> observeThemes(
+  experiments: ee.schimke.livery.client.Experiments?,
+  publish: (T) -> Unit,
+  timeSource: kotlin.time.TimeSource = kotlin.time.TimeSource.Monotonic,
+  resolve: suspend (ee.schimke.livery.client.ThemeArm?) -> T,
+) {
+  while (true) {
+    val start = timeSource.markNow()
+    val window = experiments?.nextThemeChangeDelayMs()
+    val value = resolve(experiments?.themeFor())
+    val remaining = window?.minus(start.elapsedNow().inWholeMilliseconds)
+    if (remaining != null && remaining <= 0) {
+      kotlinx.coroutines.yield()
+      continue
+    }
+    publish(value)
+    kotlinx.coroutines.delay(remaining ?: return)
+  }
+}
+
 /**
  * Resolves the active Material 3 theme from [repository] and [resources] for [darkTheme]
  * (`"dark"` / `"light"`), observing [ee.schimke.livery.client.TemplateRepository.revision] and
@@ -286,17 +307,13 @@ fun rememberLiveryTheme(
     androidx.compose.runtime.mutableStateOf(initial)
   }
   androidx.compose.runtime.LaunchedEffect(repository, resources, mode, experiments, facts, themeId, revision) {
-    while (true) {
-      val arm = if (themeId == null) experiments?.themeFor() else null
+    observeThemes(experiments.takeIf { themeId == null }, { state.value = it }) { arm ->
       val loaded = repository.resolveTheme(mode, theme = themeId ?: arm?.theme, facts = facts)
-      state.value = loaded?.let {
+      loaded?.let {
         val fonts = resources.fontFamilies(it.assets)
         val exp = if (arm != null) mapOf(arm.experiment to arm.arm) else emptyMap()
         ResolvedLiveryTheme(it, fonts, exp)
       }
-      val delayMs = if (themeId == null) experiments?.nextThemeChangeDelayMs() else null
-      if (delayMs == null) break
-      kotlinx.coroutines.delay(delayMs)
     }
   }
   return state.value
@@ -348,8 +365,7 @@ fun rememberLiveryThemeState(
     androidx.compose.runtime.mutableStateOf(initial)
   }
   androidx.compose.runtime.LaunchedEffect(repository, resources, experiments, facts, themeId, revision) {
-    while (true) {
-      val arm = if (themeId == null) experiments?.themeFor() else null
+    observeThemes(experiments.takeIf { themeId == null }, { state.value = it }) { arm ->
       val chosen = themeId ?: arm?.theme
       val exp = if (arm != null) mapOf(arm.experiment to arm.arm) else emptyMap()
       val light = repository.resolveTheme("light", theme = chosen, facts = facts)?.let {
@@ -358,10 +374,7 @@ fun rememberLiveryThemeState(
       val dark = repository.resolveTheme("dark", theme = chosen, facts = facts)?.let {
         ResolvedLiveryTheme(it, resources.fontFamilies(it.assets), exp)
       }
-      state.value = LiveryThemeState(light = light, dark = dark)
-      val delayMs = if (themeId == null) experiments?.nextThemeChangeDelayMs() else null
-      if (delayMs == null) break
-      kotlinx.coroutines.delay(delayMs)
+      LiveryThemeState(light = light, dark = dark)
     }
   }
   return state.value

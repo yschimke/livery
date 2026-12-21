@@ -245,6 +245,23 @@ final class ConformanceTests: XCTestCase {
     var cases: [Case]
   }
 
+  func testIncompleteThemeUpdateKeepsThePreviousCatalog() async throws {
+    let base = try JSONSerialization.jsonObject(with: fixture("themes.json")) as! [String: Any]
+    let initial = try JSONSerialization.data(withJSONObject: XCTUnwrap(base["manifest"]))
+    let store = MemoryBlobStore(), kv = MemoryKeyValueStore()
+    func repository(_ bytes: Data) -> TemplateRepository {
+      TemplateRepository(source: StaticSource("https://catalog.invalid/"),
+        fetcher: RepositoryTests.Host(files: ["manifest.json": bytes]), trust: .allowUnsigned,
+        blobs: store, kv: kv, clock: { 1_000 }, targets: [])
+    }
+    let first = await repository(initial).refresh()
+    XCTAssertEqual(first, .updated(serial: 1))
+    let repo = repository(try fixture("missing-theme-asset.json"))
+    if case .failed = await repo.refresh(force: true) {} else { XCTFail("replacement activated") }
+    let retained = await repo.current()
+    XCTAssertEqual(retained?.serial, 1)
+  }
+
   func testThemes() async throws {
     let f = try JSONDecoder().decode(ThemeFixture.self, from: fixture("themes.json"))
     XCTAssertFalse(f.cases.isEmpty)

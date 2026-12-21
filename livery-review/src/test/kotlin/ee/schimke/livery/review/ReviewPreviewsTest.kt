@@ -20,6 +20,18 @@ class ReviewPreviewsTest {
   private fun temp(name: String) = Files.createTempDirectory(name).toFile()
   private val keep = System.getProperty("livery.render.out")?.let(::File)
 
+  @Test fun themeChangeRendersBothPalettes() {
+    val tree = temp("theme").also { sample.copyRecursively(it) }
+    val file = File(tree, "themes/dusk.json")
+    file.writeText(file.readText().replace("4291869951", "4278190080"))
+    val out = temp("swatches")
+    val comparison = CompatibilityCheck.compareTrees(tree, sample)
+    val markdown = themeSwatches(comparison, out, "images/")
+    assertTrue("images/theme-0-0.png" in markdown)
+    val image = javax.imageio.ImageIO.read(File(out, "theme-0-0.png"))
+    assertTrue((0 until image.height).any { image.getRGB(300, it) != image.getRGB(496, it) })
+  }
+
   @Test fun aChangedDesignIsDrawnBeforeAndAfterWithEachExample() {
     val tree = temp("tree").also { sample.copyRecursively(it) }
     // tile-default's in-app document is replaced by another build of it (the sample's other

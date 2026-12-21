@@ -15,6 +15,48 @@ class CompatibilityCheckTest {
 
   private fun File.edit(path: String, f: (String) -> String) = File(this, path).let { it.writeText(f(it.readText())) }
 
+  @Test fun themeOnlyChangesReportColoursAndContrast() {
+    val source = copy()
+    val pack = File(source, "themes/contrast.json")
+    pack.writeText("""{"id":"contrast","title":"Test","values":{
+      "theme.primary":{"type":"color","argb":4294967295},
+      "theme.onPrimary":{"type":"color","argb":4294967295}}}""")
+    val report = CompatibilityCheck.compare(source, sample)
+    assertTrue(report.ok)
+    assertEquals("added", report.themes.single().status)
+    assertEquals(0L, report.downloads?.updateBytes)
+    assertTrue(report.downloads!!.initialBytes > 0)
+    assertTrue(report.warnings.any { "1.0:1" in it })
+    assertTrue("Themes changed" in CompatibilityCheck.markdown(report))
+    assertTrue("#FFFFFFFF" in CompatibilityCheck.text(report))
+    assertEquals("removed", CompatibilityCheck.compare(sample, source).themes.single().status)
+  }
+
+  @Test fun downloadBudgetCountsSharedBytesOnceAndOnlyNewHashesOnUpdate() {
+    val tree = copy()
+    val dir = File(tree, "designs/tile-default")
+    val twin = File(dir, "twin.rc")
+    File(dir, "in-app.rc").copyTo(twin)
+    File(dir, "twin.json").writeText("""{"target":{"surface":"in-app","rcApiLevel":7,"profiles":["compose"]}}""")
+    val base = CompatibilityCheck.compare(sample, sample).downloads!!
+    val shared = CompatibilityCheck.compare(tree, sample).downloads!!
+    assertEquals(base.initialBytes, shared.initialBytes)
+    assertEquals(0L, shared.updateBytes)
+    twin.writeText("a distinct sample document")
+    val changed = CompatibilityCheck.compare(tree, sample).downloads!!
+    assertEquals(twin.length(), changed.updateBytes)
+    assertEquals(base.initialBytes + twin.length(), changed.initialBytes)
+  }
+
+  @Test fun zeroWeightArmCannotActivateANamedDesign() {
+    val manifest = CatalogBuilder().build(sample, Layout.Static).manifest
+    val design = manifest.design("article-card")!!.copy(automatic = false)
+    val off = ee.schimke.livery.protocol.Arm("off", 0, mapOf(design.contract to design.id))
+    val test = ee.schimke.livery.protocol.Experiment("test", listOf(off, ee.schimke.livery.protocol.Arm("control")))
+    val catalog = manifest.copy(experiments = listOf(test), placements = emptyList())
+    assertEquals("inactive", CompatibilityCheck.availabilityOf(design, catalog, nowEpochMs = 0).state)
+  }
+
   @Test fun theSameTreeIsCompatible() {
     val r = CompatibilityCheck.compare(sample, copy())
     assertTrue(r.ok, r.problems.toString())
