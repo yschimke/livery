@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.41.0](https://github.com/yschimke/livery/compare/v0.40.0...v0.41.0) (2026-12-21)
+
+
+### Features
+
+* explain catalog selection, review themes and enforce download budgets ([#292](https://github.com/yschimke/livery/issues/292)) ([e02afa1](https://github.com/yschimke/livery/commit/e02afa1f0f944f0c98b9274087acc26056d25cfe))
+* **widgets:** render tappable snapshots on older launchers ([#294](https://github.com/yschimke/livery/issues/294)) ([3cf8b41](https://github.com/yschimke/livery/commit/3cf8b4164ba5ac9b7e5720143f03ebb29a4c5510))
+
 ## [0.40.0](https://github.com/yschimke/livery/compare/v0.39.0...v0.40.0) (2026-12-20)
 
 
