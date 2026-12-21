@@ -69,7 +69,7 @@ validates it and posts a review report; merging publishes it, signed. No server,
    the things that need a decision: problems to fix, and anything this change newly does that is
    worth a look. A note that applies to many templates is said once, with the designs it applies to,
    and something the base already had (an optional value with no default, say) is not repeated when
-   a template is only regenerated. Contract changes, designs, experiments and seasons, and placement
+   a template is only regenerated. Contract changes, designs, themes, experiments and seasons, and placement
    rules that changed follow, with a table of the designs whose templates changed (size, and the
    data they read or send only when that changed). Every changed template is in a collapsed
    section. With <code>previews: true</code> the comment also shows each changed design drawn with its
@@ -201,7 +201,7 @@ jobs:
 <tr>
 <td><code>comment-unchanged</code></td>
 <td>review</td>
-<td>comment even when the pull request changes nothing the report covers (no contract, template, design, experiment, season or placement rule, and no problem); default <code>false</code>, so such a pull request gets no comment, though one an earlier push left is still updated</td>
+<td>comment even when the pull request changes nothing the report covers (no contract, template, design, theme, experiment, season or placement rule, and no problem); default <code>false</code>, so such a pull request gets no comment, though one an earlier push left is still updated</td>
 </tr>
 <tr>
 <td><code>previews</code></td>
@@ -258,6 +258,54 @@ Apps read it with <code>GitHubReleaseSource(owner, repo, tag = "catalog")</code>
   the usual designs.</li>
 </ul>
 <p>How experiments assign and report is on <a href="analytics-and-experiments.html">Analytics and experiments</a>.</p>
+<h2 id="explain-a-selection">Explain a selection<a class="headerlink" href="#explain-a-selection" title="Permanent link">#</a></h2>
+<p>Run the client slot planner over a local catalog. The JSON result includes the winning design
+and document hash, the usual selection without experiments, fallback reasons, assigned arms,
+the host theme and a reason for each candidate. Use a synthetic bucketing ID.</p>
+<pre><code class="language-sh">livery explain catalog --contract feed/article@1 --platform android --locale en-GB \
+  --width 360 --height 180 --now 2026-12-25 --user sample --mode dark --fact tier=gold
+</code></pre>
+<p>The defaults are an in-app AndroidX player at RC level 7, Android, English, app version 1,
+user <code>preview</code>, light mode and the current time. A date means midnight UTC. Pass <code>--caps</code> with
+a JSON <code>PlayerCapabilities</code> object to model another player. Platform sets experiment targeting
+independently of player capabilities. Use <code>--app-version</code>, <code>--segments a,b</code>, repeated <code>--fact key=value</code>,
+<code>--variant</code> or <code>--design</code> to reproduce a slot. This models a fresh bundled catalog with local
+bucketing. It omits remote decisions, installed skins, opt-outs and network failures.</p>
+<p>For a rollout test, run <code>livery explain catalog --scenarios scenarios.json</code>. Supply an array of
+scenarios using the client's <code>TemplateQuery</code> and <code>DecisionContext</code>. Each scenario also works as the
+arguments to the MCP tool <code>explain_selection</code>. Include one scenario on each side of a schedule
+boundary, or vary device capabilities and audience facts. Results follow input order. The CLI
+exits 1 if any slot has no playable template.</p>
+<pre><code class="language-json">[
+  {
+    &quot;query&quot;: {
+      &quot;contract&quot;: &quot;feed/article@1&quot;, &quot;widthDp&quot;: 360,
+      &quot;caps&quot;: {&quot;surface&quot;: &quot;in-app&quot;, &quot;maxRcApiLevel&quot;: 7, &quot;profiles&quot;: [&quot;androidx&quot;]}
+    },
+    &quot;context&quot;: {
+      &quot;platform&quot;: &quot;android&quot;, &quot;locale&quot;: &quot;en-GB&quot;, &quot;appVersion&quot;: 1,
+      &quot;bucketingId&quot;: &quot;sample&quot;, &quot;nowEpochMs&quot;: 1798156800000
+    },
+    &quot;mode&quot;: &quot;dark&quot;
+  }
+]
+</code></pre>
+<h2 id="review-themes-and-download-size">Review themes and download size<a class="headerlink" href="#review-themes-and-download-size" title="Permanent link">#</a></h2>
+<p><code>livery check</code> and <code>livery review</code> compare theme roles, fonts, assets, modes and targeting.
+Review previews include colour swatches for each changed pack. Colours are ARGB. Contrast
+below 4.5:1 for normal text, unresolved font families and groups with a single mode produce
+advisory warnings. Contrast
+covers opaque colour pairs such as <code>theme.primary</code> and <code>theme.onPrimary</code> declared in the same
+pack. Check inherited colours and transparency in the host app. Theme asset hashes must
+identify font files in the catalog.</p>
+<pre><code class="language-sh">livery check catalog --against main --max-initial-bytes 500000 --max-update-bytes 100000
+</code></pre>
+<p>Initial size counts unique documents and assets for all live <code>Always</code> designs across all
+targets, plus theme assets. Update size counts hashes absent from the base's initial set.
+Optional bytes cover other live designs after deduplication. These are uncompressed sizes
+excluding previews, signatures and manifest metadata. Individual devices can fetch less.
+Either budget is optional. An exceeded budget or a missing base for an update budget fails
+the check. The JSON report exposes <code>downloads</code> and <code>themes</code>.</p>
 <h2 id="seasonal-variants">Seasonal variants<a class="headerlink" href="#seasonal-variants" title="Permanent link">#</a></h2>
 <p>A season swaps the design — or activates a design variant — a contract's slots draw, for everyone,
 between two dates:</p>
