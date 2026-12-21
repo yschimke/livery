@@ -27,7 +27,7 @@ catalog/                 the source tree (see Getting started)
    the things that need a decision: problems to fix, and anything this change newly does that is
    worth a look. A note that applies to many templates is said once, with the designs it applies to,
    and something the base already had (an optional value with no default, say) is not repeated when
-   a template is only regenerated. Contract changes, designs, experiments and seasons, and placement
+   a template is only regenerated. Contract changes, designs, themes, experiments and seasons, and placement
    rules that changed follow, with a table of the designs whose templates changed (size, and the
    data they read or send only when that changed). Every changed template is in a collapsed
    section. With `previews: true` the comment also shows each changed design drawn with its
@@ -96,7 +96,7 @@ jobs:
 | `livery-version` | both | the Livery CLI release to run |
 | `inspect` | both | decode every template (`--inspect`); default `true` |
 | `comment` | review | post the report on the pull request; default `true` |
-| `comment-unchanged` | review | comment even when the pull request changes nothing the report covers (no contract, template, design, experiment, season or placement rule, and no problem); default `false`, so such a pull request gets no comment, though one an earlier push left is still updated |
+| `comment-unchanged` | review | comment even when the pull request changes nothing the report covers (no contract, template, design, theme, experiment, season or placement rule, and no problem); default `false`, so such a pull request gets no comment, though one an earlier push left is still updated |
 | `previews` | review | draw each changed design before and after with its contract's examples; default `false`. Needs `contents: write` (below) |
 | `preview-size` | review | draw the templates covering this size, `<w>x<h>` in dp; default each design's largest |
 | `checks` | review | optional checks on what each changed design draws, comma separated (`text-fit`, or `all`); default none. Needs `previews`. Report only (see [Checks](#checks)) |
@@ -131,6 +131,67 @@ An experiment is a file; starting, growing and ending it are edits the review re
   the usual designs.
 
 How experiments assign and report is on [Analytics and experiments](analytics-and-experiments.md).
+
+## Explain a selection
+
+Run the client slot planner over a local catalog. The JSON result includes the winning design
+and document hash, the usual selection without experiments, fallback reasons, assigned arms,
+the host theme and a reason for each candidate. Use a synthetic bucketing ID.
+
+```sh
+livery explain catalog --contract feed/article@1 --platform android --locale en-GB \
+  --width 360 --height 180 --now 2026-12-25 --user sample --mode dark --fact tier=gold
+```
+
+The defaults are an in-app AndroidX player at RC level 7, Android, English, app version 1,
+user `preview`, light mode and the current time. A date means midnight UTC. Pass `--caps` with
+a JSON `PlayerCapabilities` object to model another player. Platform sets experiment targeting
+independently of player capabilities. Use `--app-version`, `--segments a,b`, repeated `--fact key=value`,
+`--variant` or `--design` to reproduce a slot. This models a fresh bundled catalog with local
+bucketing. It omits remote decisions, installed skins, opt-outs and network failures.
+
+For a rollout test, run `livery explain catalog --scenarios scenarios.json`. Supply an array of
+scenarios using the client's `TemplateQuery` and `DecisionContext`. Each scenario also works as the
+arguments to the MCP tool `explain_selection`. Include one scenario on each side of a schedule
+boundary, or vary device capabilities and audience facts. Results follow input order. The CLI
+exits 1 if any slot has no playable template.
+
+```json
+[
+  {
+    "query": {
+      "contract": "feed/article@1", "widthDp": 360,
+      "caps": {"surface": "in-app", "maxRcApiLevel": 7, "profiles": ["androidx"]}
+    },
+    "context": {
+      "platform": "android", "locale": "en-GB", "appVersion": 1,
+      "bucketingId": "sample", "nowEpochMs": 1798156800000
+    },
+    "mode": "dark"
+  }
+]
+```
+
+## Review themes and download size
+
+`livery check` and `livery review` compare theme roles, fonts, assets, modes and targeting.
+Review previews include colour swatches for each changed pack. Colours are ARGB. Contrast
+below 4.5:1 for normal text, unresolved font families and groups with a single mode produce
+advisory warnings. Contrast
+covers opaque colour pairs such as `theme.primary` and `theme.onPrimary` declared in the same
+pack. Check inherited colours and transparency in the host app. Theme asset hashes must
+identify font files in the catalog.
+
+```sh
+livery check catalog --against main --max-initial-bytes 500000 --max-update-bytes 100000
+```
+
+Initial size counts unique documents and assets for all live `Always` designs across all
+targets, plus theme assets. Update size counts hashes absent from the base's initial set.
+Optional bytes cover other live designs after deduplication. These are uncompressed sizes
+excluding previews, signatures and manifest metadata. Individual devices can fetch less.
+Either budget is optional. An exceeded budget or a missing base for an update budget fails
+the check. The JSON report exposes `downloads` and `themes`.
 
 ## Seasonal variants
 

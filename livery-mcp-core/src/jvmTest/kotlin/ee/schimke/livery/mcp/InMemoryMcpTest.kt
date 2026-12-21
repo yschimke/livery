@@ -35,6 +35,28 @@ class InMemoryMcpTest {
   private fun JsonObject.isError() = this["isError"]?.jsonPrimitive?.content == "true"
   private fun JsonObject.text() = this["content"]!!.jsonArray.first().jsonObject["text"]!!.jsonPrimitive.content
 
+  @Test fun explainsSelectionOnTheInMemoryTree() = runBlocking<Unit> {
+    val result = call("explain_selection", """{
+      "query":{"contract":"feed/article@1","caps":{"surface":"in-app","maxRcApiLevel":7,"profiles":["androidx"]}},
+      "context":{"nowEpochMs":0,"platform":"android","locale":"en","appVersion":1,"bucketingId":"preview"}
+    }""")
+    assertEquals(JsonPrimitive("article-card"), Json.parseToJsonElement(result.text()).jsonObject["winner"])
+  }
+
+  @Test fun explainReportsFallbackAndMissingTargets() = runBlocking<Unit> {
+    suspend fun explain(level: Int) = Json.parseToJsonElement(call("explain_selection", """{
+      "query":{"contract":"feed/article@1","designId":"gone",
+        "caps":{"surface":"in-app","maxRcApiLevel":$level,"profiles":["androidx"]}},
+      "context":{"platform":"android","locale":"en","appVersion":1,"bucketingId":"preview"}
+    }""").text()).jsonObject
+    val fallback = explain(7)
+    assertEquals(JsonPrimitive("article-card"), fallback["winner"])
+    assertTrue("gone" in fallback.getValue("fallback").jsonPrimitive.content)
+    val missing = explain(1)
+    assertEquals(kotlinx.serialization.json.JsonNull, missing["winner"])
+    assertTrue("requires RC level 7" in missing.getValue("candidates").toString())
+  }
+
   @Test fun readsTheTree() = runBlocking<Unit> {
     assertTrue("promo/banner@1" in call("list_contracts").text())
     assertTrue("tile-default" in call("list_designs", """{"contract":"live/status-tile@1"}""").text())

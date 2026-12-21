@@ -15,6 +15,12 @@ class ThemePackChecksTest {
     packs.forEach { (name, json) -> File(dir, "themes/$name.json").writeText(json) }
   }
 
+  @Test fun refusesDanglingFontHashes() {
+    val source = tree("bad" to """{"id":"bad","title":"Bad","values":{},"assets":["missing"]}""")
+    val failure = assertFailsWith<CatalogProblems> { CatalogBuilder().build(source, Layout.Static) }
+    kotlin.test.assertTrue("theme pack bad: unknown font asset missing" in failure.problems)
+  }
+
   @Test fun theSamplesPacksPass() {
     CatalogBuilder(now = { 0 }).build(tree(), Layout.Static, serial = 1)
   }

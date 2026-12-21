@@ -32,7 +32,10 @@ kotlin {
       api(libs.cmp.ui)
       implementation(libs.cmp.foundation)
     }
-    commonTest.dependencies { implementation(kotlin("test")) }
+    commonTest.dependencies {
+      implementation(kotlin("test"))
+      implementation(libs.kotlinx.coroutines.test)
+    }
   }
 }
 

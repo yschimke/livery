@@ -33,6 +33,10 @@ internal object Tools {
   private val contract = Arg("contract", "string", "A contract reference, id@major (e.g. promo/banner@1)", required = true)
 
   private val read: List<JsonObject> = listOf(
+    tool("explain_selection", "Explain a fresh install's selection, fallback, theme and experiment assignments.",
+      Arg("query", "object", "TemplateQuery with contract (id@major), caps (surface, maxRcApiLevel, profiles), optional widthDp, heightDp and facts", true),
+      Arg("context", "object", "DecisionContext with nowEpochMs, platform, locale, appVersion, bucketingId and optional segments", true),
+      Arg("mode", "string", "Host theme mode, light (default) or dark")),
     tool("list_contracts", "The catalog's contracts: what each lets a template read and emit, and its examples."),
     tool("get_contract", "One contract in full: inputs with types and limits, lists, actions with kinds and args, examples.", contract),
     tool("list_designs", "The catalog's designs, with each template's target, size and declared reads and emits.",

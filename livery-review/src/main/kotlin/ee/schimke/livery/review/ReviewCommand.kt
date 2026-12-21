@@ -60,6 +60,7 @@ class ReviewCommand : LiveryCommand {
     )
     val previews = if (comparison.after == null) emptyList() else reviewer.render(comparison)
     print(CompatibilityCheck.markdown(comparison.report, previews))
+    print(themeSwatches(comparison, out, opt("--image-base").orEmpty()))
     if (checks.isNotEmpty()) print(ReviewFinding.markdown(checks, reviewer.findings))
     return if (comparison.report.ok) 0 else 1
   }

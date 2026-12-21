@@ -609,7 +609,11 @@ class TemplateRepository(
       }
     for (sha in m.themes.flatMap { it.assets }.distinct()) {
       if (blobs.get(sha) != null) continue
-      val a = m.asset(sha) ?: continue
+      val a = m.asset(sha)
+      if (a == null) {
+        complete = false
+        continue
+      }
       if (fetchVerified(resolveUrl(source.manifestUrl, m.assetBase + a.fileName), a.sha256, a.bytes) != null) added = true
       else complete = false
     }

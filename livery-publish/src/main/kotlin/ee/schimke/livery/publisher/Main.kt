@@ -22,6 +22,10 @@ import kotlinx.serialization.json.Json
 
 private const val USAGE = """livery — build, sign and check a template catalog
 
+  livery explain <src> --contract <id@major> [--platform android] [--locale en] [--app-version 1]
+      [--now <date|iso-instant>] [--user preview] [--segments a,b] [--fact key=value]...
+      [--width dp] [--height dp] [--mode light|dark] [--caps <json>] [--design id] [--variant name]
+  livery explain <src> --scenarios <file.json>   simulate multiple slots, exit 1 for a missing winner
   livery keygen <name>                 writes <name>.key (private) and <name>.pub (raw public, base64)
   livery build <src> <out> [options]   validates <src> and writes a catalog to <out>
       --key <file> --key-id <id>           sign manifest.json (writes manifest.sig.json)
@@ -47,13 +51,13 @@ private const val USAGE = """livery — build, sign and check a template catalog
                                        has, under contracts/examples/, so templates stay checked
                                        with it (livery check fails until it is kept)
   livery check <src> --against <rev|dir> [--inspect] [--deny-new-features] [--json | --markdown]
+      [--max-initial-bytes <n>] [--max-update-bytes <n>]
                                        compares <src> with a git revision of its repository (e.g.
                                        origin/main) or another source tree: contract changes,
                                        template reads, emits, types and the minor they require,
-                                       experiments, seasons and placement rules (--markdown for a
-                                       pull request comment); exits 1 when something isn't compatible,
-                                       or, with --deny-new-features, when a template gains a risky
-                                       feature (shaders, haptics, sound, particles…)
+                                       themes, experiments, seasons and placements (--markdown for a
+                                       pull request comment). Exits 1 on incompatibility, a budget
+                                       overrun or a new risky feature with --deny-new-features.
   livery verify <out> (--pub <file> --key-id <id> | --dev-key)
   livery sign-template <doc.rc> --contract <id@major> (--key <file> --key-id <id> | --dev-key)
                                        signs one document to play as that contract, for sending
@@ -86,6 +90,12 @@ fun main(args: Array<String>) {
   }
   try {
     when (a.firstOrNull()) {
+      "explain" -> try {
+        exitProcess(explainCommand(a.drop(1)))
+      } catch (e: IllegalArgumentException) {
+        System.err.println(e.message)
+        exitProcess(2)
+      }
       "keygen" -> {
         val name = a.getOrNull(1) ?: usage()
         val k = Signing.generate()
@@ -128,7 +138,15 @@ fun main(args: Array<String>) {
         val src = File(a.getOrNull(1) ?: usage())
         val checked = CompatibilityCheck.check(src, opt("--against") ?: usage(), inspect = "--inspect" in a)
         // A template gaining a risky feature is a note by default; a catalog that admits none fails on it.
-        val report = if ("--deny-new-features" in a) CompatibilityCheck.denyNewFeatures(checked) else checked
+        val policy = if ("--deny-new-features" in a) CompatibilityCheck.denyNewFeatures(checked) else checked
+        val problems = policy.problems.toMutableList()
+        for ((flag, bytes) in listOf("--max-initial-bytes" to policy.downloads?.initialBytes, "--max-update-bytes" to policy.downloads?.updateBytes)) {
+          if (flag !in a) continue
+          val limit = opt(flag)?.toLongOrNull()?.takeIf { it >= 0 } ?: usage()
+          if (bytes == null) problems += "$flag cannot be checked without a valid catalog and comparison base"
+          else if (bytes > limit) problems += "$flag exceeded ($bytes > $limit)"
+        }
+        val report = policy.copy(problems = problems)
         if ("--json" in a) println(Json { prettyPrint = true; encodeDefaults = false }.encodeToString(CompatibilityCheck.Report.serializer(), report))
         else if ("--markdown" in a) print(CompatibilityCheck.markdown(report))
         else print(CompatibilityCheck.text(report))

@@ -4,12 +4,33 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import ee.schimke.livery.client.Bindings
+import ee.schimke.livery.client.DecisionContext
+import ee.schimke.livery.client.Experiments
+import ee.schimke.livery.protocol.Arm
+import ee.schimke.livery.protocol.Experiment
+import ee.schimke.livery.protocol.Manifest
 import ee.schimke.livery.protocol.NamedValue
 import ee.schimke.livery.protocol.ThemeRoles
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.milliseconds
 
 class LiveryMaterialThemeTest {
+  @Test fun dropsAThemeThatExpiredWhileLoadingFonts() = kotlinx.coroutines.test.runTest {
+    val time = kotlin.time.TestTimeSource()
+    val start = time.markNow()
+    val season = Experiment("winter", listOf(Arm("on", theme = "snow")), endEpochMs = 10)
+    val catalog = Manifest(catalog = "test", serial = 1, generatedAtEpochMs = 0, expiresAtEpochMs = 100,
+      experiments = listOf(season))
+    val experiments = Experiments({ catalog }, { DecisionContext(start.elapsedNow().inWholeMilliseconds, "android", "en", 1, "u") })
+    val seen = mutableListOf<String>()
+    observeThemes(experiments, { seen.add(it) }, time) { arm ->
+      time += 12.milliseconds
+      arm?.theme ?: "normal"
+    }
+    assertEquals(listOf("normal"), seen)
+  }
+
   @Test fun everyMaterial3RoleInOrder() {
     val theme = lightColorScheme().toLiveryTheme()
     assertEquals(ThemeRoles.MATERIAL3, theme.values.keys.toList())

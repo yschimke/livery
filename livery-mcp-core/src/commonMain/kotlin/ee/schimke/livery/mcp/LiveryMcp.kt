@@ -16,6 +16,8 @@ import ee.schimke.livery.protocol.Design
 import ee.schimke.livery.protocol.Manifest
 import ee.schimke.livery.protocol.NamedValue
 import ee.schimke.livery.publisher.CatalogBuilder
+import ee.schimke.livery.publisher.Scenario
+import ee.schimke.livery.publisher.explain
 import ee.schimke.livery.publisher.CatalogConfig
 import ee.schimke.livery.publisher.CatalogProblems
 import ee.schimke.livery.publisher.CompatibilityCheck
@@ -101,6 +103,10 @@ class LiveryMcp(
   /** One tool call, as MCP content: a tool's own failure is a result with `isError`, never a crash. */
   suspend fun call(name: String, args: JsonObject): JsonObject = try {
     when (name) {
+      "explain_selection" -> {
+        val scenario = json.decodeFromJsonElement(Scenario.serializer(), args)
+        text(CatalogBuilder().build(fs, tree.root, Layout.Static).explain(scenario))
+      }
       "list_contracts" -> text(listContracts())
       "get_contract" -> text(json.encodeToJsonElement(Contract.serializer(), contract(args.str("contract"))))
       "list_designs" -> text(listDesigns(args.strOrNull("contract")))
