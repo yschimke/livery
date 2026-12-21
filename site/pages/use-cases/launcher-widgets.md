@@ -6,8 +6,13 @@ order: 14
 **In one line:** subclass `LiveryLauncherWidgetProvider`, return a plan for the widget's cell, and
 Livery instantiates the template at that size, publishes it, and routes taps back to you.
 
-Android 16 (API 36) and later play Remote Compose documents in `RemoteViews` draw instructions;
-older launchers get your fallback. Built on rc-players' `rc-widget-launcher`.
+Android 16 (API 36) and later use native `RemoteViews` draw instructions on supported launchers.
+On Android 8–15 (API 26–35), Livery renders the same template to a bitmap and overlays up to 32
+rectangular single-tap regions. A snapshot stays still until the next update or resize. Use
+`fallback` when the template cannot be rendered or the snapshot exceeds the bitmap budget.
+
+The provider uses `rc-widget-launcher-core`. If you call `RcPlatformWidgets` directly, add
+`implementation("ee.schimke.composeai:rc-widget-launcher-core")` with the matching rc-players BOM.
 
 ## How it fits
 
@@ -56,15 +61,50 @@ class TileWidget : LiveryLauncherWidgetProvider() {
     RemoteViews(context.packageName, R.layout.tile_widget_fallback)
 
   // Opening the app is an activity, which a broadcast receiver may not start.
-  override fun tapIntent(context: Context, widgetId: Int, actionId: Int, action: String) =
-    if (action == "open") RcLauncherWidgets.actionActivity(context, launchIntent(context), widgetId, actionId)
-    else super.tapIntent(context, widgetId, actionId, action)
+  override fun tapIntent(context: Context, widgetId: Int, actionId: Int, action: String): PendingIntent {
+    if (action != "open") return super.tapIntent(context, widgetId, actionId, action)
+    val intent = launchIntent(context)
+    // actionActivity uses Intent.identifier, available from API 29.
+    if (Build.VERSION.SDK_INT >= 29) {
+      return RcPlatformWidgets.actionActivity(context, intent, widgetId, actionId)
+    }
+    return PendingIntent.getActivity(context, widgetId, intent,
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+  }
 }
 ```
 
 Register it like any `AppWidgetProvider` in the manifest, with an `appwidget-provider` XML. Call
 `LiveryLauncherWidgetProvider.updateAll(context, TileWidget::class.java)` when the data or the
 catalog changes.
+
+### Opening a specific item from a snapshot
+
+Native taps and argument-free snapshot taps use `tapIntent`. For snapshot taps with arguments,
+the default `snapshotTapIntent` sends an immutable broadcast to `onTap` with the arguments as
+they were when the snapshot was drawn. To open an activity directly, override this method too.
+For example, if two rows emit `open` with different item IDs, give each destination its own URI
+so Android can distinguish the pending intents. Here `launchIntent` targets your own activity,
+which reads the item ID from the URI.
+
+```kotlin
+override fun snapshotTapIntent(
+  context: Context, widgetId: Int, actionId: Int, action: String, metadata: String?, region: Int,
+): PendingIntent {
+  val itemId = ActionArguments.parse(metadata)?.get("id")
+  if (action != "open" || itemId.isNullOrBlank()) {
+    return super.snapshotTapIntent(context, widgetId, actionId, action, metadata, region)
+  }
+  val uri = Uri.Builder().scheme(context.packageName).authority("item").appendPath(itemId).build()
+  val intent = launchIntent(context).setAction(Intent.ACTION_VIEW).setData(uri)
+  return PendingIntent.getActivity(context, widgetId, intent,
+    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+}
+```
+
+Override `snapshotDescription(context, slot, plan)` to describe the displayed content for screen
+readers. It defaults to the app label. Return null to use the app fallback for designs that
+require live interaction, gestures or transformed targets.
 
 ## 3. Make sure the template is on disk
 
@@ -114,9 +154,10 @@ on the test JVM.
 
 - [ ] A `launcher-widget` template per design and size tier; its instantiated document inside
       `documentMaxBytes`.
-- [ ] Taps that open the app go through `tapIntent` as activities.
+- [ ] Use activity intents in `tapIntent` and, for snapshot links with arguments, `snapshotTapIntent`.
 - [ ] The launcher in the repository's `targets`.
-- [ ] A `RemoteViews` fallback for Android 15 and older, and for failures.
+- [ ] Test snapshot labels, resize and distinct tap destinations on Android 8–15.
+- [ ] Provide a `RemoteViews` fallback for failures and designs that opt out of snapshots.
 - [ ] `WidgetCatalogCheck.launcherWidgets` in a test, so a template the launcher can't play fails
       the build.
 - [ ] `updateAll` on data and catalog changes.
