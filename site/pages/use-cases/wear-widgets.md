@@ -109,6 +109,17 @@ text, taps, extras and the widget's title stay as they were, and a screen reader
 A font that isn't on the watch, or images that would take the document past `documentMaxBytes`,
 leave the text to the watch.
 
+### A watch with an old renderer
+
+Widgets are drawn by ProtoLayout Renderer, which updates through the Play Store and lists the
+operations it can draw. When a template needs one it doesn't list, such as `RemoteModifier.alpha` on
+a Wear OS 7 watch that hasn't updated, the widget draws `rendererUpdateNeeded` instead: "Update
+ProtoLayout Renderer in the Play Store, then restart your watch". Your `fallback` is covered too, as
+Glance Wear would otherwise throw and crash the app. Override it to say it your way, with plain text
+and boxes only, or translate `livery_wear_update_title` and `livery_wear_update_text`.
+
+It can't help on Wear OS 6 as shipped (renderer 1.5.0), which never asks a widget what to draw.
+
 ## 3. Make sure the template is on the watch
 
 Rendering never waits on the network, so the blob must already be in the watch's repository when
