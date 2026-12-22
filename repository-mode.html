@@ -216,7 +216,12 @@ jobs:
 <tr>
 <td><code>checks</code></td>
 <td>review</td>
-<td>optional checks on what each changed design draws, comma separated (<code>text-fit</code>, <code>curved-edge</code>, or <code>all</code>); default none. Needs <code>previews</code>. Report only (see <a href="#checks">Checks</a>)</td>
+<td>optional checks on what each changed design draws, comma separated (<code>text-fit</code>, <code>curved-edge</code>, or <code>all</code>); default none. Needs <code>previews</code>. Report only, unless <code>fail-on</code> is set (see <a href="#checks">Checks</a>)</td>
+</tr>
+<tr>
+<td><code>fail-on</code></td>
+<td>review</td>
+<td>what the checks find that fails the review: <code>new-errors</code>, for an error the base doesn't have; default nothing. Needs <code>checks</code> (see <a href="#checks">Checks</a>)</td>
 </tr>
 <tr>
 <td><code>channel</code></td>
@@ -396,10 +401,10 @@ own, <code>livery-previews/pr-&lt;number&gt;</code>, replaced on every push, and
 artifact has them. Delete the branches of closed pull requests whenever you like.</p>
 <h3 id="checks">Checks<a class="headerlink" href="#checks" title="Permanent link">#</a></h3>
 <p><code>checks</code> looks at what the previews draw, as the player laid it out (each text's lines, whether it
-ended in "…", whether its box cut it), and adds a <strong>Checks</strong> section to the comment: what each
-check found, per design and example, with a finding the design drew before the change too marked
-<code>(before too)</code>, so a reviewer sees what the change brings. Checks are optional and report only:
-they never fail the review.</p>
+ended in "…", whether its box cut it), and adds a <strong>Checks</strong> section to the comment: one row for
+each issue, new ones first, with the first example that shows it, how many more cases do, and a
+picture of each error with where it is marked. Checks are optional, and report only unless you set
+<code>fail-on</code> (<a href="#failing-on-new-errors">below</a>).</p>
 <pre><code class="language-yaml">    with: { source: catalog, livery-version: 0.3.0, previews: true, checks: text-fit }
 </code></pre>
 <table>
@@ -426,13 +431,60 @@ a snapshot or a Wear host's container at the height its host gives it.</p>
 give them, at 100% and 130% text, with the same examples: squircle (<code>pixel</code>, <code>pixel-204dp</code>), round
 (<code>galaxy</code>, <code>galaxy-216dp</code>), the squircle with deeper insets that Glance Wear reports from
 1.0.0-alpha25 (<code>compact</code>, <code>compact-204dp</code>), <code>rectangle</code>, and Large in API 37's compatibility tile
-(<code>tile</code>). The comment names the containers each finding is in, and compares each with the same
-container before the change. A case that couldn't be drawn is listed under <strong>Not checked</strong>.</p>
+(<code>tile</code>). The comment names the container each issue is first seen in, and each case is compared
+with the same one before the change. A case that couldn't be drawn is listed under <strong>Not checked</strong>.</p>
 <p>The data is the contract's examples, so give each field's limit an example: a "long" one at
 <code>maxLength</code> is the text a design promises to show. <code>all</code> runs every check, including ones added in
 later releases. <code>livery review --check &lt;ids&gt;</code> runs them locally, and the catalog previews
 (<code>livery-render</code>'s <code>CatalogPreviews</code>, <code>--check &lt;ids&gt;</code>) check every template, example and mode, and draw Wear widgets in
 all of those containers.</p>
+<h4 id="what-the-change-brings">What the change brings<a class="headerlink" href="#what-the-change-brings" title="Permanent link">#</a></h4>
+<p>Each finding has a status, from the same case (design, template, example, container and text size)
+drawn from the base:</p>
+<table>
+<thead>
+<tr>
+<th>Status</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>new</code></td>
+<td>the base draws the case without it, or has no such case</td>
+</tr>
+<tr>
+<td><code>existing</code></td>
+<td>the base has it too: marked <code>(before too)</code></td>
+</tr>
+<tr>
+<td><code>resolved</code></td>
+<td>only the base has it: counted in the comment</td>
+</tr>
+<tr>
+<td><code>unbaselined</code></td>
+<td>there is nothing to compare with, since the base has no catalog that builds or couldn't draw this case: marked <code>(no baseline)</code></td>
+</tr>
+</tbody>
+</table>
+<p>A finding is the same one on both sides when the same check says it, as severely, of the same text,
+so text that is merely cut somewhere else isn't new, while an ellipsis that becomes a clipped line
+is. A case that can't be drawn counts as an error of its own, with the same statuses.</p>
+<p>The comment links to every case, in <code>checks.md</code> beside the images. <code>findings.json</code>, there too, has
+them for other tools: each with its <code>check</code> (<code>render</code> for a case that couldn't be drawn),
+<code>severity</code>, <code>status</code>, <code>message</code>, <code>case</code> (its <code>id</code>, design, template, example, container and size),
+<code>bounds</code> in dp and, for the errors, the <code>images</code> that show it: <code>before</code>, <code>after</code> and <code>marked</code>, the
+part around it. Pictures are drawn for up to 60 cases, each issue's first before any issue's second.</p>
+<h4 id="failing-on-new-errors">Failing on new errors<a class="headerlink" href="#failing-on-new-errors" title="Permanent link">#</a></h4>
+<pre><code class="language-yaml">    with: { source: catalog, livery-version: &lt;version&gt;, previews: true, checks: all, fail-on: new-errors }
+</code></pre>
+<p><code>fail-on: new-errors</code> fails the review when the change brings an error, or a case that no longer
+draws. A warning never fails it, nor does an error that is <code>existing</code> or <code>unbaselined</code>, so a catalog
+with errors of its own can turn it on and mend them later. The report, the images and
+<code>findings.json</code> are kept either way: a pull request from a fork, or any whose token can't write, has
+them in the run's summary and its <code>livery-previews</code> artifact.</p>
+<p><code>livery review --check &lt;ids&gt; --fail-on new-errors</code> does the same locally: it exits 2 for new errors
+in a compatible change, and 1 for a change that isn't compatible.</p>
 <h3 id="trying-a-pull-request-in-the-app">Trying a pull request in the app<a class="headerlink" href="#trying-a-pull-request-in-the-app" title="Permanent link">#</a></h3>
 <p><code>channel: true</code> builds the pull request's catalog (<code>livery build</code>, unsigned) whenever the pull
 request changes it (the same test as for the comment), and publishes it on the same branch, under
@@ -551,7 +603,7 @@ against their published SHA-1, into <code>LIVERY_CACHE</code> (default <code>~/.
 </tr>
 <tr>
 <td><code>livery review &lt;src&gt; --against origin/main --previews &lt;dir&gt;</code></td>
-<td>the markdown report with pictures: each changed design drawn with its contract's examples, before and after, as PNGs in <code>&lt;dir&gt;</code> (<code>--image-base &lt;url&gt;</code> for where they will be served, <code>--size &lt;w&gt;x&lt;h&gt;</code> to choose the template, <code>--check &lt;ids&gt;</code> for <a href="#checks">checks</a>)</td>
+<td>the markdown report with pictures: each changed design drawn with its contract's examples, before and after, as PNGs in <code>&lt;dir&gt;</code> (<code>--image-base &lt;url&gt;</code> for where they will be served, <code>--size &lt;w&gt;x&lt;h&gt;</code> to choose the template, <code>--check &lt;ids&gt;</code> for <a href="#checks">checks</a> and <code>--fail-on new-errors</code> to exit 2 on the errors a change brings)</td>
 </tr>
 <tr>
 <td><code>livery build &lt;src&gt; &lt;out&gt; --inspect</code></td>
