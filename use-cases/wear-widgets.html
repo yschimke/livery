@@ -133,6 +133,14 @@ resolved style (family, size, weight, the text itself). Text that changes as the
 text, taps, extras and the widget's title stay as they were, and a screen reader still has the words.
 A font that isn't on the watch, or images that would take the document past <code>documentMaxBytes</code>,
 leave the text to the watch.</p>
+<h3 id="a-watch-with-an-old-renderer">A watch with an old renderer<a class="headerlink" href="#a-watch-with-an-old-renderer" title="Permanent link">#</a></h3>
+<p>Widgets are drawn by ProtoLayout Renderer, which updates through the Play Store and lists the
+operations it can draw. When a template needs one it doesn't list, such as <code>RemoteModifier.alpha</code> on
+a Wear OS 7 watch that hasn't updated, the widget draws <code>rendererUpdateNeeded</code> instead: "Update
+ProtoLayout Renderer in the Play Store". Your <code>fallback</code> is covered too, as
+Glance Wear would otherwise throw and crash the app. Override it to say it your way, with plain text
+and boxes only, or translate <code>livery_wear_update_title</code> and <code>livery_wear_update_text</code>.</p>
+<p>It can't help on Wear OS 6 as shipped (renderer 1.5.0), which never asks a widget what to draw.</p>
 <h2 id="3-make-sure-the-template-is-on-the-watch">3. Make sure the template is on the watch<a class="headerlink" href="#3-make-sure-the-template-is-on-the-watch" title="Permanent link">#</a></h2>
 <p>Rendering never waits on the network, so the blob must already be in the watch's repository when
 the host asks:</p>
