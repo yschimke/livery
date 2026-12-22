@@ -13,8 +13,8 @@ Each step is its own result, so a widget the system lists but never draws is a f
   tap             a tap on the widget reaches the app
 
 result.json has them with what they ran on (OS, ABI, renderer, screen, font scale, locale). Exit 0
-when they all pass, 1 when one fails, and 3 when the device can't draw any widget: its renderer is
-older than widgets need, which is the image's fault and proves nothing about Livery. Screenshots and
+when they all pass, 1 when one fails, and 3 when it wasn't pinned or drawn on a renderer older than
+widgets need, which is the image's fault and proves nothing about Livery. Screenshots and
 the log's timeline are kept in --out whenever the result isn't a pass (always with --keep).
 """
 import argparse
@@ -125,10 +125,11 @@ class Smoke:
             self.step("install", False, installed.strip()[-300:])
             return env, FAIL
         self.checks()
-        failed = [s for s in self.steps if s["result"] == "fail"]
+        failed = {s["step"] for s in self.steps if s["result"] == "fail"}
         if not failed:
             return env, PASS
-        if renderer is None or renderer[:3] < RENDERER_NEEDED:
+        # An old renderer can't pin or draw a widget; it explains nothing else that fails.
+        if failed <= {"pin", "first-content"} and (renderer is None or renderer[:3] < RENDERER_NEEDED):
             have = env["renderer"]["version"] or "none"
             print(f"environment: the renderer is {have}, and widgets need {'.'.join(map(str, RENDERER_NEEDED))}: this image can't show one", flush=True)
             return env, ENVIRONMENT

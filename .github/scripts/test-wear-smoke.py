@@ -58,5 +58,8 @@ assert smoke("list", "1.5.0.1")[:2] == (3, "environment")
 # An old renderer excuses nothing it managed anyway.
 assert smoke("list,pin,draw,tap", "1.5.0.1")[:2] == (0, "pass")
 assert smoke("list,pin,draw")[2][-1] == ("tap", "fail")
+# Nor does it excuse what doesn't depend on it.
+assert smoke("list,pin,draw", "1.5.0.1")[:2] == (1, "fail")
+assert smoke("", "1.5.0.1")[:2] == (1, "fail")
 assert smoke("")[2] == [("discovery", "fail")]
 print("ok")
