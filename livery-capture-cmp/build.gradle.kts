@@ -56,7 +56,7 @@ tasks.matching { it.name == "checkComposeUiTestConfigurationForWasmJs" }.configu
 // (samples/SampleDesigns.kt); their .rc and sidecars are build output, never committed.
 // captureSamples runs SampleCatalogsTest with livery.capture.out set, on the plain JVM, and
 // sampleCatalogs lays the captures over the hand-written source trees (samples/catalog,
-// samples/two-way) as build/samples/{catalog,two-way}: what every module's tests, `livery build`
+// samples/two-way, samples/wear) as build/samples/{catalog,two-way,wear}: what every module's tests, `livery build`
 // in CI and the web tests read. Other modules consume it through gradle/sample-catalogs.gradle.kts.
 val samplesSource = rootProject.layout.projectDirectory.dir("samples")
 val capturedSamples = layout.buildDirectory.dir("captured-samples")
@@ -70,6 +70,7 @@ val captureSamples by tasks.registering(Test::class) {
   // The contracts the captures check against, read from the source tree.
   inputs.dir(samplesSource.dir("catalog/contracts")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("catalogContracts")
   inputs.dir(samplesSource.dir("two-way/contracts")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("twoWayContracts")
+  inputs.dir(samplesSource.dir("wear/contracts")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("wearContracts")
   outputs.dir(capturedSamples).withPropertyName("captures")
   val out = capturedSamples.get().asFile
   systemProperty("livery.capture.out", out.absolutePath)
@@ -85,6 +86,7 @@ val sampleCatalogs by tasks.registering(Sync::class) {
   from(files(capturedSamples).builtBy(captureSamples))
   from(samplesSource.dir("catalog")) { into("catalog") }
   from(samplesSource.dir("two-way")) { into("two-way") }
+  from(samplesSource.dir("wear")) { into("wear") }
 }
 
 tasks.named("assemble") { dependsOn(sampleCatalogs) }

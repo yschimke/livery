@@ -6,6 +6,7 @@
 // trees, never samples/ itself:
 //   System.getProperty("livery.samples")          the built samples/catalog
 //   System.getProperty("livery.samples.two-way")  the built samples/two-way
+//   System.getProperty("livery.samples.wear")     the built samples/wear
 val sampleCatalogs = configurations.create("sampleCatalogs") {
   isCanBeConsumed = false
   isCanBeResolved = true
@@ -20,5 +21,6 @@ tasks.withType<Test>().configureEach {
     val root = samples.singleFile
     systemProperty("livery.samples", root.resolve("catalog").absolutePath)
     systemProperty("livery.samples.two-way", root.resolve("two-way").absolutePath)
+    systemProperty("livery.samples.wear", root.resolve("wear").absolutePath)
   }
 }

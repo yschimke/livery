@@ -18,6 +18,9 @@ interface TemplateCheck {
   /** One line on what it looks for, for `--help` and the report. */
   val summary: String
 
+  /** Whether it reads [PlayedTemplate.images], which cost a render more for each image input, and one, and are empty otherwise. */
+  val readsImages: Boolean get() = false
+
   fun check(played: PlayedTemplate): List<Finding>
 }
 
@@ -44,17 +47,26 @@ enum class Severity {
 
 /** The checks there are, by [TemplateCheck.id]. */
 object TemplateChecks {
-  val all: List<TemplateCheck> = listOf(TextFit)
+  val all: List<TemplateCheck> = listOf(TextFit, CurvedEdge())
 
   /**
-   * The checks [ids] names, comma separated (`text-fit`, or `all`); empty for none. An id no check
-   * has is an [IllegalArgumentException] naming the ones there are.
+   * The checks [ids] names, comma separated (`text-fit`, or `all`); empty for none. `curved-edge:4`
+   * is [CurvedEdge] with 4 dp of clearance, and stands in for the plain one beside `all`. An id no
+   * check has is an [IllegalArgumentException] naming the ones there are.
    */
   fun named(ids: String): List<TemplateCheck> =
     ids.split(',').map { it.trim() }.filter { it.isNotEmpty() }.flatMap { id ->
       if (id == "all") all
-      else listOf(all.firstOrNull { it.id == id } ?: throw IllegalArgumentException("no check '$id': ${all.joinToString { it.id }}"))
-    }.distinct()
+      else listOf(configured(id) ?: all.firstOrNull { it.id == id } ?: throw IllegalArgumentException("no check '$id': ${all.joinToString { it.id }}"))
+    }.let { named -> named.filter { it !in all || named.none { other -> other.id == it.id && other !in all } } }.distinct()
+
+  /** A check given a setting after its id: only [CurvedEdge] takes one. */
+  private fun configured(id: String): TemplateCheck? {
+    if (!id.startsWith("${CurvedEdge.ID}:")) return null
+    val clearance = id.substringAfter(':').toFloatOrNull()?.takeIf { it in 0f..100f }
+      ?: throw IllegalArgumentException("'$id': ${CurvedEdge.ID}'s clearance is a number of dp, as ${CurvedEdge.ID}:4")
+    return CurvedEdge(clearance)
+  }
 
   /** Every finding of [checks] in [played]. */
   fun run(checks: List<TemplateCheck>, played: PlayedTemplate): List<Finding> = checks.flatMap { it.check(played) }

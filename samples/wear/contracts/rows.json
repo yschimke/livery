@@ -1,0 +1,35 @@
+{
+  "id": "review/rows", "major": 1, "title": "Rows",
+  "inputs": {
+    "cover": { "type": "image", "description": "a picture behind the rows, across the whole container" }
+  },
+  "lists": {
+    "rows": {
+      "item": {
+        "title": { "type": "string", "required": true, "maxLength": 60 },
+        "label": { "type": "string", "maxLength": 12 },
+        "image": { "type": "image" }
+      },
+      "max": 3
+    }
+  },
+  "actions": { "open": { "kind": "navigate" } },
+  "examples": {
+    "default": {
+      "cover": "app:cover",
+      "rows": [
+        { "title": "First", "label": "Hall 1", "image": "app:one" },
+        { "title": "Second", "label": "Hall 1", "image": "app:two" },
+        { "title": "Third", "label": "Hall 1", "image": "app:three" }
+      ]
+    },
+    "long": {
+      "cover": "app:cover",
+      "rows": [
+        { "title": "A title that is as long as its contract lets a title ever be", "label": "Hall 1", "image": "app:one" },
+        { "title": "A title that is as long as its contract lets a title ever be", "label": "Hall 1", "image": "app:two" },
+        { "title": "A title that is as long as its contract lets a title ever be", "label": "Hall 1", "image": "app:three" }
+      ]
+    }
+  }
+}

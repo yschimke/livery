@@ -7,25 +7,43 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.ceil
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.foundation.background
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.Density
+import ee.schimke.composeai.rcplayer.compose.ExperimentalRcPlayerApi
+import ee.schimke.composeai.rcplayer.compose.LocalRcComponentCoordinates
 import ee.schimke.composeai.rcplayer.compose.LocalRcInspection
+import ee.schimke.composeai.rcplayer.compose.RcComponentCoordinatesListener
 import ee.schimke.composeai.rcplayer.compose.RcComposePlayer
 import ee.schimke.composeai.rcplayer.compose.RcImageLoader
 import ee.schimke.composeai.rcplayer.compose.RcPlayerTheme
 import ee.schimke.composeai.rcplayer.compose.RcTypefaceLoader
+import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.livery.client.Bindings
+import ee.schimke.livery.compose.LiveryImageLoader
 import ee.schimke.livery.compose.toPlayerValues
+import ee.schimke.livery.protocol.NamedValue
 import ee.schimke.livery.protocol.Surfaces
 import ee.schimke.livery.protocol.Target
+import ee.schimke.livery.render.check.PlacedText
+import ee.schimke.livery.render.check.PlayedImage
 import ee.schimke.livery.render.check.PlayedTemplate
 import ee.schimke.livery.render.check.TemplateCheck
 import org.jetbrains.skia.EncodedImageFormat
@@ -50,8 +68,10 @@ data class RenderSpec(
    */
   val fitHeight: Boolean = false,
   val minHeightDp: Int = 0,
+  /** The user's text size, as Android's `fontScale`: 1.3 is 130%. */
+  val fontScale: Float = 1f,
 ) {
-  init { require(widthDp in 1..4096 && heightDp in 1..4096 && density in 0.5f..4f) { "render size out of range" } }
+  init { require(widthDp in 1..4096 && heightDp in 1..4096 && density in 0.5f..4f && fontScale in 0.5f..3f) { "render size out of range" } }
   val widthPx: Int get() = (widthDp * density).toInt()
   val heightPx: Int get() = (heightDp * density).toInt()
 
@@ -132,9 +152,50 @@ object TemplateRenderer {
   }
 
   /**
+   * Where the images [bindings] hold show in [template], each as its own area after every clip
+   * ([PlayedImage]): it is drawn with all of them black, then with each in turn white, and what
+   * changes is that one's. One input at a time, so an avatar over a picture is still an avatar. An
+   * image of the template's own (artwork it embeds, or names by `asset:`) is not one.
+   */
+  internal fun images(template: ByteString, bindings: Bindings, spec: RenderSpec, images: RcImageLoader, typefaces: RcTypefaceLoader): List<PlayedImage> {
+    val asked = ConcurrentHashMap.newKeySet<String>()
+    fun pixels(white: String?): Pair<IntArray, Int> =
+      scene(template, bindings, spec, FlatImages(bindings, white, asked, images), typefaces, inspect = false) { image, _, _ ->
+        val bitmap = image().toComposeImageBitmap()
+        IntArray(bitmap.width * bitmap.height).also { bitmap.readPixels(it) } to bitmap.width
+      }
+    val (black, width) = pixels(null)
+    return asked.sorted().flatMap { PlayedImage.between(black, pixels(it).first, width, spec.density) }
+  }
+
+  /** Every image the data gives in flat black, but the input [white] names; the rest from [others]. Notes in [asked] each input drawn. */
+  private class FlatImages(
+    private val bindings: Bindings,
+    private val white: String?,
+    private val asked: MutableSet<String>,
+    private val others: RcImageLoader,
+  ) : RcImageLoader {
+    override suspend fun load(bitmap: RcBitmapData): ImageBitmap? {
+      val url = if (bitmap.encoding == RcBitmapData.ENCODING_URL) bitmap.data.decodeToString() else ""
+      if (!url.startsWith(LiveryImageLoader.VALUE_PREFIX)) return others.load(bitmap)
+      val input = url.removePrefix(LiveryImageLoader.VALUE_PREFIX)
+      if (bindings.values[input] !is NamedValue.Image) return null
+      asked += input
+      val flat = if (input == white) Color.White else Color.Black
+      // The image's own size and transparency, where it is known: a round picture's corners show nothing.
+      val source = others.load(bitmap)
+        ?: return ImageBitmap(160, 160).also { Canvas(it).drawRect(0f, 0f, 160f, 160f, Paint().apply { color = flat }) }
+      return ImageBitmap(source.width, source.height).also {
+        Canvas(it).drawImage(source, Offset.Zero, Paint().apply { colorFilter = ColorFilter.tint(flat, BlendMode.SrcIn) })
+      }
+    }
+  }
+
+  /**
    * [template] played in a headless scene, two frames in; [read] its image, its height in dp and
    * its nodes before it closes. A [RenderSpec.fitHeight] spec's picture is cut to its content's height.
    */
+  @OptIn(ExperimentalRcPlayerApi::class)
   private fun <T> scene(
     template: ByteString,
     bindings: Bindings,
@@ -153,9 +214,18 @@ object TemplateRenderer {
     } else {
       Modifier.fillMaxSize()
     }
-    val scene = ImageComposeScene(spec.widthPx, spec.heightPx, Density(spec.density)) {
+    // Where the player puts each text's lines, which no node says.
+    val placed = mutableMapOf<Int, PlacedText>()
+    val listener = if (!inspect) null else object : RcComponentCoordinatesListener {
+      override fun onPositioned(componentId: Int, coordinates: LayoutCoordinates) = Unit
+
+      override fun onTextLaidOut(componentId: Int, content: LayoutCoordinates, layout: TextLayoutResult) {
+        placed[componentId] = PlacedText(content, layout)
+      }
+    }
+    val scene = ImageComposeScene(spec.widthPx, spec.heightPx, Density(spec.density, spec.fontScale)) {
       // The player tags each node with its component ([LocalRcInspection]), which draws nothing different.
-      CompositionLocalProvider(LocalRcInspection provides inspect) {
+      CompositionLocalProvider(LocalRcInspection provides inspect, LocalRcComponentCoordinates provides listener) {
         RcComposePlayer(
           bytes = template.toByteArray(),
           imageLoader = images,
@@ -175,7 +245,7 @@ object TemplateRenderer {
       val heightDp = if (spec.fitHeight) ceil(contentPx.coerceIn(1, spec.heightPx) / spec.density).toInt().coerceAtMost(spec.heightDp) else spec.heightDp
       val heightPx = (heightDp * spec.density).toInt()
       val image = if (heightPx == drawn.height) drawn else crop(drawn, heightPx)
-      return read({ image }, heightDp, if (inspect) PlayedTemplate.of(scene.semanticsOwners, spec.widthDp, heightDp, spec.density) else null)
+      return read({ image }, heightDp, if (inspect) PlayedTemplate.of(scene.semanticsOwners, spec.widthDp, heightDp, spec.density, placed) else null)
     } finally {
       scene.close()
     }
@@ -203,7 +273,7 @@ object TemplateRenderer {
       } else {
         Modifier.fillMaxSize()
       }
-      val scene = ImageComposeScene(spec.widthPx, spec.heightPx, Density(spec.density)) {
+      val scene = ImageComposeScene(spec.widthPx, spec.heightPx, Density(spec.density, spec.fontScale)) {
         CompositionLocalProvider(LocalRcInspection provides false) {
           RcComposePlayer(
             bytes = template.toByteArray(),

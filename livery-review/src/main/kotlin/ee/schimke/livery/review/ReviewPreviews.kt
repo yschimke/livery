@@ -9,14 +9,18 @@ import ee.schimke.livery.client.Bindings
 import ee.schimke.livery.client.ContractBinder
 import ee.schimke.livery.instantiate.TemplateInspector
 import ee.schimke.livery.protocol.Contract
+import ee.schimke.livery.protocol.Surfaces
+import ee.schimke.livery.protocol.Target
 import ee.schimke.livery.protocol.TemplateEntry
 import kotlinx.serialization.json.JsonObject
 import ee.schimke.livery.publisher.CatalogBuilder
 import ee.schimke.livery.publisher.CompatibilityCheck
 import ee.schimke.livery.publisher.CompatibilityCheck.DesignPreview
 import ee.schimke.livery.render.CatalogPreviews
+import ee.schimke.livery.render.PreviewCase
 import ee.schimke.livery.render.RenderSpec
 import ee.schimke.livery.render.TemplateRenderer
+import ee.schimke.livery.render.WearFrames
 import ee.schimke.livery.render.check.Finding
 import ee.schimke.livery.render.check.TemplateCheck
 import ee.schimke.livery.render.check.TemplateChecks
@@ -32,6 +36,11 @@ import java.io.File
  * one with the largest smallest size, drawn at the size it was authored at inside its target's range
  * (as the catalog previews draw it): a document whose target only sets a width is drawn as tall as
  * it was made, not cut at a default height.
+ *
+ * With [checks], every template a changed design has for a Wear widget is also played, with the
+ * same examples, in each container a watch may give it and at each text size
+ * ([CatalogPreviews.templateCases] over [WearFrames.Review]), before and after: not drawn in the
+ * report, only checked.
  */
 class ReviewPreviews(
   private val out: File,
@@ -56,14 +65,20 @@ class ReviewPreviews(
 
   /**
    * What [checks] found in each changed design's examples after the change, in the last [render]:
-   * each said once per design, example and message, marked when the design drew it before too.
+   * each said once per design, example, container and message, marked when the design drew it there
+   * before too.
    */
   val findings: List<ReviewFinding> get() = found.toList()
   private val found = mutableListOf<ReviewFinding>()
 
+  /** The Wear widget cases [checks] couldn't look at in the last [render], on either side. */
+  val unchecked: List<UncheckedCase> get() = missed.toList()
+  private val missed = mutableListOf<UncheckedCase>()
+
   fun render(c: CompatibilityCheck.Comparison): List<DesignPreview> {
     out.mkdirs()
     found.clear()
+    missed.clear()
     val touched = c.report.templates.filter { it.status != "unchanged" }.map { it.design }.distinct()
     return (touched + drawnDifferently(c.before, c.after).filter { it !in touched }).map { design ->
       preview(design, c.before, c.after, c.kept, c.report.availability[design])
@@ -108,6 +123,7 @@ class ReviewPreviews(
         }
       }
     }
+    if (checks.isNotEmpty()) checkInContainers(design, now.map { it to after!! }, was.map { it to before!! }, kept)
     // A size only the old tree covers (a variant this change removes) still draws its before.
     val chosen = pick(now) ?: pick(was) ?: return DesignPreview(design, "", 0, 0, emptyList(),
       if (size != null) "no template covers ${size.first}×${size.second} dp" else "no template is a Remote Compose document",
@@ -124,10 +140,7 @@ class ReviewPreviews(
     val b = same(was)?.let { it to before!! }
     val contract = (a ?: b)!!.let { (t, output) -> contract(output, t) }
       ?: return DesignPreview(design, describe(chosen), w, h, emptyList(), "no contract ${chosen.contract}", baseDesign = baseDesign, availability = availability)
-    // The design's own examples where it names them (the data it was made for), else the contract's
-    // first; then the kept older data (KeptExamples): installed apps may still send it.
-    val named = ((a ?: b)!!.second.manifest.designs.firstOrNull { it.id == design }?.examples).orEmpty()
-    val examples = chooseExamples(contract.examples, named, maxExamples) + kept[contract.ref].orEmpty().entries.take(maxKept)
+    val examples = examplesFor(design, contract, (a ?: b)!!.second, kept).entries.toList()
     if (examples.isEmpty()) return DesignPreview(design, describe(chosen), w, h, emptyList(), "${contract.ref} has no examples", baseDesign = baseDesign, availability = availability)
     val spec = runCatching { RenderSpec(w, h, density) }.getOrElse { return DesignPreview(design, describe(chosen), w, h, emptyList(), "size out of range", baseDesign = baseDesign, availability = availability) }
     return try {
@@ -151,7 +164,7 @@ class ReviewPreviews(
         fun draw(pair: Pair<TemplateEntry, CatalogBuilder.Output>?, c: Contract?, side: String): ByteString? {
           val (t, output) = pair ?: return null
           val bound = bindings(c) ?: return null
-          val rc = output.files["blobs/${t.sha256}.rc"] ?: return null
+          val rc = output.files["blobs/${t.sha256}.rc"]?.let { CatalogPreviews.onCanvas(it, t.target, spec) } ?: return null
           val images = CatalogImages(output, bound)
           val fonts = CatalogFonts.forTemplate(output, t)
           // As its host lays it out: a template that grows to fit is as tall as its content
@@ -164,7 +177,7 @@ class ReviewPreviews(
         if (index == 0 && animate != AnimateMode.Off && a != null && afterContract != null) {
           val (t, output) = a
           val bound = bindings(afterContract)
-          val rc = output.files["blobs/${t.sha256}.rc"]
+          val rc = output.files["blobs/${t.sha256}.rc"]?.let { CatalogPreviews.onCanvas(it, t.target, spec) }
           if (bound != null && rc != null) {
             val gif = renderAnimation(
               rc, bound, spec.inSlot(t.target), CatalogImages(output, bound), CatalogFonts.forTemplate(output, t),
@@ -214,6 +227,74 @@ class ReviewPreviews(
         if (link != null) "Skia's native library didn't load on this host (${link.message})" else "${e::class.simpleName}: ${e.message}",
         baseDesign = baseDesign, availability = availability)
     }
+  }
+
+  /** Runs [checks] on each of [now]'s Wear templates in every container of its kind, against the one of [was] it replaces. */
+  private fun checkInContainers(
+    design: String,
+    now: List<Pair<TemplateEntry, CatalogBuilder.Output>>,
+    was: List<Pair<TemplateEntry, CatalogBuilder.Output>>,
+    kept: Map<String, Map<String, JsonObject>>,
+  ) {
+    now.filter { it.first.target.surface == Surfaces.WEAR_WIDGET }.forEach { side ->
+      val (t, output) = side
+      val contract = contract(output, t) ?: return@forEach
+      val examples = examplesFor(design, contract, output, kept)
+      // The template it replaces: the same target, else the only one for the same kind of container
+      // and player (a target may change its size range and still be that template).
+      val old = was.firstOrNull { it.first.target == t.target } ?: was.filter { (b, _) ->
+        b.target.surface == t.target.surface && b.target.container == t.target.container && b.target.rcApiLevel == t.target.rcApiLevel
+      }.singleOrNull()
+      val oldContract = old?.let { (b, o) -> contract(o, b) }
+      val after = inContainers(design, side, contract, examples, "after")
+      val same = old != null && old.first.sha256 == t.sha256 && oldContract == contract && sameResources(side, old)
+      val before = when {
+        same -> after
+        old == null || oldContract == null -> emptyMap()
+        else -> inContainers(design, old, oldContract, examples.mapValues { (name, data) -> oldContract.examples[name] ?: data.knownTo(oldContract) }, "before")
+      }
+      after.forEach { (id, checked) ->
+        val seen = before[id]?.second.orEmpty().map { it.check to it.message }.toSet()
+        checked.second.distinctBy { it.check to it.message }.forEach {
+          found += ReviewFinding(design, checked.first.example, it, before = (it.check to it.message) in seen, case = checked.first)
+        }
+      }
+    }
+  }
+
+  /**
+   * What [checks] find in one template, by the case's id: the design, its surface and container, the
+   * example, theme, host and text size, so a case is the same one on both sides of the change.
+   */
+  private fun inContainers(
+    design: String,
+    template: Pair<TemplateEntry, CatalogBuilder.Output>,
+    contract: Contract,
+    examples: Map<String, JsonObject>,
+    side: String,
+  ): Map<String, Pair<PreviewCase, List<Finding>>> {
+    val (t, output) = template
+    val rc = output.files["blobs/${t.sha256}.rc"] ?: return emptyMap()
+    val name = listOfNotNull(t.target.surface, t.target.container, "level-${t.target.rcApiLevel}").joinToString(" ")
+    val size = CatalogPreviews.drawSize(rc.toByteArray(), t.target) ?: return emptyMap()
+    val made = CatalogPreviews.templateCases(design, name, t.target, "blobs/${t.sha256}.rc", size, contract, examples, WearFrames.Review, WearFrames.FontScales)
+    made.problems.forEach { missed += UncheckedCase(design, it.example.orEmpty(), side, it.message) }
+    val fonts = CatalogFonts.forTemplate(output, t)
+    // A theme changes colours, not where anything is: one mode is enough, a watch's own dark one.
+    return made.cases.filter { it.frame != null && (it.dark || t.target.theme == Target.baked(dark = false)) }.mapNotNull { c ->
+      runCatching { CatalogPreviews.check(c, rc, checks, density, CatalogImages(output, Bindings(c.values)), fonts) }
+        .onFailure { missed += UncheckedCase(design, c.example, side, "${it::class.simpleName}: ${it.message}", c) }
+        .getOrNull()?.let { CatalogPreviews.id(c) to (c to it) }
+    }.toMap()
+  }
+
+  /**
+   * The examples to draw [design] with: its own where it names them (the data it was made for), else
+   * the contract's first; then the kept older data (KeptExamples): installed apps may still send it.
+   */
+  private fun examplesFor(design: String, contract: Contract, output: CatalogBuilder.Output, kept: Map<String, Map<String, JsonObject>>): Map<String, JsonObject> {
+    val named = output.manifest.designs.firstOrNull { it.id == design }?.examples.orEmpty()
+    return (chooseExamples(contract.examples, named, maxExamples) + kept[contract.ref].orEmpty().entries.take(maxKept)).associate { it.key to it.value }
   }
 
   internal companion object {

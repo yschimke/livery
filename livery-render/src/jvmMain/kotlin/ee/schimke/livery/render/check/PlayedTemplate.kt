@@ -1,6 +1,9 @@
 package ee.schimke.livery.render.check
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsOwner
@@ -18,7 +21,15 @@ import kotlinx.serialization.Serializable
  * text as the player laid it out. A [TemplateCheck] reads only this, so a check needs no player,
  * and a new check needs nothing new from the renderer unless it looks at something no node says.
  */
-data class PlayedTemplate(val widthDp: Int, val heightDp: Int, val nodes: List<PlayedNode>) {
+data class PlayedTemplate(
+  val widthDp: Int,
+  val heightDp: Int,
+  val nodes: List<PlayedNode>,
+  /** The host's container it was drawn in; null at the template's own size. */
+  val container: PlayedContainer? = null,
+  /** The image inputs as they show, for a check that [reads them][TemplateCheck.readsImages]. */
+  val images: List<PlayedImage> = emptyList(),
+) {
   val texts: List<PlayedNode> get() = nodes.filter { it.text != null }
 
   companion object {
@@ -28,16 +39,19 @@ data class PlayedTemplate(val widthDp: Int, val heightDp: Int, val nodes: List<P
      * one, except a text laid out with a size whose parents clip all of it: a label that a box cut
      * off entirely, with nothing of it left to see.
      */
-    fun of(owners: Collection<SemanticsOwner>, widthDp: Int, heightDp: Int, density: Float): PlayedTemplate =
+    fun of(owners: Collection<SemanticsOwner>, widthDp: Int, heightDp: Int, density: Float): PlayedTemplate = of(owners, widthDp, heightDp, density, emptyMap())
+
+    /** As above, with each text's [letters][PlayedNode.letters] from where the player [placed] it, by component. */
+    internal fun of(owners: Collection<SemanticsOwner>, widthDp: Int, heightDp: Int, density: Float, placed: Map<Int, PlacedText>): PlayedTemplate =
       PlayedTemplate(
         widthDp,
         heightDp,
         owners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
           .filter { it.boundsInRoot.width > 0f && it.boundsInRoot.height > 0f || it.clippedAway() }
-          .map { it.played(density) },
+          .map { it.played(density, placed) },
       )
 
-    private fun SemanticsNode.played(density: Float): PlayedNode {
+    private fun SemanticsNode.played(density: Float, placed: Map<Int, PlacedText>): PlayedNode {
       // Where it shows; for a text clipped away, where it was laid out, with nothing of it showing.
       val shown = boundsInRoot.takeIf { it.width > 0f && it.height > 0f }
       val b = shown ?: Rect(positionInRoot, size.toSize())
@@ -49,6 +63,7 @@ data class PlayedTemplate(val widthDp: Int, val heightDp: Int, val nodes: List<P
         text = config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }?.let { text ->
           layout()?.let { PlayedText.of(text, it, visibleWidthPx = shown?.width ?: 0f, visibleHeightPx = shown?.height ?: 0f) }
         },
+        letters = config.getOrNull(RcComponentIdKey)?.let { placed[it] }?.letters(density).orEmpty(),
       )
     }
 
@@ -78,6 +93,8 @@ data class PlayedNode(
   val clickable: Boolean = false,
   /** Its text as laid out, for a text node. */
   val text: PlayedText? = null,
+  /** For a text node, where the letters of each line that shows are. */
+  val letters: List<PlayedBox> = emptyList(),
 ) {
   val width: Float get() = right - left
   val height: Float get() = bottom - top
@@ -135,5 +152,36 @@ data class PlayedText(
     /** Past its box, a line may reach this much of its height, or [SLACK_PX], and still show. */
     private const val LINE_SLACK = 0.2f
     private const val SLACK_PX = 2f
+  }
+}
+
+/**
+ * A text the player placed: its [layout], and the box it is laid out in, inside the component's
+ * padding. A text node's own box is the component's, which says neither where aligned lines start
+ * nor how far down the first one is.
+ */
+internal class PlacedText(private val content: LayoutCoordinates, private val layout: TextLayoutResult) {
+  /**
+   * Where each line's letters are, from their capitals' tops to the baseline: a line's own box
+   * holds room above and below them that nothing is drawn in. Cut to what the parents' clips show.
+   */
+  fun letters(density: Float): List<PlayedBox> {
+    if (!content.isAttached) return emptyList()
+    val shown = content.boundsInRoot()
+    return (0 until layout.lineCount).mapNotNull { line ->
+      val size = layout.layoutInput.style.fontSize
+      val capitals = CAP_HEIGHT * if (size.isSp) with(layout.layoutInput.density) { size.toPx() } else layout.getLineBottom(line) - layout.getLineTop(line)
+      val baseline = layout.getLineBaseline(line)
+      val start = content.localToRoot(Offset(layout.getLineLeft(line), baseline - capitals))
+      val end = content.localToRoot(Offset(layout.getLineRight(line), baseline))
+      val box = Rect(start, end).intersect(shown)
+      if (box.width <= 0f || box.height <= 0f) null
+      else PlayedBox(box.left / density, box.top / density, box.right / density, box.bottom / density)
+    }
+  }
+
+  private companion object {
+    /** A capital's height, as a share of the font size: 0.7 or so in most faces. */
+    const val CAP_HEIGHT = 0.7f
   }
 }

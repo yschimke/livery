@@ -24,8 +24,9 @@ object TextFit : TemplateCheck {
       Finding(id, Severity.Warning, "\"${t.text.short()}\" is cut to \"${t.shown.short()}\"", node)
     }
   }
-
-  private fun String.short(): String = replace('\n', ' ').let { if (it.length > MAX) it.take(MAX - 1).trimEnd() + "…" else it }
-
-  private const val MAX = 80
 }
+
+/** A text as a finding quotes it: on one line, and no longer than one. */
+internal fun String.short(): String = replace('\n', ' ').let { if (it.length > MAX_QUOTE) it.take(MAX_QUOTE - 1).trimEnd() + "…" else it }
+
+private const val MAX_QUOTE = 80

@@ -18,7 +18,8 @@ name: Livery catalog review
 #
 # With `checks` (and `previews`), what each changed design draws is also checked, and what the
 # checks find is listed in the comment, marked where the design drew it before the change too:
-# `text-fit` finds text clipped mid-line (an error) or ended in an ellipsis (a warning). Checks are
+# `text-fit` finds text clipped mid-line (an error) or ended in an ellipsis (a warning), and
+# `curved-edge` content that reaches a round watch's curved edge (an error). Checks are
 # optional and report only; `all` runs every check there is, including ones added later.
 #
 # A catalog whose templates a build generates (never committed) has no base in git: pass the tree
@@ -93,7 +94,7 @@ on:
         type: string
         default: ''
       checks:
-        description: Optional checks on what each changed design draws with its contract's examples, comma separated (`text-fit`, or `all`); empty for none. Needs `previews`. Report only, in a Checks section of the comment; they never fail the review.
+        description: Optional checks on what each changed design draws with its contract's examples, comma separated (`text-fit`, `curved-edge`, or `all`); empty for none. Needs `previews`. Report only, in a Checks section of the comment; they never fail the review.
         type: string
         default: ''
       animate:

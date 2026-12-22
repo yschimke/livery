@@ -1,6 +1,7 @@
 package ee.schimke.livery.capture.cmp
 
 import ee.schimke.composeai.rccreation.compose.state.rs
+import ee.schimke.livery.capture.cmp.fixtures.WearRowsVariant
 import ee.schimke.livery.capture.CatalogContracts
 import java.io.File
 import kotlin.test.Test
@@ -29,6 +30,19 @@ class SampleCatalogsTest {
     val templates = mapOf("in-app" to SampleCatalogs.quantityStepper())
     assertEquals(listOf("setQuantity"), templates.getValue("in-app").emits)
     SampleCatalogs.write("two-way", "quantity-stepper", templates)
+  }
+
+  @Test fun capturesWearRows() = runBlocking {
+    val designs = mapOf(
+      "rows" to WearRowsVariant.Sound, "rows-clipped" to WearRowsVariant.ClippedLabel,
+      "rows-edge" to WearRowsVariant.EdgeAvatar, "rows-artwork" to WearRowsVariant.Artwork,
+      "rows-artwork-edge" to WearRowsVariant.EdgeAvatarOverArtwork,
+    )
+    designs.forEach { (design, variant) ->
+      val templates = SampleCatalogs.wearRows(variant)
+      assertEquals(listOf("open"), templates.getValue("wear-large").emits)
+      SampleCatalogs.write("wear", design, templates)
+    }
   }
 
   @Test fun setChecksTheActionAndTheInputsType() {
