@@ -65,9 +65,20 @@ jobs:
         env:
           IMAGE: system-images;android-${{ matrix.image }};android-wear-signed;x86_64
         run: |
+          # avdmanager follows the runner's XDG_CONFIG_HOME, and the emulator doesn't: name the place for both.
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n wear -k "$IMAGE" -d wearos_large_round
           nohup "$ANDROID_HOME/emulator/emulator" -avd wear -no-window -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          timeout 600 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          emulator=$!
+          for _ in $(seq 300); do
+            if [ "$(timeout 10 "$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; then exit 0; fi
+            if ! kill -0 "$emulator" 2> /dev/null; then echo "::error::the emulator stopped"; cat "$RUNNER_TEMP/emulator.log"; exit 1; fi
+            sleep 2
+          done
+          echo "::error::the watch didn't boot"
+          tail -50 "$RUNNER_TEMP/emulator.log"
+          exit 1
       - name: Pin the widget
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
