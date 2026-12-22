@@ -99,7 +99,8 @@ jobs:
 | `comment-unchanged` | review | comment even when the pull request changes nothing the report covers (no contract, template, design, theme, experiment, season or placement rule, and no problem); default `false`, so such a pull request gets no comment, though one an earlier push left is still updated |
 | `previews` | review | draw each changed design before and after with its contract's examples; default `false`. Needs `contents: write` (below) |
 | `preview-size` | review | draw the templates covering this size, `<w>x<h>` in dp; default each design's largest |
-| `checks` | review | optional checks on what each changed design draws, comma separated (`text-fit`, `curved-edge`, or `all`); default none. Needs `previews`. Report only, unless `fail-on` is set (see [Checks](#checks)) |
+| `checks` | review | optional checks on what each changed design draws, comma separated (`text-fit`, `curved-edge`, `missing-glyphs`, or `all`); default none. Needs `previews`. Report only, unless `fail-on` is set (see [Checks](#checks)) |
+| `locales` | review | draw and check each example's translations too (see [Translations](#translations)); default `false`. Needs `previews` |
 | `fail-on` | review | what the checks find that fails the review: `new-errors`, for an error the base doesn't have; default nothing. Needs `checks` (see [Checks](#checks)) |
 | `channel` | review | when the pull request changes the catalog, build it, unsigned, and publish it on the preview branch so an app can draw it before it merges; default `false`. Needs `contents: write` (below) |
 | `key-id` | publish | the key id apps trust |
@@ -313,6 +314,7 @@ picture of each error with where it is marked. Checks are optional, and report o
 |---|---|
 | `text-fit` | text cut off. **Error**: clipped (a box, or a parent's, shorter or narrower than its lines, so a line shows in part or not at all, an ellipsis among them), which no design means. **Warning**: ended in "…" after its lines, which a design may mean (a card's title) or not (the title of the screen that is there to show it) |
 | `curved-edge` | **Error**: text or an image from the data that reaches the curved edge of the container a round watch draws a Wear widget in, such as a last row's avatar that runs off the corner. An image counts as it shows (an avatar's circle, not its square). A design's own artwork, and an image that goes from one side of the container to the other, are left alone. `curved-edge:4` asks for 4 dp between content and the edge, for a design that draws something along it |
+| `missing-glyphs` | **Error**: characters that neither the design's font nor any font of the machine that draws has, which show as empty boxes. It is apart from `text-fit`: such a text may fit. A phone or watch has fonts for the languages it offers, so install the runner's (Noto) before you change the design |
 
 Checks read the pictures as drawn: a template that grows to fit at its content's height, a widget,
 a snapshot or a Wear host's container at the height its host gives it.
@@ -329,6 +331,28 @@ The data is the contract's examples, so give each field's limit an example: a "l
 later releases. `livery review --check <ids>` runs them locally, and the catalog previews
 (`livery-render`'s `CatalogPreviews`, `--check <ids>`) check every template, example and mode, and draw Wear widgets in
 all of those containers.
+
+#### Translations
+
+A design that fits in English may not fit in another language: Arabic's, Hindi's and Japanese's
+lines are often taller than Latin's, so a row count that works in English can cut the last row. Give
+the contract an example in each language you ship, named for the one it translates and its language as
+a BCP 47 tag: `long@ar`, `long@ja` and `default@pt-BR` beside `long` and `default`.
+
+```yaml
+    with: { source: catalog, livery-version: <version>, previews: true, checks: all, locales: true }
+```
+
+With `locales: true` (`livery review --locales`) the review draws and checks each translation after the
+example it translates, and lays it out right to left when its language is written so. The workflow installs
+Noto's fonts for them. Without it a translation is drawn only for a design that names it in `examples`,
+or in the catalog previews, which draw every example. The pictures are Compose's on Skia: a watch's
+own fonts may be shorter or taller, so check a close fit on a device.
+
+To see every design in every language rather than those a pull request changes, compare the catalog
+with an empty folder, on a schedule: Livery's own
+[`catalog-matrix.yml`](https://github.com/yschimke/livery/blob/main/.github/workflows/catalog-matrix.yml)
+does.
 
 #### What the change brings
 
@@ -505,7 +529,7 @@ against their published SHA-1, into `LIVERY_CACHE` (default `~/.cache/livery`).
 | Tool | |
 |---|---|
 | `livery check <src> --against origin/main --inspect` | the review report in a terminal; `--markdown` for a comment, `--json` for other tools; `--deny-new-features` fails when a template gains a risky feature |
-| `livery review <src> --against origin/main --previews <dir>` | the markdown report with pictures: each changed design drawn with its contract's examples, before and after, as PNGs in `<dir>` (`--image-base <url>` for where they will be served, `--size <w>x<h>` to choose the template, `--check <ids>` for [checks](#checks) and `--fail-on new-errors` to exit 2 on the errors a change brings) |
+| `livery review <src> --against origin/main --previews <dir>` | the markdown report with pictures: each changed design drawn with its contract's examples, before and after, as PNGs in `<dir>` (`--image-base <url>` for where they will be served, `--size <w>x<h>` to choose the template, `--check <ids>` for [checks](#checks), `--locales` for the examples' translations and `--fail-on new-errors` to exit 2 on the errors a change brings) |
 | `livery build <src> <out> --inspect` | everything the publish would refuse |
 | `livery keep-examples <src> --against origin/main` | keeps the example data the base had that the tree no longer has (above) |
 | `livery play <template.rc> --contract <c> --example <e> --surface launcher-widget [--as-is]` | one template, played as this release plays it: a PNG, and exit 1 on a crash (above) |

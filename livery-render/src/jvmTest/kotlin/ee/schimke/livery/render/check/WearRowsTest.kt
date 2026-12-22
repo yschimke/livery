@@ -28,7 +28,8 @@ import okio.ByteString.Companion.toByteString
 class WearRowsTest {
   private val samples = File(requireNotNull(System.getProperty("livery.samples.wear")) { "run through Gradle: gradle/sample-catalogs.gradle.kts" })
   private val keep = System.getProperty("livery.render.out")?.let { File(it, "wear") }
-  private val cases by lazy { CatalogPreviews.cases(samples, WearFrames.Review, fontScales = WearFrames.FontScales).cases }
+  /** Its translations are `LocalesTest`'s. */
+  private val cases by lazy { CatalogPreviews.cases(samples, WearFrames.Review, fontScales = WearFrames.FontScales).cases.filter { it.locale == null } }
   private val checks = listOf(TextFit, CurvedEdge())
 
   private fun document(c: PreviewCase): ByteString = samples.resolve("designs/${c.design}/${c.template}.rc").readBytes().toByteString()

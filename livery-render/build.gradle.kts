@@ -39,6 +39,9 @@ kotlin {
 
 // -Plivery.render.out=<dir> keeps the test renders, to look at them.
 tasks.withType<Test>().configureEach {
+  // On Linux only these fonts are there, whatever the machine has: the same text on any of them.
+  environment("FONTCONFIG_FILE", file("src/jvmTest/fonts/fonts.conf").absolutePath)
+  inputs.dir("src/jvmTest/fonts")
   providers.gradleProperty("livery.render.out").orNull?.let { systemProperty("livery.render.out", it) }
 }
 apply(from = rootProject.file("gradle/sample-catalogs.gradle.kts"))

@@ -58,7 +58,7 @@ class TextFitTest {
 
   /** Too narrow, the poll's last row runs past its bottom and a percentage is squeezed to a sliver. */
   @Test fun aPollTooNarrowIsClipped() {
-    val findings = TextFit.check(played(poll, widthDp = 120))
+    val findings = TextFit.check(played(poll, widthDp = 110))
     val clipped = findings.filter { it.severity == Severity.Error }.map { it.node?.text?.text }
     assertTrue("TypeScript" in clipped && "21%" in clipped, findings.joinToString("\n") { it.message })
     val typeScript = findings.first { it.node?.text?.text == "TypeScript" }

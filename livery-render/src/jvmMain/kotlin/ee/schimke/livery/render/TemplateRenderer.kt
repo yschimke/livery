@@ -26,7 +26,9 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import ee.schimke.composeai.rcplayer.compose.ExperimentalRcPlayerApi
 import ee.schimke.composeai.rcplayer.compose.LocalRcComponentCoordinates
 import ee.schimke.composeai.rcplayer.compose.LocalRcInspection
@@ -70,10 +72,13 @@ data class RenderSpec(
   val minHeightDp: Int = 0,
   /** The user's text size, as Android's `fontScale`: 1.3 is 130%. */
   val fontScale: Float = 1f,
+  /** Laid out right to left, as on a device set to Arabic or Hebrew. */
+  val rtl: Boolean = false,
 ) {
   init { require(widthDp in 1..4096 && heightDp in 1..4096 && density in 0.5f..4f && fontScale in 0.5f..3f) { "render size out of range" } }
   val widthPx: Int get() = (widthDp * density).toInt()
   val heightPx: Int get() = (heightDp * density).toInt()
+  internal val layoutDirection: LayoutDirection get() = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
 
   /**
    * This spec for a template for [target], as its host lays it out. A template that grows to fit
@@ -245,7 +250,7 @@ object TemplateRenderer {
     }
     val scene = ImageComposeScene(spec.widthPx, spec.heightPx, Density(spec.density, spec.fontScale)) {
       // The player tags each node with its component ([LocalRcInspection]), which draws nothing different.
-      CompositionLocalProvider(LocalRcInspection provides inspect, LocalRcComponentCoordinates provides listener) {
+      CompositionLocalProvider(LocalLayoutDirection provides spec.layoutDirection, LocalRcInspection provides inspect, LocalRcComponentCoordinates provides listener) {
         RcComposePlayer(
           bytes = template.toByteArray(),
           imageLoader = images,
@@ -294,7 +299,7 @@ object TemplateRenderer {
         Modifier.fillMaxSize()
       }
       val scene = ImageComposeScene(spec.widthPx, spec.heightPx, Density(spec.density, spec.fontScale)) {
-        CompositionLocalProvider(LocalRcInspection provides false) {
+        CompositionLocalProvider(LocalLayoutDirection provides spec.layoutDirection, LocalRcInspection provides false) {
           RcComposePlayer(
             bytes = template.toByteArray(),
             imageLoader = images,

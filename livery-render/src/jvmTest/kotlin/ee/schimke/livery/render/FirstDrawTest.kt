@@ -32,7 +32,7 @@ class FirstDrawTest {
   private fun ByteString.pixels() = ImageIO.read(toByteArray().inputStream())
 
   @Test fun theFirstDrawHasEveryTextAndTap() {
-    val cases = CatalogPreviews.cases(samples, WearFrames.Review, fontScales = WearFrames.FontScales).cases.filter { it.design == "rows" && it.frame != null }
+    val cases = CatalogPreviews.cases(samples, WearFrames.Review, fontScales = WearFrames.FontScales).cases.filter { it.design == "rows" && it.frame != null && it.locale == null }
     assertTrue(cases.size > 8)
     for (case in cases) {
       val name = CatalogPreviews.id(case)

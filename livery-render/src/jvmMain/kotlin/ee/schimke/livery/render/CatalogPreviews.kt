@@ -45,6 +45,7 @@ import ee.schimke.livery.render.check.PlayedTemplate
 import ee.schimke.livery.render.check.TemplateCheck
 import ee.schimke.livery.render.check.TemplateChecks
 import java.io.File
+import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.system.exitProcess
 import kotlinx.serialization.Serializable
@@ -127,7 +128,13 @@ data class PreviewCase(
   val frame: String? = null,
   /** The user's text size, as Android's `fontScale`: 1.3 is 130%. */
   val fontScale: Float = 1f,
-)
+) {
+  /** The language the example's data is in ([CatalogPreviews.localeOf]), a BCP 47 tag; null when its name says none. */
+  val locale: String? get() = CatalogPreviews.localeOf(example)
+
+  /** Whether that language is written right to left, so the case is laid out so. */
+  val rtl: Boolean get() = locale?.let(CatalogPreviews::isRtl) == true
+}
 
 /** A catalog's [PreviewCase]s and what couldn't become one: `cases.json`. */
 @Serializable
@@ -291,7 +298,7 @@ object CatalogPreviews {
   class Drawn(val png: ByteString, val heightDp: Int, val findings: List<Finding>)
 
   private fun spec(c: PreviewCase, density: Float) =
-    RenderSpec(c.widthDp, c.heightDp, density, c.dark, background = c.background, fontScale = c.fontScale).inSlot(c.target, c.frame)
+    RenderSpec(c.widthDp, c.heightDp, density, c.dark, background = c.background, fontScale = c.fontScale, rtl = c.rtl).inSlot(c.target, c.frame)
 
   private fun run(
     checks: List<TemplateCheck>, played: PlayedTemplate, c: PreviewCase, rc: ByteString, spec: RenderSpec, images: RcImageLoader, typefaces: RcTypefaceLoader,
@@ -416,6 +423,24 @@ object CatalogPreviews {
    * 1 (`font-130`), each a [segment] (as its PNG's path).
    */
   fun id(c: PreviewCase): String = listOfNotNull(c.design, c.template, c.example, c.mode, c.frame, fontLabel(c.fontScale)).joinToString("/") { segment(it) }
+
+  /**
+   * The language an example's data is in, from its name: `long@ar` is the `long` example in Arabic,
+   * as a BCP 47 tag after the last `@`. Null for a name with none, whose data is in no language
+   * a preview should know of.
+   */
+  fun localeOf(example: String): String? =
+    example.substringAfterLast('@', "").takeIf { tag -> tag.isNotEmpty() && runCatching { Locale.Builder().setLanguageTag(tag).build() }.getOrNull()?.language.orEmpty().isNotEmpty() }
+
+  /** Whether [locale] is written right to left: by its script when it names one, else by its language. */
+  fun isRtl(locale: String): Boolean = Locale.forLanguageTag(locale).let { l ->
+    if (l.script.isNotEmpty()) l.script in RTL_SCRIPTS else l.language in RTL_LANGUAGES
+  }
+
+  private val RTL_SCRIPTS = setOf("Arab", "Aran", "Hebr", "Thaa", "Syrc", "Nkoo", "Adlm", "Rohg")
+
+  /** Java writes Hebrew and Yiddish as `iw` and `ji` in its older versions. */
+  private val RTL_LANGUAGES = setOf("ar", "fa", "he", "iw", "ur", "yi", "ji", "ps", "sd", "ug", "ckb", "dv", "syr", "nqo")
 
   /** `font-130` for a [scale] of 1.3; null at the text size a design is made for. */
   fun fontLabel(scale: Float): String? = if (scale == 1f) null else "font-${(scale * 100).roundToInt()}"
