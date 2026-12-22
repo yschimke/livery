@@ -87,6 +87,8 @@ class WearRowsTest {
     assertEquals(listOf("an image reaches the curved edge at the bottom left"), found.map { it.message })
     assertEquals("curved-edge", found.single().check)
     assertEquals(emptyMap(), errors("rows-edge", listOf(TextFit)), "only the curve finds it")
+    // A picture behind the rows is a background; the avatar over it is not.
+    assertEquals(found.map { it.message }, errors("rows-artwork-edge")["wear-large/default/dark/galaxy"]?.map { it.message })
   }
 
   /** The two pictures a reviewer would compare: only the labels' words differ, so what changed is their ink. */

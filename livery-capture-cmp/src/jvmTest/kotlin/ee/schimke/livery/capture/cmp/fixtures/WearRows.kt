@@ -34,7 +34,7 @@ import ee.schimke.composeai.rcwidget.RcWearContainer
 import ee.schimke.livery.capture.cmp.LiveryValues
 
 /** What a [WearRows] gets wrong, or draws besides its rows. */
-enum class WearRowsVariant { Sound, ClippedLabel, EdgeAvatar, Artwork }
+enum class WearRowsVariant { Sound, ClippedLabel, EdgeAvatar, Artwork, EdgeAvatarOverArtwork }
 
 private const val ROWS = 3
 private const val ROW_SP = 30f
@@ -53,9 +53,11 @@ private const val ARTWORK = "app:leaf"
 fun WearRows(v: LiveryValues, variant: WearRowsVariant) {
   val side = RemoteDp(RemoteFloat.createNamedRemoteFloat(RcWearContainer.HORIZONTAL_PADDING, RcWearContainer.DEFAULT_PADDING_DP))
   val vertical = RemoteDp(RemoteFloat.createNamedRemoteFloat(RcWearContainer.VERTICAL_PADDING, RcWearContainer.DEFAULT_PADDING_DP))
+  val artwork = variant == WearRowsVariant.Artwork || variant == WearRowsVariant.EdgeAvatarOverArtwork
+  val edgeAvatar = variant == WearRowsVariant.EdgeAvatar || variant == WearRowsVariant.EdgeAvatarOverArtwork
   val room = (RemoteConfiguration.windowHeight - vertical * 2f).value
   RemoteBox(RemoteModifier.fillMaxSize().background(Color(0xFF272430).rc).clickable(v.action("open"))) {
-    if (variant == WearRowsVariant.Artwork) {
+    if (artwork) {
       RemoteImage(v.image("cover"), null, RemoteModifier.fillMaxSize(), RemoteContentScale.Crop)
       RemoteBox(RemoteModifier.fillMaxSize(), contentAlignment = RemoteAlignment.BottomStart) {
         RemoteImage(rememberRemoteImageBitmap(ARTWORK), null, RemoteModifier.size(24.rdp))
@@ -69,7 +71,7 @@ fun WearRows(v: LiveryValues, variant: WearRowsVariant) {
     ) {
       for (i in 0 until ROWS) {
         val needs = RemoteDensity.Host.fontScale * (ROW_SP * (i + 1)).rf + (GAP_DP * i).rf
-        val inset = if (variant == WearRowsVariant.EdgeAvatar && i == ROWS - 1) 0.rdp else side
+        val inset = if (edgeAvatar && i == ROWS - 1) 0.rdp else side
         // A row there is no room for is gone (Remote Compose's GONE is 0, VISIBLE 1).
         RemoteRow(
           RemoteModifier.visibility(room.isGreaterThanOrEqualTo(needs).toRemoteInt()).padding(horizontal = inset),

@@ -18,7 +18,7 @@ interface TemplateCheck {
   /** One line on what it looks for, for `--help` and the report. */
   val summary: String
 
-  /** Whether it reads [PlayedTemplate.images], which cost two more renders and are empty otherwise. */
+  /** Whether it reads [PlayedTemplate.images], which cost a render more for each image input, and one, and are empty otherwise. */
   val readsImages: Boolean get() = false
 
   fun check(played: PlayedTemplate): List<Finding>

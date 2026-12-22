@@ -36,6 +36,7 @@ class SampleCatalogsTest {
     val designs = mapOf(
       "rows" to WearRowsVariant.Sound, "rows-clipped" to WearRowsVariant.ClippedLabel,
       "rows-edge" to WearRowsVariant.EdgeAvatar, "rows-artwork" to WearRowsVariant.Artwork,
+      "rows-artwork-edge" to WearRowsVariant.EdgeAvatarOverArtwork,
     )
     designs.forEach { (design, variant) ->
       val templates = SampleCatalogs.wearRows(variant)

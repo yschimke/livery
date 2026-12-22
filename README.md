@@ -68,7 +68,7 @@ Early. In this repository today:
 | `livery-gradle-plugin` | `ee.schimke.composeai.livery.catalog`: builds a catalog into an Android app's assets, read back with `AndroidBundled.fromAssets` |
 | `conformance/` | fixtures every client must reproduce: selection, binding, resources, signing |
 | `samples/catalog` | a promo banner, a feed article, a poll and a live tile, with launcher and Wear widget targets, an image and a font. `banner-classic` and `poll-card` are Kotlin (`livery-capture-cmp`'s `samples/SampleDesigns.kt`), captured at build time by `./gradlew :livery-capture-cmp:sampleCatalogs` into `livery-capture-cmp/build/samples/catalog`, never committed; `tile-default/in-app.rc` is a committed real document; the other `.rc` and font files are placeholders |
-| `samples/wear` | a Wear widget of three rows that fits every watch's container, and two broken on purpose (a label cut by its column, an avatar past the curve) that the review's checks are tested on; Kotlin in `livery-capture-cmp`'s `fixtures/WearRows.kt` |
+| `samples/wear` | a Wear widget of three rows that fits every watch's container, and others broken on purpose (a label cut by its column, an avatar past the curve) that the review's checks are tested on; Kotlin in `livery-capture-cmp`'s `fixtures/WearRows.kt` |
 
 The optional `livery-server` module stores and serves immutable component previews with Ktor.
 For live agent sessions, use `livery-sessions-server`.

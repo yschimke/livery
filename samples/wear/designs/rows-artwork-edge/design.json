@@ -1,0 +1,1 @@
+{ "id": "rows-artwork-edge", "contract": "review/rows@1", "title": "Rows over a picture, the last one past the curve", "author": "livery", "install": "OnRequest", "automatic": false }
