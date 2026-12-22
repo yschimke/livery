@@ -47,7 +47,7 @@ enum class Severity {
 
 /** The checks there are, by [TemplateCheck.id]. */
 object TemplateChecks {
-  val all: List<TemplateCheck> = listOf(TextFit, CurvedEdge())
+  val all: List<TemplateCheck> = listOf(TextFit, CurvedEdge(), MissingGlyphs)
 
   /**
    * The checks [ids] names, comma separated (`text-fit`, or `all`); empty for none. `curved-edge:4`

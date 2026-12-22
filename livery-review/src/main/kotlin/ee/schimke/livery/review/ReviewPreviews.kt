@@ -54,6 +54,8 @@ class ReviewPreviews(
   private val maxKept: Int = 4,
   /** Optional [TemplateCheck]s, run on each drawn example: [findings]. */
   private val checks: List<TemplateCheck> = emptyList(),
+  /** Also draw and check each chosen example in every language the contract has it in (`long@ar`, [CatalogPreviews.localeOf]). */
+  private val locales: Boolean = false,
   /** Whether to capture one animated GIF preview per changed design (first example). */
   private val animate: AnimateMode = AnimateMode.Off,
   private val animateDurationMs: Long = 2400L,
@@ -214,7 +216,7 @@ class ReviewPreviews(
       ?: return DesignPreview(design, describe(chosen), w, h, emptyList(), "no contract ${chosen.contract}", baseDesign = baseDesign, availability = availability)
     val examples = examplesFor(design, contract, (a ?: b)!!.second, kept).entries.toList()
     if (examples.isEmpty()) return DesignPreview(design, describe(chosen), w, h, emptyList(), "${contract.ref} has no examples", baseDesign = baseDesign, availability = availability)
-    val spec = runCatching { RenderSpec(w, h, density) }.getOrElse { return DesignPreview(design, describe(chosen), w, h, emptyList(), "size out of range", baseDesign = baseDesign, availability = availability) }
+    val ltr = runCatching { RenderSpec(w, h, density) }.getOrElse { return DesignPreview(design, describe(chosen), w, h, emptyList(), "size out of range", baseDesign = baseDesign, availability = availability) }
     return try {
       val beforeContract = b?.let { (t, output) -> contract(output, t) }
       val afterContract = a?.let { (t, output) -> contract(output, t) }
@@ -224,6 +226,7 @@ class ReviewPreviews(
       // once every one has been.
       var failed: Throwable? = null
       val shots = examples.mapIndexedNotNull { index, (name, data) ->
+        val spec = ltr.copy(rtl = CatalogPreviews.localeOf(name)?.let(CatalogPreviews::isRtl) == true)
         // Each side binds the example with its own tree's contract: a changed default draws as it was.
         // An example only the new tree has may set inputs the old contract doesn't declare yet: the
         // before side leaves those out, as an app on the old minor would never send them.
@@ -298,7 +301,7 @@ class ReviewPreviews(
         widthDp = w,
         heightDp = h,
         shots = shots,
-        fitsContent = spec.inSlot(chosen.target).fitHeight,
+        fitsContent = ltr.inSlot(chosen.target).fitHeight,
         baseDesign = baseDesign,
         availability = availability,
         animated = animatedUrl,
@@ -412,7 +415,7 @@ class ReviewPreviews(
    */
   private fun examplesFor(design: String, contract: Contract, output: CatalogBuilder.Output, kept: Map<String, Map<String, JsonObject>>): Map<String, JsonObject> {
     val named = output.manifest.designs.firstOrNull { it.id == design }?.examples.orEmpty()
-    return (chooseExamples(contract.examples, named, maxExamples) + kept[contract.ref].orEmpty().entries.take(maxKept)).associate { it.key to it.value }
+    return (chooseExamples(contract.examples, named, maxExamples, locales) + kept[contract.ref].orEmpty().entries.take(maxKept)).associate { it.key to it.value }
   }
 
   internal companion object {
@@ -427,11 +430,20 @@ class ReviewPreviews(
 
     /**
      * The examples to draw a design with: those it [named] that the contract has, else the
-     * contract's first [max]; and its [LONG] example after them whenever the contract has one.
+     * contract's first [max]; and its [LONG] example after them whenever the contract has one. An
+     * example in a language of its own (`long@ar`) is drawn when named, or, with [locales], after
+     * the one it translates.
      */
-    fun <V> chooseExamples(examples: Map<String, V>, named: List<String>, max: Int): List<Map.Entry<String, V>> {
+    fun <V> chooseExamples(examples: Map<String, V>, named: List<String>, max: Int, locales: Boolean = false): List<Map.Entry<String, V>> {
+      val chosen = chooseExamples(examples, examples.filterKeys { CatalogPreviews.localeOf(it) == null }.ifEmpty { examples }, named, max)
+      if (!locales) return chosen
+      val translated = examples.entries.filter { CatalogPreviews.localeOf(it.key) != null }.groupBy { it.key.substringBeforeLast('@') }
+      return chosen.flatMap { listOf(it) + translated[it.key].orEmpty() }.distinctBy { it.key }
+    }
+
+    private fun <V> chooseExamples(examples: Map<String, V>, unnamed: Map<String, V>, named: List<String>, max: Int): List<Map.Entry<String, V>> {
       val own = named.distinct().mapNotNull { n -> examples.entries.firstOrNull { it.key == n } }
-      val chosen = own.ifEmpty { examples.entries.take(max) }
+      val chosen = own.ifEmpty { unnamed.entries.take(max) }
       val long = examples.entries.firstOrNull { it.key == LONG }
       return if (long == null || chosen.any { it.key == LONG }) chosen else chosen + long
     }

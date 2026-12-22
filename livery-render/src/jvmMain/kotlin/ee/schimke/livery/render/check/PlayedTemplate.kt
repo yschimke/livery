@@ -116,6 +116,11 @@ data class PlayedText(
    * lines, so a line shows in part or not at all (an ellipsis among them). Never a design's choice.
    */
   val clipped: Boolean,
+  /**
+   * The characters no font this machine has can draw, each once, which show as empty boxes: neither
+   * the text's own font nor any the system falls back to. Apart from [cut]: a text may be either.
+   */
+  val missingGlyphs: List<String> = emptyList(),
 ) {
   val cut: Boolean get() = ellipsized || clipped
 
@@ -148,7 +153,7 @@ data class PlayedText(
       val clipped = whole < count || tooWide || layout.didOverflowWidth ||
         (!ellipsized && visibleEnd < text.trimEnd().length)
       val cut = ellipsized || clipped
-      return PlayedText(text, if (cut) text.take(visibleEnd).trimEnd() + "…" else text, count, ellipsized, clipped)
+      return PlayedText(text, if (cut) text.take(visibleEnd).trimEnd() + "…" else text, count, ellipsized, clipped, missingGlyphs(text, layout))
     }
 
     /** Past its box, a line may reach this much of its height, or [SLACK_PX], and still show. */

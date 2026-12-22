@@ -80,6 +80,11 @@ class ReviewPreviewsTest {
     assertEquals(listOf("c", "long"), ReviewPreviews.chooseExamples(examples, listOf("c", "nope"), 4).map { it.key })
     assertEquals(listOf("long", "a"), ReviewPreviews.chooseExamples(examples, listOf("long", "a"), 4).map { it.key })
     assertEquals(listOf("default", "a"), ReviewPreviews.chooseExamples(linkedMapOf("default" to 0, "a" to 1), emptyList(), 4).map { it.key })
+    // A translation is drawn when a design names it, or, when asked for, after what it translates.
+    val translated = linkedMapOf("default" to 0, "long" to 1, "long@ar" to 2, "default@ja" to 3, "default@fr" to 4)
+    assertEquals(listOf("default", "long"), ReviewPreviews.chooseExamples(translated, emptyList(), 4).map { it.key })
+    assertEquals(listOf("long@ar", "long"), ReviewPreviews.chooseExamples(translated, listOf("long@ar"), 4).map { it.key })
+    assertEquals(listOf("default", "default@ja", "default@fr", "long", "long@ar"), ReviewPreviews.chooseExamples(translated, emptyList(), 4, locales = true).map { it.key })
   }
 
   @Test fun aNewCatalogIsDrawnAfterOnly() {

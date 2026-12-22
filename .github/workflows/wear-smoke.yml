@@ -1,0 +1,110 @@
+name: Wear smoke test
+
+# Pins a Livery widget (`:livery-wear-smoke`) on Wear OS 6 and 7 emulators and checks that the watch
+# lists it, draws it, reads it out and hands its tap back (scripts/wear-smoke.py). It takes a while
+# and depends on images Google ships, so it runs on a schedule and by hand, and on a pull request only
+# when it changes the test. Not a required check.
+#
+# An image whose renderer is too old for widgets is reported as a warning about the image: neither a
+# pass nor a failure of Livery's. A real watch updates its renderer from the Play Store; an image has
+# the one it shipped with.
+on:
+  schedule:
+    - cron: '43 4 * * 1'
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/wear-smoke.yml'
+      - 'scripts/wear-smoke.py'
+      - 'livery-wear-widgets/smoke/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wear-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: API ${{ matrix.api }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 36
+            image: '36'
+          - api: 37
+            image: '37.0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17.0.21+100000002
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Android SDK platform and the watch's image
+        env:
+          IMAGE: system-images;android-${{ matrix.image }};android-wear-signed;x86_64
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "platform-tools" "emulator" "$IMAGE" > /dev/null
+      - name: Build the widget
+        run: ./gradlew --stacktrace :livery-wear-smoke:assembleDebug
+      - name: Boot the watch
+        env:
+          IMAGE: system-images;android-${{ matrix.image }};android-wear-signed;x86_64
+        run: |
+          # avdmanager follows the runner's XDG_CONFIG_HOME, and the emulator doesn't: name the place for both.
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n wear -k "$IMAGE" -d wearos_large_round
+          # The emulator hands the watch adb's key as it starts. Without one there yet, a signed image
+          # leaves adb "unauthorized", waiting for a tap on its screen.
+          mkdir -p "$HOME/.android"
+          [ -f "$HOME/.android/adbkey" ] || "$ANDROID_HOME/platform-tools/adb" keygen "$HOME/.android/adbkey"
+          "$ANDROID_HOME/platform-tools/adb" start-server
+          nohup "$ANDROID_HOME/emulator/emulator" -avd wear -no-window -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          emulator=$!
+          for _ in $(seq 300); do
+            if [ "$(timeout 10 "$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; then exit 0; fi
+            if ! kill -0 "$emulator" 2> /dev/null; then echo "::error::the emulator stopped"; cat "$RUNNER_TEMP/emulator.log"; exit 1; fi
+            sleep 2
+          done
+          echo "::error::the watch didn't boot"
+          tail -50 "$RUNNER_TEMP/emulator.log"
+          exit 1
+      - name: Pin the widget
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          set +e
+          scripts/wear-smoke.py livery-wear-widgets/smoke/build/outputs/apk/debug/livery-wear-smoke-debug.apk --out "$RUNNER_TEMP/wear-smoke" --keep
+          code=$?
+          {
+            echo "### Wear, API ${{ matrix.api }}: $(jq -r .outcome "$RUNNER_TEMP/wear-smoke/result.json")"
+            jq -r '"Renderer \(.environment.renderer.version), \(.environment.abi), font scale \(.environment.fontScale), \(.environment.locale)\n\n| Step | Result | |\n|---|---|---|", (.steps[] | "| \(.step) | \(.result) | \(.detail | gsub("[|\n]"; " ")) |")' "$RUNNER_TEMP/wear-smoke/result.json"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$code" = 3 ]; then
+            echo "::warning::API ${{ matrix.api }}'s image has a renderer too old for widgets: nothing was shown about Livery"
+            exit 0
+          fi
+          exit "$code"
+      - name: Upload the result and its evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wear-smoke-${{ matrix.api }}
+          path: |
+            ${{ runner.temp }}/wear-smoke
+            ${{ runner.temp }}/emulator.log
+          if-no-files-found: warn

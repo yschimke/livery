@@ -30,6 +30,70 @@
         { "title": "A title that is as long as its contract lets a title ever be", "label": "Hall 1", "image": "app:two" },
         { "title": "A title that is as long as its contract lets a title ever be", "label": "Hall 1", "image": "app:three" }
       ]
+    },
+    "default@fr": {
+      "cover": "app:cover",
+      "rows": [
+        { "title": "Ouverture", "label": "Salle 1", "image": "app:one" },
+        { "title": "Développement", "label": "Salle 1", "image": "app:two" },
+        { "title": "Clôture", "label": "Salle 1", "image": "app:three" }
+      ]
+    },
+    "long@fr": {
+      "cover": "app:cover",
+      "rows": [
+        { "title": "Une séance au titre aussi long que le contrat le permet", "label": "Salle 1", "image": "app:one" },
+        { "title": "Une séance au titre aussi long que le contrat le permet", "label": "Salle 1", "image": "app:two" },
+        { "title": "Une séance au titre aussi long que le contrat le permet", "label": "Salle 1", "image": "app:three" }
+      ]
+    },
+    "default@ar": {
+      "cover": "app:cover",
+      "rows": [
+        { "title": "الافتتاح", "label": "القاعة 1", "image": "app:one" },
+        { "title": "الورشة 10:30–11:15", "label": "القاعة 1", "image": "app:two" },
+        { "title": "الختام", "label": "القاعة 1", "image": "app:three" }
+      ]
+    },
+    "long@ar": {
+      "cover": "app:cover",
+      "rows": [
+        { "title": "جلسة عنوانها طويل بقدر ما يسمح به العقد لأي عنوان في Kotlin", "label": "القاعة 1", "image": "app:one" },
+        { "title": "جلسة عنوانها طويل بقدر ما يسمح به العقد لأي عنوان في Kotlin", "label": "القاعة 1", "image": "app:two" },
+        { "title": "جلسة عنوانها طويل بقدر ما يسمح به العقد لأي عنوان في Kotlin", "label": "القاعة 1", "image": "app:three" }
+      ]
+    },
+    "default@hi": {
+      "cover": "app:cover",
+      "rows": [
+        { "title": "उद्घाटन", "label": "हॉल 1", "image": "app:one" },
+        { "title": "कार्यशाला", "label": "हॉल 1", "image": "app:two" },
+        { "title": "समापन", "label": "हॉल 1", "image": "app:three" }
+      ]
+    },
+    "long@hi": {
+      "cover": "app:cover",
+      "rows": [
+        { "title": "एक सत्र जिसका शीर्षक उतना ही लंबा है जितना अनुबंध अनुमति दे", "label": "हॉल 1", "image": "app:one" },
+        { "title": "एक सत्र जिसका शीर्षक उतना ही लंबा है जितना अनुबंध अनुमति दे", "label": "हॉल 1", "image": "app:two" },
+        { "title": "एक सत्र जिसका शीर्षक उतना ही लंबा है जितना अनुबंध अनुमति दे", "label": "हॉल 1", "image": "app:three" }
+      ]
+    },
+    "default@ja": {
+      "cover": "app:cover",
+      "rows": [
+        { "title": "開会", "label": "ホール1", "image": "app:one" },
+        { "title": "ワークショップ", "label": "ホール1", "image": "app:two" },
+        { "title": "閉会", "label": "ホール1", "image": "app:three" }
+      ]
+    },
+    "long@ja": {
+      "cover": "app:cover",
+      "rows": [
+        { "title": "契約で許されるかぎり長い題名のセッションについて話すための発表で、題名が一行に収まらないときの見え方を確かめる回", "label": "ホール1", "image": "app:one" },
+        { "title": "契約で許されるかぎり長い題名のセッションについて話すための発表で、題名が一行に収まらないときの見え方を確かめる回", "label": "ホール1", "image": "app:two" },
+        { "title": "契約で許されるかぎり長い題名のセッションについて話すための発表で、題名が一行に収まらないときの見え方を確かめる回", "label": "ホール1", "image": "app:three" }
+      ]
     }
   }
 }

@@ -11,7 +11,7 @@ class ReviewCommand : LiveryCommand {
   override val name: String = "review"
 
   override val usage: String = """
-  livery review <src> --against <dir|git-rev> --previews <dir> [--image-base <url>] [--inspect]
+  livery review <src> --against <dir|git-rev> --previews <dir> [--image-base <url>] [--inspect] [--locales]
       [--size <w>x<h>] [--density <d>]  the check's markdown report with each changed design
       [--check <ids|all>]               drawn before and after with its contract's examples:
       [--animate <off|auto|always>]     PNGs in <dir>, cited as <url><file>; exits 1 when the
@@ -25,6 +25,9 @@ class ReviewCommand : LiveryCommand {
                                         base to compare with, never does. A Wear widget is checked in every container a watch
                                         may give it, at 100% and 130% text; curved-edge:4 asks
                                         for 4 dp between content and a round container's edge.
+                                        --locales adds each example's translations, those named
+                                        long@ar or default@ja beside long and default, laid out
+                                        right to left where the language is.
                                         --animate captures one looping GIF per animated design
 """
 
@@ -66,6 +69,7 @@ class ReviewCommand : LiveryCommand {
       size = size,
       density = density,
       checks = checks,
+      locales = "--locales" in args,
       animate = animate,
       animateDurationMs = animateDurationMs,
       animateFps = animateFps,
