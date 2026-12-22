@@ -17,8 +17,12 @@ class ReviewCommand : LiveryCommand {
       [--animate <off|auto|always>]     PNGs in <dir>, cited as <url><file>; exits 1 when the
       [--animate-duration <ms>]         change isn't compatible. --check runs optional checks
       [--animate-fps <n>]               on what each changed design draws (${TemplateChecks.all.joinToString { it.id }})
-      [--now <date|iso-instant>]        and reports them; they never change the exit code.
-                                        A Wear widget is checked in every container a watch
+      [--fail-on <none|new-errors>]     and reports them: in the markdown, every case in
+      [--now <date|iso-instant>]        <dir>/checks.md and as data in <dir>/findings.json.
+                                        They change the exit code only with --fail-on
+                                        new-errors: 2 when a compatible change brings an error
+                                        the base didn't have. A warning, or an error with no
+                                        base to compare with, never does. A Wear widget is checked in every container a watch
                                         may give it, at 100% and 130% text; curved-edge:4 asks
                                         for 4 dp between content and a round container's edge.
                                         --animate captures one looping GIF per animated design
@@ -39,6 +43,11 @@ class ReviewCommand : LiveryCommand {
       runCatching { TemplateChecks.named(opt("--check") ?: return fail("--check is a list of checks: ${TemplateChecks.all.joinToString { it.id }}, or all")) }
         .getOrElse { return fail(it.message ?: "--check") }
     } else emptyList()
+    val failOnNewErrors = when (val policy = if ("--fail-on" in args) opt("--fail-on").orEmpty() else "none") {
+      "none" -> false
+      "new-errors" -> if (checks.isEmpty()) return fail("--fail-on new-errors needs --check: it is about what the checks find") else true
+      else -> return fail("--fail-on is none or new-errors (got '$policy')")
+    }
     val animate = when (val mode = opt("--animate")?.lowercase()) {
       null, "off" -> ReviewPreviews.AnimateMode.Off
       "auto" -> ReviewPreviews.AnimateMode.Auto
@@ -64,7 +73,12 @@ class ReviewCommand : LiveryCommand {
     val previews = if (comparison.after == null) emptyList() else reviewer.render(comparison)
     print(CompatibilityCheck.markdown(comparison.report, previews))
     print(themeSwatches(comparison, out, opt("--image-base").orEmpty()))
-    if (checks.isNotEmpty()) print(ReviewFinding.markdown(checks, reviewer.findings, reviewer.unchecked))
-    return if (comparison.report.ok) 0 else 1
+    if (checks.isEmpty()) return if (comparison.report.ok) 0 else 1
+    val report = ReviewReport(checks, reviewer.findings, reviewer.unchecked, failOnNewErrors)
+    print(report.markdown(opt("--image-base").orEmpty()))
+    out.mkdirs()
+    File(out, ReviewReport.FINDINGS).writeText(report.json() + "\n")
+    File(out, ReviewReport.MATRIX).writeText(report.matrix())
+    return if (!comparison.report.ok) 1 else if (failOnNewErrors && report.newErrors > 0) 2 else 0
   }
 }

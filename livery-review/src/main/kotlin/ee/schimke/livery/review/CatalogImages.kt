@@ -9,6 +9,7 @@ import ee.schimke.livery.client.Bindings
 import ee.schimke.livery.compose.LiveryImageLoader
 import ee.schimke.livery.protocol.NamedValue
 import ee.schimke.livery.publisher.CatalogBuilder
+import ee.schimke.livery.render.CatalogPreviews
 import org.jetbrains.skia.Image
 
 /**
@@ -32,6 +33,12 @@ internal class CatalogImages(
     val bytes = asset(catalog, sha) ?: return null
     return runCatching { Image.makeFromEncoded(bytes.toByteArray()).toComposeImageBitmap() }.getOrNull()
   }
+}
+
+/** For a picture of what a check found: an image the review can't fetch shows as a placeholder, since it may be what the finding is about. */
+internal object StandInImages : RcImageLoader {
+  override suspend fun load(bitmap: RcBitmapData): ImageBitmap? =
+    RcImageLoader.Default.load(bitmap) ?: CatalogPreviews.PlaceholderImages.load(bitmap)
 }
 
 /** An asset's bytes in a built catalog, by its hash (files are named `<sha256>.<ext>`). */

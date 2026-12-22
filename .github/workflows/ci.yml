@@ -71,6 +71,26 @@ jobs:
           [ "$code" = 1 ] || { echo "::error::expected the Android 16 crash (exit 1), got $code"; exit 1; }
           play crashes-on-android-16.rc
           play plays-on-android-16.rc
+      # `livery review --fail-on new-errors` from the installed CLI, on the wear samples: a change that
+      # runs an image off a round watch's edge fails it (exit 2) and leaves its evidence; the change
+      # that mends it doesn't. The reusable workflow can't be run to a failure here, so its own part,
+      # what it does with the report and the exit code, is the script's.
+      - name: livery review fails on new errors
+        run: |
+          livery=livery-publish/build/install/livery/bin/livery
+          sound=livery-capture-cmp/build/samples/wear
+          broken="$RUNNER_TEMP/wear-broken"
+          cp -R "$sound" "$broken"
+          cp "$sound/designs/rows-edge/wear-large.rc" "$broken/designs/rows/wear-large.rc"
+          review() { "$livery" review "$1" --against "$2" --previews "$RUNNER_TEMP/$3" --check all --fail-on new-errors > "$RUNNER_TEMP/$3.md"; }
+          set +e; review "$broken" "$sound" broken; code=$?; set -e
+          [ "$code" = 2 ] || { echo "::error::expected new errors to fail the review (exit 2), got $code"; exit 1; }
+          marked="$(jq -r '[.findings[] | select(.status == "new" and .severity == "error") | .images.marked][0]' "$RUNNER_TEMP/broken/findings.json")"
+          [ -s "$RUNNER_TEMP/broken/$marked" ] || { echo "::error::no marked picture of the new error"; exit 1; }
+          review "$sound" "$broken" mended
+          jq -e '.newErrors == 0 and any(.findings[]; .status == "resolved")' "$RUNNER_TEMP/mended/findings.json" > /dev/null
+      - name: Catalog review workflow's report
+        run: .github/scripts/test-catalog-review.py
       # The CLI just built, for the reusable catalog workflows' self-tests below.
       - name: Upload the livery CLI
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -169,6 +189,8 @@ jobs:
       inspect: false
       comment: false
       previews: true
+      checks: all
+      fail-on: new-errors
     permissions:
       contents: read
 

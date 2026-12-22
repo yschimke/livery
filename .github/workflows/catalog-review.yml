@@ -16,11 +16,16 @@ name: Livery catalog review
 # commit, replaced on each push) so the comment can show them from GitHub, which needs
 # `contents: write`.
 #
-# With `checks` (and `previews`), what each changed design draws is also checked, and what the
-# checks find is listed in the comment, marked where the design drew it before the change too:
+# With `checks` (and `previews`), what each changed design draws is also checked, and the comment
+# shows the first case of each issue found, new ones first, with a marked picture of each error;
+# every case is in `checks.md` and, for other tools, `findings.json`, beside the images:
 # `text-fit` finds text clipped mid-line (an error) or ended in an ellipsis (a warning), and
 # `curved-edge` content that reaches a round watch's curved edge (an error). Checks are
-# optional and report only; `all` runs every check there is, including ones added later.
+# optional; `all` runs every check there is, including ones added later. They report only, unless
+# `fail-on: new-errors` has the review fail when the change brings an error its base didn't have
+# (never for a warning, nor when there is no base to compare with). The report, the images and the
+# findings are kept either way: a fork's pull request, whose token can't write, has them in the
+# run's summary and artifact.
 #
 # A catalog whose templates a build generates (never committed) has no base in git: pass the tree
 # built from the pull request's base too, as `base-artifact`, and the review compares with that.
@@ -94,7 +99,11 @@ on:
         type: string
         default: ''
       checks:
-        description: Optional checks on what each changed design draws with its contract's examples, comma separated (`text-fit`, `curved-edge`, or `all`); empty for none. Needs `previews`. Report only, in a Checks section of the comment; they never fail the review.
+        description: Optional checks on what each changed design draws with its contract's examples, comma separated (`text-fit`, `curved-edge`, or `all`); empty for none. Needs `previews`. Reported in a Checks section of the comment; they fail the review only with `fail-on`.
+        type: string
+        default: ''
+      fail-on:
+        description: What the `checks` find that fails the review, beside a change that isn't compatible (`new-errors` for an error the base doesn't have; a warning, or an error with no base to compare with, never does); empty for nothing.
         type: string
         default: ''
       animate:
@@ -168,6 +177,7 @@ jobs:
           PREVIEWS: ${{ inputs.previews }}
           PREVIEW_SIZE: ${{ inputs.preview-size }}
           CHECKS: ${{ inputs.checks }}
+          FAIL_ON: ${{ inputs.fail-on }}
           ANIMATE: ${{ inputs.animate }}
           SOURCE_ARTIFACT: ${{ inputs.source-artifact }}
           BASE_ARTIFACT: ${{ inputs.base-artifact }}
@@ -186,6 +196,11 @@ jobs:
             mkdir -p "$RUNNER_TEMP/empty"
             against="$RUNNER_TEMP/empty"
           fi
+          # A policy that can't be applied fails here: skipping it would pass what it is there to stop.
+          [ "$FAIL_ON" != "none" ] || FAIL_ON=""
+          if [ -n "$FAIL_ON" ] && { [ -z "$CHECKS" ] || [ "$PREVIEWS" != "true" ]; }; then
+            echo "::error::fail-on needs checks and previews: true"; exit 1
+          fi
           if [ -n "$CHECKS" ] && [ "$PREVIEWS" != "true" ]; then
             echo "::warning::checks need previews: true (they look at what the previews draw); skipping them"
             CHECKS=""
@@ -198,12 +213,16 @@ jobs:
           if [ "$PREVIEWS" = "true" ]; then
             # Image paths start with a placeholder until the images have somewhere to live.
             "$LIVERY" review "$SOURCE" --against "$against" $INSPECT --previews "$RUNNER_TEMP/previews" \
-              --image-base '@@LIVERY_PREVIEWS@@/' ${PREVIEW_SIZE:+--size "$PREVIEW_SIZE"} ${CHECKS:+--check "$CHECKS"} ${ANIMATE:+--animate "$ANIMATE"} > "$RUNNER_TEMP/review.md"
+              --image-base '@@LIVERY_PREVIEWS@@/' ${PREVIEW_SIZE:+--size "$PREVIEW_SIZE"} ${CHECKS:+--check "$CHECKS"} ${FAIL_ON:+--fail-on "$FAIL_ON"} ${ANIMATE:+--animate "$ANIMATE"} > "$RUNNER_TEMP/review.md"
           else
             "$LIVERY" check "$SOURCE" --against "$against" $INSPECT --markdown > "$RUNNER_TEMP/review.md"
           fi
           code=$?
           set -e
+          if [ -n "$FAIL_ON" ] && [ "$code" = "0" ] && [ ! -f "$RUNNER_TEMP/previews/findings.json" ]; then
+            # An older CLI ignores the option.
+            echo "::error::this livery-version has no --fail-on: use a later one"; code=64
+          fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
           # Whether there is anything to report: the same comparison as JSON. A CLI that can't say
           # (one from before `check --json`) counts as changed, so it comments as it always did.
@@ -241,7 +260,8 @@ jobs:
           # The images at the top, as the comment cites them, and the channel (with `channel`) under channel/.
           dir="$RUNNER_TEMP/publish"
           mkdir -p "$dir"
-          if [ -n "$(ls -A "$RUNNER_TEMP/previews" 2>/dev/null)" ]; then cp -R "$RUNNER_TEMP/previews/." "$dir/"; fi
+          # findings.json and checks.md are there even when nothing changed: alone, nothing to show.
+          if [ -n "$(find "$RUNNER_TEMP/previews" -type f ! -name findings.json ! -name checks.md 2>/dev/null)" ]; then cp -R "$RUNNER_TEMP/previews/." "$dir/"; fi
           if [ -f "$RUNNER_TEMP/channel/manifest.json" ]; then cp -R "$RUNNER_TEMP/channel" "$dir/channel"; fi
           ref="$BRANCH/pr-$PR${NAME:+-$NAME}"
           auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
@@ -263,31 +283,37 @@ jobs:
             git commit-tree "$tree" -m "Livery previews for #$PR${NAME:+ ($NAME)} at $HEAD_SHA")"
           git -c http.extraheader="AUTHORIZATION: basic $auth" push -q -f "https://github.com/$REPO.git" "$sha:refs/heads/$ref"
           echo "base=https://raw.githubusercontent.com/$REPO/$sha" >> "$GITHUB_OUTPUT"
+          echo "page=https://github.com/$REPO/blob/$sha" >> "$GITHUB_OUTPUT"
           # By branch, not commit: the same URL serves each push's channel, so an app keeps one.
           if [ -d "$dir/channel" ]; then
             echo "channel=https://raw.githubusercontent.com/$REPO/refs/heads/$ref/channel/" >> "$GITHUB_OUTPUT"
           fi
+      # Whatever failed before it: a report that was written is always shown, and its evidence kept.
       - name: Report
+        if: ${{ !cancelled() }}
         env:
           BASE_URL: ${{ steps.previews.outputs.base }}
+          PAGE_URL: ${{ steps.previews.outputs.page }}
           CHANNEL_URL: ${{ steps.previews.outputs.channel }}
           NAME: ${{ inputs.name }}
         run: |
+          [ -f "$RUNNER_TEMP/review.md" ] || { echo "No report was written."; exit 0; }
           if [ -n "$CHANNEL_URL" ]; then
             printf '\n**This pull request'"'"'s catalog** (unsigned): `%s`\n' "$CHANNEL_URL" >> "$RUNNER_TEMP/review.md"
           fi
           if grep -q '@@LIVERY_PREVIEWS@@' "$RUNNER_TEMP/review.md"; then
             if [ -n "$BASE_URL" ]; then
-              sed -i "s#@@LIVERY_PREVIEWS@@#$BASE_URL#g" "$RUNNER_TEMP/review.md"
+              # checks.md as GitHub's page of it (raw, it is plain text), the images as they are.
+              sed -i -e "s#](@@LIVERY_PREVIEWS@@/checks\.md)#]($PAGE_URL/checks.md)#g" -e "s#@@LIVERY_PREVIEWS@@#$BASE_URL#g" "$RUNNER_TEMP/review.md"
             else
               # Nowhere to show them from (a fork, or no contents: write): the run's artifact has them.
-              sed -i -E 's#<img src="@@LIVERY_PREVIEWS@@/([^"]+)"[^>]*>#`\1`#g' "$RUNNER_TEMP/review.md"
-              printf '\n_The images are in this run'"'"'s `%s` artifact._\n' "livery-previews${NAME:+-$NAME}" >> "$RUNNER_TEMP/review.md"
+              sed -i -E -e 's#<img src="@@LIVERY_PREVIEWS@@/([^"]+)"[^>]*>#`\1`#g' -e 's#!?\[[^]]*\]\(@@LIVERY_PREVIEWS@@/([^)]+)\)#`\1`#g' "$RUNNER_TEMP/review.md"
+              printf '\n_These files are in this run'"'"'s `%s` artifact._\n' "livery-previews${NAME:+-$NAME}" >> "$RUNNER_TEMP/review.md"
             fi
           fi
           cat "$RUNNER_TEMP/review.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload the previews
-        if: ${{ inputs.previews }}
+        if: ${{ !cancelled() && inputs.previews }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: livery-previews${{ inputs.name != '' && format('-{0}', inputs.name) || '' }}
@@ -324,8 +350,14 @@ jobs:
           else
             gh api "repos/$REPO/issues/$PR/comments" -f body="$body" > /dev/null
           fi
-      - name: Fail when the change isn't compatible
-        if: ${{ steps.check.outputs.code != '0' }}
+      - name: Fail when the change isn't compatible, or on what fail-on names
+        # Also when an earlier step failed (a comment the token may not post): the verdict is still said.
+        if: ${{ !cancelled() && steps.check.outputs.code != '' && steps.check.outputs.code != '0' }}
+        env:
+          CODE: ${{ steps.check.outputs.code }}
         run: |
-          echo "::error::livery check found problems; see the job summary"
+          case "$CODE" in
+            2) echo "::error::the change brings new errors the checks found; see the job summary" ;;
+            *) echo "::error::livery check found problems; see the job summary" ;;
+          esac
           exit 1

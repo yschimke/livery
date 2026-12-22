@@ -12,6 +12,7 @@ import ee.schimke.livery.render.check.TextFit
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
+import kotlinx.serialization.json.Json
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -227,9 +228,11 @@ class ReviewPreviewsTest {
     assertTrue("\"TypeScript\"" in poll, reviewer.findings.toString())
     assertTrue(reviewer.findings.none { it.before }, "a new catalog had nothing before: ${reviewer.findings}")
 
-    val md = ReviewFinding.markdown(listOf(EveryText), reviewer.findings)
+    val md = ReviewReport(listOf(EveryText), reviewer.findings).markdown()
     assertTrue(md.contains("**Checks** (`every-text`): ") && md.contains("Report only"), md)
-    assertTrue(md.contains("| `poll-card` | open | warning | every-text: \"TypeScript\" |"), md)
+    assertTrue(reviewer.findings.all { it.status == FindingStatus.Unbaselined }, "an empty base is no baseline")
+    val matrix = ReviewReport(listOf(EveryText), reviewer.findings).matrix()
+    assertTrue(matrix.lines().any { it.startsWith("| warning (no baseline) | `poll-card/") && "every-text: \"TypeScript\"" in it }, matrix)
   }
 
   /** A design that drew the same before the change is marked, so a reviewer sees what is new. */
@@ -242,7 +245,7 @@ class ReviewPreviewsTest {
     reviewer.render(CompatibilityCheck.compareTrees(tree, sample, "main"))
     val kitchen = reviewer.findings.filter { it.design == "tile-default" && it.finding.message == "\"Kitchen\"" }
     assertTrue(kitchen.isNotEmpty() && kitchen.all { it.before }, reviewer.findings.toString())
-    assertTrue("(before too)" in ReviewFinding.markdown(listOf(EveryText), reviewer.findings))
+    assertTrue("(before too)" in ReviewReport(listOf(EveryText), reviewer.findings).matrix())
   }
 
   /** The height a design is checked at, for the test. */
@@ -282,6 +285,17 @@ class ReviewPreviewsTest {
     File(wear, "designs/$design/wear-large.rc").copyTo(File(tree, "designs/rows/wear-large.rc"), overwrite = true)
   }
 
+  /** The wear samples cut to the `rows` design, its Large template [design]'s: one design to draw, for a test that draws it often. */
+  private fun justRows(design: String = "rows"): File = wearWith(design).also { tree ->
+    File(tree, "designs").listFiles()!!.filter { it.name != "rows" }.forEach { it.deleteRecursively() }
+  }
+
+  /** [tree] with its design naming one example: a change that draws the same, and breaks nothing. */
+  private fun retouched(tree: File): File = temp("retouched").also { copy ->
+    tree.copyRecursively(copy)
+    File(copy, "designs/rows/design.json").let { f -> f.writeText(f.readText().replaceFirst("{", "{ \"examples\": [\"default\"],")) }
+  }
+
   private fun wearReview(after: File, before: File = wear) = ReviewPreviews(temp("previews"), checks = TemplateChecks.all)
     .also { it.render(CompatibilityCheck.compareTrees(after, before, "main")) }
 
@@ -291,23 +305,23 @@ class ReviewPreviewsTest {
   @Test fun aWearWidgetIsCheckedInEveryContainer() {
     val clipped = wearReview(wearWith("rows-clipped"))
     assertEquals(emptyList(), clipped.unchecked)
-    val label = clipped.errors().filter { it.example == "default" && it.case?.fontScale == 1f }
+    val label = clipped.errors().filter { it.example == "default" && it.case.fontScale == 1f }
     assertEquals(setOf("text-fit"), clipped.errors().map { it.finding.check }.toSet())
     assertEquals(listOf("galaxy"), label.map { it.where })
     assertTrue(label.none { it.before }, label.toString())
 
     val edge = wearReview(wearWith("rows-edge"))
     assertEquals(setOf("curved-edge"), edge.errors().map { it.finding.check }.toSet())
-    val md = ReviewFinding.markdown(TemplateChecks.all, edge.findings, edge.unchecked)
-    assertTrue("| `rows` | default | error | curved-edge: an image reaches the curved edge at the bottom left (galaxy) |" in md, md)
+    val md = ReviewReport(TemplateChecks.all, edge.findings, edge.unchecked).markdown()
+    assertTrue("| `rows` | default | new error | curved-edge: an image reaches the curved edge at the bottom left (galaxy)" in md, md)
   }
 
   /** A title cut to "…" is a warning, and one the design had before is marked. */
   @Test fun theSoundWearWidgetOnlyWarns() {
     val fixed = wearReview(wear, before = wearWith("rows-clipped"))
-    assertEquals(emptyList(), fixed.errors())
-    val titles = fixed.findings.filter { it.example == "long" }
-    assertTrue(titles.isNotEmpty() && titles.all { it.finding.severity == Severity.Warning && it.before }, titles.toString())
+    assertEquals(emptyList(), fixed.errors().filter { it.status != FindingStatus.Resolved })
+    val titles = fixed.findings.filter { it.example == "long" && it.status != FindingStatus.Resolved }
+    assertTrue(titles.all { it.finding.severity == Severity.Warning } && titles.any { it.before }, titles.toString())
   }
 
   /** The same break on both sides isn't this change's doing. */
@@ -330,15 +344,135 @@ class ReviewPreviewsTest {
     reviewer.render(CompatibilityCheck.compareTrees(wear, temp("empty"), "nothing"))
     val rows = reviewer.unchecked.filter { it.design == "rows" && it.example == "default" }
     assertEquals(listOf("rectangle", "rectangle at 130% text"), rows.map { it.where })
-    val md = ReviewFinding.markdown(listOf(failing), reviewer.findings, reviewer.unchecked)
+    val md = ReviewReport(listOf(failing), reviewer.findings, reviewer.unchecked).markdown()
     assertTrue("- `rows` default, after the change (rectangle, rectangle at 130% text): IllegalStateException: no luck" in md, md)
+  }
+
+  /** A check that throws on what [fails] picks, as a document a player can't draw would. */
+  private class Throwing(val fails: (PlayedTemplate) -> Boolean) : TemplateCheck {
+    override val id = "throwing"
+    override val summary = "fails, for the test"
+    override fun check(played: PlayedTemplate): List<Finding> = if (fails(played)) error("no luck") else emptyList()
+  }
+
+  /** A case only the change breaks is an error of its own; one the base couldn't draw either isn't. */
+  @Test fun aCaseThatStopsDrawingIsANewError() {
+    fun review(after: File, before: File, fails: (PlayedTemplate) -> Boolean) = ReviewPreviews(temp("previews"), checks = listOf(Throwing(fails)))
+      .also { it.render(CompatibilityCheck.compareTrees(after, before, "main")) }.unchecked.filter { it.design == "rows" && it.case.frame == "galaxy" }
+    val clipped = { p: PlayedTemplate -> TextFit.check(p).any { it.severity == Severity.Error } }
+    val broken = justRows("rows-clipped")
+    val sound = justRows()
+    val new = review(broken, sound, clipped).filter { it.side == "after" }
+    assertTrue(new.isNotEmpty() && new.all { it.status == FindingStatus.New }, new.toString())
+    assertTrue(new.all { it.images?.before != null }, "how the base drew it is kept: $new")
+    assertTrue(ReviewReport(listOf(TextFit), emptyList(), new, failOnNewErrors = true).newErrors > 0)
+
+    val mended = review(sound, broken, clipped)
+    assertTrue(mended.isNotEmpty() && mended.all { it.side == "before" && it.status == FindingStatus.Resolved }, mended.toString())
+    val both = review(broken, sound) { true }
+    assertTrue(both.isNotEmpty() && both.all { it.status == FindingStatus.Existing }, both.toString())
+  }
+
+  /** A template replaced with bytes that are no document draws nothing to compare: that is an error too. */
+  @Test fun aTemplateThatNoLongerDecodesIsANewError() {
+    val sound = justRows()
+    val broken = temp("undecodable").also { sound.copyRecursively(it) }
+    File(broken, "designs/rows/wear-small.rc").writeText("not a document")
+    fun failures(after: File, before: File) = wearReview(after, before).unchecked.filter { it.example == "every example" }
+    val new = failures(broken, sound).single()
+    assertEquals(FindingStatus.New to "after", new.status to new.side)
+    assertTrue("wear:small" in new.case.template, new.toString())
+    assertEquals(listOf(FindingStatus.Existing), failures(retouched(broken), broken).map { it.status })
+    assertEquals(listOf(FindingStatus.Unbaselined), failures(broken, temp("empty")).map { it.status })
+  }
+
+  /** A mended template has a base, which couldn't be drawn: what is wrong with it now may not be new. */
+  @Test fun whatAMendedTemplateHasIsUnbaselined() {
+    val broken = justRows().also { File(it, "designs/rows/wear-large.rc").writeText("not a document") }
+    val mended = wearReview(justRows("rows-edge"), broken)
+    assertTrue(mended.errors().isNotEmpty() && mended.errors().all { it.status == FindingStatus.Unbaselined }, mended.errors().toString())
+    assertTrue(mended.unchecked.all { it.side == "before" && it.status == FindingStatus.Resolved }, mended.unchecked.toString())
+  }
+
+  /** Two templates for one kind of container, told apart only by their size range, keep their own cases and pictures. */
+  @Test fun eachTemplatesEvidenceIsItsOwn() {
+    val tree = justRows("rows-edge")
+    val design = File(tree, "designs/rows")
+    val sidecar = File(design, "wear-large.json").readText()
+    val split = { min: String -> sidecar.replaceFirst(Regex("\"target\"\\s*:\\s*\\{"), "\"target\": { \"size\": { $min },") }
+    assertTrue("\"size\"" !in sidecar, sidecar)
+    File(design, "wear-large.rc").copyTo(File(design, "wear-large-wide.rc"))
+    File(design, "wear-large.json").writeText(split("\"minWidthDp\": 100"))
+    File(design, "wear-large-wide.json").writeText(split("\"minWidthDp\": 140"))
+    val errors = wearReview(tree, temp("empty")).errors().filter { it.case.frame == "galaxy" && it.example == "default" }
+    assertEquals(2, errors.size, errors.toString())
+    assertEquals(2, errors.map { it.case.id }.distinct().size)
+    assertEquals(2, errors.map { it.images?.after }.distinct().size)
+  }
+
+  /** An error the change mends is said as resolved, and fails nothing. */
+  @Test fun aMendedErrorIsResolved() {
+    val fixed = wearReview(justRows(), before = justRows("rows-edge"))
+    assertTrue(fixed.errors().isNotEmpty() && fixed.errors().all { it.status == FindingStatus.Resolved }, fixed.errors().toString())
+    val report = ReviewReport(TemplateChecks.all, fixed.findings, fixed.unchecked, failOnNewErrors = true)
+    assertEquals(0, report.newErrors)
+    assertTrue(" resolved" in report.markdown(), report.markdown())
+    assertTrue("| error (resolved) |" in report.matrix(), report.matrix())
+    assertTrue("| error (resolved) |" !in report.markdown(), "the comment only counts them")
+    // The one title, cut in every row, container and template: one issue.
+    assertEquals(1, report.markdown().lines().count { it.startsWith("| `rows` |") }, report.markdown())
+  }
+
+  /** `livery review` on the wear samples: its exit code and what it leaves beside its pictures. */
+  private fun command(after: File, before: File, vararg more: String): Pair<Int, File> {
+    val out = temp("previews")
+    val said = System.out
+    try {
+      System.setOut(java.io.PrintStream(java.io.ByteArrayOutputStream()))
+      return ReviewCommand().run(listOf(after.path, "--against", before.path, "--previews", out.path, *more), emptyMap()) to out
+    } finally {
+      System.setOut(said)
+    }
+  }
+
+  private fun File.findings() = Json.decodeFromString(ReviewFindings.serializer(), resolve(ReviewReport.FINDINGS).readText())
+
+  /** Only an error the base didn't have fails, only when asked to, and its evidence is there either way. */
+  @Test fun onlyNewErrorsFailTheReview() {
+    val broken = justRows("rows-edge")
+    val wear = justRows()
+    val gate = arrayOf("--check", "all", "--fail-on", "new-errors")
+    assertEquals(0, command(broken, wear, "--check", "all").first, "report only unless asked")
+    val (code, out) = command(broken, wear, *gate)
+    assertEquals(2, code)
+    val found = out.findings()
+    val new = found.findings.filter { it.status == FindingStatus.New && it.severity == Severity.Error }
+    assertEquals(found.newErrors, new.size)
+    new.forEach { f ->
+      assertTrue(f.bounds != null && f.case.frame == "galaxy" && f.case.widthDp > 0, f.toString())
+      val images = requireNotNull(f.images) { "no pictures of $f" }
+      listOf(images.before, images.after, images.marked).forEach { assertTrue(File(out, requireNotNull(it) { "$images" }).length() > 0) }
+    }
+    keep?.let { out.copyRecursively(File(it, "review-findings"), overwrite = true) }
+
+    // The same error on both sides, an ellipsis, no base, and the mend.
+    assertEquals(0, command(retouched(broken), broken, *gate).first, "an error the base has")
+    val (ellipsis, warned) = command(retouched(wear), wear, *gate)
+    assertEquals(0, ellipsis, "an ellipsis")
+    assertTrue(warned.findings().findings.any { it.severity == Severity.Warning })
+    val (alone, unbased) = command(broken, temp("empty"), *gate)
+    assertEquals(0, alone, "no base to call it new against")
+    assertTrue(unbased.findings().findings.any { it.severity == Severity.Error && it.status == FindingStatus.Unbaselined })
+    assertEquals(0, command(wear, broken, *gate).first, "a mended error")
+    assertEquals(64, command(broken, wear, "--fail-on", "new-errors").first, "a policy with no checks to apply it to")
+    assertEquals(64, command(broken, wear, "--check", "all", "--fail-on").first, "a policy left out")
   }
 
   @Test fun noChecksNoFindings() {
     val reviewer = ReviewPreviews(temp("previews"))
     reviewer.render(CompatibilityCheck.compareTrees(sample, temp("empty"), "nothing"))
     assertEquals(emptyList(), reviewer.findings)
-    assertEquals("\n**Checks** (`text-fit`): nothing found in the changed designs.\n", ReviewFinding.markdown(listOf(TextFit), emptyList()))
+    assertEquals("\n**Checks** (`text-fit`): nothing found in the changed designs.\n", ReviewReport(listOf(TextFit), emptyList()).markdown())
   }
 
   @Test fun anUnchangedTreeDrawsNothing() {

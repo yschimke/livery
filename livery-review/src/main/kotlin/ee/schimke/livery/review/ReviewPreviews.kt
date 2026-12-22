@@ -1,6 +1,7 @@
 package ee.schimke.livery.review
 
 import okio.ByteString.Companion.encodeUtf8
+import okio.ByteString.Companion.toByteString
 import okio.ByteString
 import ee.schimke.composeai.rcplayer.compose.RcImageLoader
 import ee.schimke.composeai.rcplayer.compose.RcTypefaceLoader
@@ -17,11 +18,12 @@ import ee.schimke.livery.publisher.CatalogBuilder
 import ee.schimke.livery.publisher.CompatibilityCheck
 import ee.schimke.livery.publisher.CompatibilityCheck.DesignPreview
 import ee.schimke.livery.render.CatalogPreviews
-import ee.schimke.livery.render.PreviewCase
 import ee.schimke.livery.render.RenderSpec
 import ee.schimke.livery.render.TemplateRenderer
 import ee.schimke.livery.render.WearFrames
 import ee.schimke.livery.render.check.Finding
+import ee.schimke.livery.render.check.PlayedBox
+import ee.schimke.livery.render.check.Severity
 import ee.schimke.livery.render.check.TemplateCheck
 import ee.schimke.livery.render.check.TemplateChecks
 import java.io.File
@@ -64,16 +66,28 @@ class ReviewPreviews(
   enum class AnimateMode { Off, Auto, Always }
 
   /**
-   * What [checks] found in each changed design's examples after the change, in the last [render]:
-   * each said once per design, example, container and message, marked when the design drew it there
-   * before too.
+   * What [checks] found in each changed design's examples, in the last [render]: each with its
+   * [FindingStatus] against the same case drawn from the base, and pictures of the errors.
    */
-  val findings: List<ReviewFinding> get() = found.toList()
-  private val found = mutableListOf<ReviewFinding>()
+  val findings: List<ReviewFinding> get() = found.map { it.finding }
+  private val found = mutableListOf<Found>()
 
-  /** The Wear widget cases [checks] couldn't look at in the last [render], on either side. */
+  /** The cases [checks] couldn't look at in the last [render], on either side. */
   val unchecked: List<UncheckedCase> get() = missed.toList()
   private val missed = mutableListOf<UncheckedCase>()
+
+  /** One side of a case: what was found in it, or why it couldn't be drawn. */
+  private class Outcome(
+    val case: ReviewCase,
+    val findings: List<Finding> = emptyList(),
+    val failure: String? = null,
+    /** Its picture's file, drawn when first asked for; null when it can't be. */
+    picture: () -> String? = { null },
+  ) {
+    val picture: String? by lazy(picture)
+  }
+
+  private class Found(var finding: ReviewFinding, val after: Outcome, val before: Outcome?)
 
   fun render(c: CompatibilityCheck.Comparison): List<DesignPreview> {
     out.mkdirs()
@@ -82,6 +96,60 @@ class ReviewPreviews(
     val touched = c.report.templates.filter { it.status != "unchanged" }.map { it.design }.distinct()
     return (touched + drawnDifferently(c.before, c.after).filter { it !in touched }).map { design ->
       preview(design, c.before, c.after, c.kept, c.report.availability[design])
+    }.also { drawErrors() }
+  }
+
+  /**
+   * Records what is in [after], each finding by whether [before], the same case from the base, has
+   * it too. A [before] of null is a case the base doesn't have; [baseline] says whether there is a
+   * base catalog at all.
+   */
+  private fun compare(after: Outcome, before: Outcome?, baseline: Boolean) {
+    val absent = if (baseline) FindingStatus.New else FindingStatus.Unbaselined
+    if (after.failure != null) {
+      val status = if (before == null) absent else if (before.failure != null) FindingStatus.Existing else FindingStatus.New
+      val was = before?.takeIf { it.failure == null }?.picture
+      missed += UncheckedCase(after.case, "after", after.failure, status, was?.let { FindingImages(before = it) })
+      return
+    }
+    if (before?.failure != null) missed += UncheckedCase(before.case, "before", before.failure, FindingStatus.Resolved)
+    val now = numbered(after.findings)
+    val was = numbered(before?.findings.orEmpty())
+    now.forEach { (key, finding) ->
+      val status = if (before == null) absent else if (before.failure != null) FindingStatus.Unbaselined else if (key in was) FindingStatus.Existing else FindingStatus.New
+      found += Found(ReviewFinding(after.case, finding, status), after, before)
+    }
+    was.filterKeys { it !in now }.values.forEach { found += Found(ReviewFinding(after.case, it, FindingStatus.Resolved), after, before) }
+  }
+
+  /**
+   * [findings] by what makes one the same on both sides: its check, severity and text (or its words,
+   * when it is about no text), and a count, so a second row clipped like the first is a new one. Not
+   * where it is or how much is cut, which a change elsewhere in the design moves.
+   */
+  private fun numbered(findings: List<Finding>): Map<List<Any>, Finding> = buildMap {
+    findings.groupBy { listOf(it.check, it.severity, it.node?.text?.text ?: it.message) }
+      .forEach { (key, same) -> same.forEachIndexed { n, finding -> put(key + n, finding) } }
+  }
+
+  /** Pictures for the errors after the change: each issue's first case before any issue's second, at most [MAX_DRAWN] cases. */
+  private fun drawErrors() {
+    val errors = found.filter { it.finding.finding.severity == Severity.Error && it.finding.status != FindingStatus.Resolved }
+    val byFinding = errors.associateByTo(java.util.IdentityHashMap()) { it.finding }
+    val inTurn = ReviewFinding.issues(errors.map { it.finding }).flatMap { it.withIndex() }
+      .sortedWith(compareBy({ it.value.status == FindingStatus.Existing }, { it.index })).map { byFinding.getValue(it.value) }
+    val cases = inTurn.map { it.after }.distinct().take(MAX_DRAWN).toSet()
+    inTurn.filter { it.after in cases }.forEachIndexed { n, f ->
+      val after = f.after.picture ?: return@forEachIndexed
+      val marked = f.finding.finding.node?.let { node ->
+        runCatching {
+          val png = File(out, after).readBytes().toByteString()
+          val name = after.removeSuffix(".after.png") + ".marked-$n.png"
+          File(out, name).writeBytes(markedPicture(png, PlayedBox(node.left, node.top, node.right, node.bottom), density, f.after.case.cornerRadiusDp).toByteArray())
+          name
+        }.getOrNull()
+      }
+      f.finding = f.finding.copy(images = FindingImages(f.before?.takeIf { it.failure == null }?.picture, after, marked))
     }
   }
 
@@ -123,7 +191,11 @@ class ReviewPreviews(
         }
       }
     }
-    if (checks.isNotEmpty()) checkInContainers(design, now.map { it to after!! }, was.map { it to before!! }, kept)
+    if (checks.isNotEmpty() && after != null) undecodable(design, after, before)
+    // The targets of the base's templates that were no document: [documents] leaves them out, and one
+    // the change mends has a base that couldn't be drawn, not none.
+    val brokenBefore = before?.manifest?.templates.orEmpty().filter { it.designId == design && !it.revoked && broken(before!!, it) }.map { it.target }.toSet()
+    if (checks.isNotEmpty()) checkInContainers(design, now.map { it to after!! }, was.map { it to before!! }, brokenBefore, kept, baseline = before != null)
     // A size only the old tree covers (a variant this change removes) still draws its before.
     val chosen = pick(now) ?: pick(was) ?: return DesignPreview(design, "", 0, 0, emptyList(),
       if (size != null) "no template covers ${size.first}×${size.second} dp" else "no template is a Remote Compose document",
@@ -148,7 +220,10 @@ class ReviewPreviews(
       val afterContract = a?.let { (t, output) -> contract(output, t) }
       var animatedUrl: String? = null
       var animatedExample: String? = null
-      val shots = examples.mapIndexed { index, (name, data) ->
+      // An example that fails doesn't keep the rest from being checked: the first failure is thrown
+      // once every one has been.
+      var failed: Throwable? = null
+      val shots = examples.mapIndexedNotNull { index, (name, data) ->
         // Each side binds the example with its own tree's contract: a changed default draws as it was.
         // An example only the new tree has may set inputs the old contract doesn't declare yet: the
         // before side leaves those out, as an app on the old minor would never send them.
@@ -173,8 +248,9 @@ class ReviewPreviews(
           drawn.played?.let { seen[side] = TemplateChecks.run(checks, it) }
           return drawn.png.also { File(out, file(design, name, side)).writeBytes(it.toByteArray()) }
         }
-        val afterImg = draw(a, afterContract, "after")
-        if (index == 0 && animate != AnimateMode.Off && a != null && afterContract != null) {
+        val afterDrawn = runCatching { draw(a, afterContract, "after") }
+        val afterImg = afterDrawn.getOrNull()
+        if (afterDrawn.isSuccess && index == 0 && animate != AnimateMode.Off && a != null && afterContract != null) {
           val (t, output) = a
           val bound = bindings(afterContract)
           val rc = output.files["blobs/${t.sha256}.rc"]?.let { CatalogPreviews.onCanvas(it, t.target, spec) }
@@ -195,10 +271,18 @@ class ReviewPreviews(
         // render it once. A target change can lay it out differently (RenderSpec.inSlot).
         val same = a != null && b != null && a.first.sha256 == b.first.sha256 && beforeContract == afterContract &&
           sameResources(a, b) && spec.inSlot(a.first.target) == spec.inSlot(b.first.target)
-        val beforeImg = if (same) afterImg else draw(b, beforeContract, "before")
-        val wasFindings = (if (same) seen["after"] else seen["before"]).orEmpty().map { it.check to it.message }.toSet()
-        seen["after"].orEmpty().distinctBy { it.check to it.message }.forEach {
-          found += ReviewFinding(design, name, it, before = (it.check to it.message) in wasFindings)
+        val beforeDrawn = if (same) afterDrawn else runCatching { draw(b, beforeContract, "before") }
+        val beforeImg = beforeDrawn.getOrNull()
+        if (checks.isNotEmpty()) {
+          val template = identity(chosen)
+          val case = ReviewCase(listOf(design, template, name).joinToString("/"), design, template, name, w, h)
+          fun outcome(drawn: Result<ByteString?>, side: String): Outcome? =
+            drawn.fold({ png -> png?.let { Outcome(case, seen[side].orEmpty()) { file(design, name, side) } } }, { Outcome(case, failure = reason(it)) })
+          outcome(afterDrawn, "after")?.let { compare(it, outcome(beforeDrawn, if (same) "after" else "before") ?: unreadable(case).takeIf { chosen.target in brokenBefore }, baseline = before != null) }
+        }
+        (afterDrawn.exceptionOrNull() ?: beforeDrawn.exceptionOrNull())?.let {
+          failed = failed ?: it
+          return@mapIndexedNotNull null
         }
         DesignPreview.Shot(
           example = name,
@@ -207,6 +291,7 @@ class ReviewPreviews(
           unchanged = beforeImg != null && afterImg != null && beforeImg == afterImg,
         )
       }
+      failed?.let { throw it }
       DesignPreview(
         design = design,
         target = describe(chosen),
@@ -219,22 +304,44 @@ class ReviewPreviews(
         animated = animatedUrl,
         animatedExample = animatedExample,
       )
-    } catch (e: NotBound) {
-      DesignPreview(design, describe(chosen), w, h, emptyList(), e.message, baseDesign = baseDesign, availability = availability)
     } catch (e: Throwable) {
-      val link = generateSequence(e) { it.cause }.firstOrNull { it is UnsatisfiedLinkError }
-      DesignPreview(design, describe(chosen), w, h, emptyList(),
-        if (link != null) "Skia's native library didn't load on this host (${link.message})" else "${e::class.simpleName}: ${e.message}",
-        baseDesign = baseDesign, availability = availability)
+      DesignPreview(design, describe(chosen), w, h, emptyList(), reason(e), baseDesign = baseDesign, availability = availability)
     }
   }
+
+  /** Why something couldn't be drawn, for a reader. */
+  private fun reason(e: Throwable): String {
+    if (e is NotBound) return e.message
+    val link = generateSequence(e) { it.cause }.firstOrNull { it is UnsatisfiedLinkError }
+    return if (link != null) "Skia's native library didn't load on this host (${link.message})" else "${e::class.simpleName}: ${e.message}"
+  }
+
+  /**
+   * Records each of [design]'s templates in [after] that isn't a document at all: [documents] leaves
+   * it out, so nothing below would say that what the base drew can't be drawn any more.
+   */
+  private fun undecodable(design: String, after: CatalogBuilder.Output, before: CatalogBuilder.Output?) {
+    after.manifest.templates.filter { it.designId == design && !it.revoked && broken(after, it) }.forEach { t ->
+      val template = identity(t)
+      val size = t.target.size
+      val case = ReviewCase(listOf(design, template).joinToString("/"), design, template, "every example", size.minWidthDp ?: size.maxWidthDp ?: 0, size.minHeightDp ?: size.maxHeightDp ?: 0)
+      val old = before?.manifest?.templates?.firstOrNull { it.designId == design && it.target == t.target && !it.revoked }
+      compare(unreadable(case), old?.let { if (broken(before, it)) unreadable(case) else Outcome(case) }, baseline = before != null)
+    }
+  }
+
+  private fun broken(output: CatalogBuilder.Output, t: TemplateEntry) = output.files["blobs/${t.sha256}.rc"]?.let { TemplateInspector.facts(it) } == null
+
+  private fun unreadable(case: ReviewCase) = Outcome(case, failure = "not a Remote Compose document this player can read")
 
   /** Runs [checks] on each of [now]'s Wear templates in every container of its kind, against the one of [was] it replaces. */
   private fun checkInContainers(
     design: String,
     now: List<Pair<TemplateEntry, CatalogBuilder.Output>>,
     was: List<Pair<TemplateEntry, CatalogBuilder.Output>>,
+    brokenBefore: Set<Target>,
     kept: Map<String, Map<String, JsonObject>>,
+    baseline: Boolean,
   ) {
     now.filter { it.first.target.surface == Surfaces.WEAR_WIDGET }.forEach { side ->
       val (t, output) = side
@@ -246,46 +353,57 @@ class ReviewPreviews(
         b.target.surface == t.target.surface && b.target.container == t.target.container && b.target.rcApiLevel == t.target.rcApiLevel
       }.singleOrNull()
       val oldContract = old?.let { (b, o) -> contract(o, b) }
-      val after = inContainers(design, side, contract, examples, "after")
+      // Named for the template the change has, on both sides, so a case keeps its id when the target changes.
+      val name = identity(t)
+      val after = inContainers(design, name, side, contract, examples, "after")
       val same = old != null && old.first.sha256 == t.sha256 && oldContract == contract && sameResources(side, old)
       val before = when {
         same -> after
         old == null || oldContract == null -> emptyMap()
-        else -> inContainers(design, old, oldContract, examples.mapValues { (name, data) -> oldContract.examples[name] ?: data.knownTo(oldContract) }, "before")
+        else -> inContainers(design, name, old, oldContract, examples.mapValues { (name, data) -> oldContract.examples[name] ?: data.knownTo(oldContract) }, "before")
       }
-      after.forEach { (id, checked) ->
-        val seen = before[id]?.second.orEmpty().map { it.check to it.message }.toSet()
-        checked.second.distinctBy { it.check to it.message }.forEach {
-          found += ReviewFinding(design, checked.first.example, it, before = (it.check to it.message) in seen, case = checked.first)
-        }
-      }
+      after.forEach { (id, outcome) -> compare(outcome, before[id] ?: unreadable(outcome.case).takeIf { old == null && t.target in brokenBefore }, baseline) }
     }
   }
 
   /**
    * What [checks] find in one template, by the case's id: the design, its surface and container, the
-   * example, theme, host and text size, so a case is the same one on both sides of the change.
+   * example, theme, host and text size, so a case is the same one on both sides of the change. An
+   * example that doesn't bind is a case of its own, with why.
    */
   private fun inContainers(
     design: String,
+    name: String,
     template: Pair<TemplateEntry, CatalogBuilder.Output>,
     contract: Contract,
     examples: Map<String, JsonObject>,
     side: String,
-  ): Map<String, Pair<PreviewCase, List<Finding>>> {
+  ): Map<String, Outcome> {
     val (t, output) = template
     val rc = output.files["blobs/${t.sha256}.rc"] ?: return emptyMap()
-    val name = listOfNotNull(t.target.surface, t.target.container, "level-${t.target.rcApiLevel}").joinToString(" ")
     val size = CatalogPreviews.drawSize(rc.toByteArray(), t.target) ?: return emptyMap()
     val made = CatalogPreviews.templateCases(design, name, t.target, "blobs/${t.sha256}.rc", size, contract, examples, WearFrames.Review, WearFrames.FontScales)
-    made.problems.forEach { missed += UncheckedCase(design, it.example.orEmpty(), side, it.message) }
+    val unbound = made.problems.map { p ->
+      val example = p.example.orEmpty()
+      Outcome(ReviewCase(listOf(design, name, example).joinToString("/"), design, name, example, size.first, size.second), failure = p.message)
+    }
     val fonts = CatalogFonts.forTemplate(output, t)
     // A theme changes colours, not where anything is: one mode is enough, a watch's own dark one.
-    return made.cases.filter { it.frame != null && (it.dark || t.target.theme == Target.baked(dark = false)) }.mapNotNull { c ->
-      runCatching { CatalogPreviews.check(c, rc, checks, density, CatalogImages(output, Bindings(c.values)), fonts) }
-        .onFailure { missed += UncheckedCase(design, c.example, side, "${it::class.simpleName}: ${it.message}", c) }
-        .getOrNull()?.let { CatalogPreviews.id(c) to (c to it) }
-    }.toMap()
+    val drawn = made.cases.filter { it.frame != null && (it.dark || t.target.theme == Target.baked(dark = false)) }.map { c ->
+      val case = ReviewCase.of(c)
+      val images = CatalogImages(output, Bindings(c.values))
+      runCatching { CatalogPreviews.check(c, rc, checks, density, images, fonts) }.fold(
+        { found ->
+          Outcome(case, found) {
+            runCatching {
+              file(design, listOfNotNull(c.example, c.frame, CatalogPreviews.fontLabel(c.fontScale)).joinToString("-"), side, key = case.id).also { File(out, it).writeBytes(CatalogPreviews.draw(c, rc, density, CatalogImages(output, Bindings(c.values), StandInImages), fonts).png.toByteArray()) }
+            }.getOrNull()
+          }
+        },
+        { Outcome(case, failure = reason(it)) },
+      )
+    }
+    return (unbound + drawn).associateBy { it.case.id }
   }
 
   /**
@@ -300,6 +418,9 @@ class ReviewPreviews(
   internal companion object {
     private const val DEFAULT_W = 360
     private const val DEFAULT_H = 200
+
+    /** The most cases drawn for their errors: a design that breaks everywhere is seen in far fewer. */
+    private const val MAX_DRAWN = 60
 
     /** The example that holds every input at its limit: always drawn, so a cut line shows. */
     const val LONG = "long"
@@ -347,16 +468,20 @@ class ReviewPreviews(
   /**
    * Readable, and unique per design and example: `-` can't separate two names that may hold it
    * (design `a-b` with example `c`, design `a` with example `b-c`), and [safe] folds characters
-   * together, so a short hash of the exact pair follows them.
+   * together, so a short hash of the exact pair (or of [key], which says more) follows them.
    */
-  private fun file(design: String, example: String, side: String, ext: String = "png"): String {
-    val id = "$design\u0000$example".encodeUtf8().sha256().hex().take(8)
+  private fun file(design: String, example: String, side: String, ext: String = "png", key: String = "$design\u0000$example"): String {
+    val id = key.encodeUtf8().sha256().hex().take(8)
     return "${safe(design)}.${safe(example)}.$id.$side.$ext"
   }
 
   private fun url(design: String, example: String, side: String) = imageBase + file(design, example, side)
 
   private fun safe(s: String) = s.replace(Regex("[^A-Za-z0-9._-]"), "_")
+
+  /** [t] among its design's templates: all of its target, since two may differ in any part of it. */
+  private fun identity(t: TemplateEntry): String =
+    (listOf(describe(t), "level-${t.target.rcApiLevel}") + t.target.profiles + listOfNotNull(t.target.theme)).joinToString(" ")
 
   private fun describe(t: TemplateEntry): String = buildString {
     append(t.target.surface)
