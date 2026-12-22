@@ -11,10 +11,12 @@ import androidx.glance.wear.WearWidgetBrush
 import androidx.glance.wear.WearWidgetData
 import androidx.glance.wear.WearWidgetDocument
 import androidx.glance.wear.core.ContainerInfo
+import androidx.glance.wear.core.RendererVersion
 import androidx.glance.wear.core.WearWidgetParams
 import androidx.glance.wear.core.WearWidgetRawContent
 import ee.schimke.composeai.rcplayer.edit.RcDisplay
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
+import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcWireLimits
 import ee.schimke.composeai.rcwidget.RcWearContainerType
 import ee.schimke.composeai.rcwidget.RcWearFrame
@@ -88,7 +90,8 @@ data class WearWidgetSlot(
  * the container's padding, corners and fill from the host, density folded in, the Wear widget
  * profile's rewrites); and its taps become `PendingIntent`s from [tapIntent], one per distinct tap.
  *
- * A template that can't be drawn renders [fallback] instead, which is never nothing.
+ * A template that can't be drawn renders [fallback] instead, which is never nothing, and one the
+ * watch's renderer is too old for renders [rendererUpdateNeeded].
  *
  * Subclass once per container type, and declare a `GlanceWearWidgetService` for each in the
  * manifest with a `wearwidget-provider` descriptor naming that type, as Glance Wear requires.
@@ -113,6 +116,15 @@ abstract class LiveryWearWidget : GlanceWearWidget() {
 
   /** What to draw when no template can be (no blob yet, bad data, a template the host can't play). */
   protected abstract fun fallback(context: Context, slot: WearWidgetSlot, reason: String): WearWidgetData
+
+  /**
+   * What to draw when the watch's renderer is too old for the widget: a line asking to update it.
+   * The renderer comes from the Play Store, so this is for a watch that hasn't updated yet. It is
+   * drawn for a template with operations the renderer doesn't list, and for a [fallback] Glance Wear won't capture for this renderer, which would otherwise crash
+   * the app. An override must keep to the operations every renderer has
+   * (`RendererVersion.SAFE_FALLBACK_SUPPORTED_OPERATIONS`), plain text and boxes among them.
+   */
+  protected open fun rendererUpdateNeeded(context: Context, slot: WearWidgetSlot): WearWidgetData = RendererUpdatePrompt.widget(context, slot.frame)
 
   /**
    * What this host plays: Glance Wear's profile, a baked dark theme (a widget can't take the app's
@@ -173,14 +185,32 @@ abstract class LiveryWearWidget : GlanceWearWidget() {
       throw e
     } catch (e: Exception) {
       Log.w(TAG, "widget ${slot.instanceId}: plan failed", e)
-      return fallback(context, slot, e.message ?: "plan failed")
+      return fallbackData(context, slot, e.message ?: "plan failed")
     }
     // Fetched whether or not the plan found something to draw: an older cached or bundled version
     // may play now while the newer one it skipped is still owed.
     if (cacheOnly.misses > 0) retryAfter(context, params) { cacheOnly.fetchMissed() }
     return when (plan) {
-      is PlanResult.Fallback -> fallback(context, slot, plan.reason)
+      is PlanResult.Fallback -> fallbackData(context, slot, plan.reason)
       is PlanResult.Ready -> TemplateData(slot, plan.plan)
+    }
+  }
+
+  /** The app's [fallback], or [rendererUpdateNeeded] when the watch's renderer is too old for that as well. */
+  private fun fallbackData(context: Context, slot: WearWidgetSlot, reason: String): WearWidgetData {
+    val data = fallback(context, slot, reason)
+    return object : WearWidgetData {
+      override suspend fun captureRawContent(context: Context, params: WearWidgetParams, isPreview: Boolean): WearWidgetRawContent = try {
+        data.captureRawContent(context, params, isPreview)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        // Glance Wear throws for an operation the renderer doesn't list. If the newest renderer's
+        // list is no help, the fallback itself is at fault, and the app should hear of it.
+        if (runCatching { data.captureRawContent(context, params.withRenderer(RendererVersion.MAX_RENDERER_VERSION), isPreview) }.isFailure) throw e
+        Log.w(TAG, "widget ${slot.instanceId}: the renderer is too old for the fallback", e)
+        rendererUpdateNeeded(context, slot).captureRawContent(context, params, isPreview)
+      }
     }
   }
 
@@ -196,6 +226,7 @@ abstract class LiveryWearWidget : GlanceWearWidget() {
       val header = RcDocumentCodec.decode(empty.rcDocument, RcWireLimits()).header
       val resources = context.resources
       val display = RcDisplay(resources.displayMetrics.density, resources.configuration.fontScale)
+      var rendererTooOld = false
       suspend fun instantiate(p: RenderPlan): InstantiateResult {
         val images = CachedImages(images(context))
         val r = images.instantiator.instantiateForWear(
@@ -204,10 +235,13 @@ abstract class LiveryWearWidget : GlanceWearWidget() {
         )
         // An image not on the watch yet: fetch it after this render, then draw the template.
         if (r is InstantiateResult.Failed && !isPreview && images.misses.isNotEmpty()) retryAfter(context, params) { images.fetchMissed() }
-        return r
+        val unlisted = (r as? InstantiateResult.Ok)?.let { unlisted(it, params.rendererVersion) }.orEmpty()
+        rendererTooOld = unlisted.isNotEmpty()
+        return if (rendererTooOld) InstantiateResult.Failed("the watch's renderer ${params.rendererVersion.let { "${it.major}.${it.minor}.${it.revision}" }} lacks operations $unlisted") else r
       }
       var result = instantiate(plan)
       var drawn = plan
+      val planTooOld = rendererTooOld
       // A design the app chose that can't be drawn falls back to the automatic design, never to
       // nothing. A decision's or feed item's template stays exact.
       if (result is InstantiateResult.Failed && plan.decision == null && plan.feedItem == null && slot.namedDesign) {
@@ -221,7 +255,8 @@ abstract class LiveryWearWidget : GlanceWearWidget() {
         is InstantiateResult.Failed -> {
           Log.w(TAG, "widget ${slot.instanceId}: ${result.reason}")
           events.emit(event(TemplateEvent.Type.Fallback, result.reason))
-          return fallback(context, slot, result.reason).captureRawContent(context, params, isPreview)
+          val instead = if (planTooOld) rendererUpdateNeeded(context, slot) else fallbackData(context, slot, result.reason)
+          return instead.captureRawContent(context, params, isPreview)
         }
         is InstantiateResult.Ok -> withTextImages(context, params, result, drawn, display)
       }
@@ -278,6 +313,18 @@ abstract class LiveryWearWidget : GlanceWearWidget() {
 
     /** A template, before instantiation: room for a branch per state. */
     const val DEFAULT_TEMPLATE_MAX_BYTES: Long = 500_000
+
+    /**
+     * What a renderer plays without listing it. Core text: the renderer Wear OS 7 shipped with
+     * (1.6.1), which lists nothing, draws it (seen on an emulator).
+     */
+    private val UNLISTED_BUT_PLAYED = setOf(RcOpcodes.CORE_TEXT)
+
+    /** The operations of [document] that [renderer] would refuse, and draw nothing for. An empty list is no limit, as Glance Wear takes it. */
+    private fun unlisted(document: InstantiateResult.Ok, renderer: RendererVersion): List<Int> =
+      if (renderer.supportedOperations.isEmpty()) emptyList() else RcDocumentCodec.decode(document.bytes.toByteArray(), RcWireLimits()).operations.map { it.opcode }.distinct()
+        .filter { it !in renderer.supportedOperations && it !in UNLISTED_BUT_PLAYED }
+
     private const val TAG = "LiveryWearWidget"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -289,6 +336,10 @@ abstract class LiveryWearWidget : GlanceWearWidget() {
      * a canvas already and a tile is widened twice.
      */
     fun canvasOf(params: WearWidgetParams): RcWearFrame = frameOf(params.onCanvas())
+
+    private fun WearWidgetParams.withRenderer(renderer: RendererVersion) = WearWidgetParams(
+      instanceId, containerType, widthDp, heightDp, horizontalPaddingDp, verticalPaddingDp, cornerRadiusDp, renderer,
+    )
 
     /** The one place a reported size becomes the canvas's; [this] when they are the same. */
     private fun WearWidgetParams.onCanvas(): WearWidgetParams {

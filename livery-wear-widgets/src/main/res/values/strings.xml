@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- Shown in place of a widget the watch's renderer is too old for. The app is called "ProtoLayout Renderer" in the Play Store. -->
+  <string name="livery_wear_update_title">Update needed</string>
+  <string name="livery_wear_update_text">Update ProtoLayout Renderer in the Play Store</string>
+</resources>

@@ -31,6 +31,8 @@ dependencies {
   implementation(libs.rc.player.edit)
   implementation(libs.rc.player.protocol)
   implementation(libs.kotlinx.coroutines.core)
+  // The prompt to update an old renderer is written on the watch.
+  implementation(libs.compose.remote.creation.compose)
 
   testImplementation(kotlin("test-junit"))
   testImplementation(libs.robolectric)
@@ -40,7 +42,6 @@ dependencies {
   testImplementation(libs.compose.remote.player.compose)
   testImplementation(libs.cmp.foundation)
   testImplementation(libs.androidx.activity.compose)
-  testImplementation(libs.compose.remote.creation.compose)
 }
 
 // The tests read the built sample catalogs (their captured designs are build output).
