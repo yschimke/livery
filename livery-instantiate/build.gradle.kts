@@ -25,6 +25,8 @@ kotlin {
       api(project(":livery-client"))
       api(project.dependencies.platform(libs.rc.players.bom))
       implementation(libs.rc.player.edit)
+      // RcTextRasterizer, in WidgetTextImages' API: an app passes the player's own.
+      api(libs.rc.player.runtime)
       // rc-players' widget documents: baking, profile adaptation, Wear frames.
       api(libs.rc.widget.core)
       implementation(libs.rc.player.protocol)

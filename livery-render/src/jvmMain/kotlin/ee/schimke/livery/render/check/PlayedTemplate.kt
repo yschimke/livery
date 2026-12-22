@@ -37,7 +37,8 @@ data class PlayedTemplate(
      * The nodes of [owners] (a scene's semantics, unmerged: each text its own node) at [density].
      * A node with no area was laid out but not drawn (hidden, or squeezed to nothing), so it isn't
      * one, except a text laid out with a size whose parents clip all of it: a label that a box cut
-     * off entirely, with nothing of it left to see.
+     * off entirely, with nothing of it left to see. Nor is a node that was measured and not placed:
+     * the player's trial layouts, still there after a first frame.
      */
     fun of(owners: Collection<SemanticsOwner>, widthDp: Int, heightDp: Int, density: Float): PlayedTemplate = of(owners, widthDp, heightDp, density, emptyMap())
 
@@ -47,6 +48,7 @@ data class PlayedTemplate(
         widthDp,
         heightDp,
         owners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
+          .filter { it.layoutInfo.isPlaced }
           .filter { it.boundsInRoot.width > 0f && it.boundsInRoot.height > 0f || it.clippedAway() }
           .map { it.played(density, placed) },
       )

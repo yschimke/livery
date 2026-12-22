@@ -7,7 +7,7 @@ order: 15
 instantiates the template for that container on that watch and turns its taps into your
 `PendingIntent`s.
 
-Built on Glance Wear (`androidx.glance.wear` 1.0.0-alpha21) and rc-players' `rc-widget-core` Wear
+Built on Glance Wear (`androidx.glance.wear` 1.0.0-alpha25) and rc-players' `rc-widget-core` Wear
 frames. Module: `livery-wear-widgets`.
 
 ## How it fits
@@ -15,8 +15,8 @@ frames. Module: `livery-wear-widgets`.
 A Wear widget host can't receive pushed values or load anything, so each time the host asks for a
 render the widget:
 
-1. asks you for a plan for the widget's container (`WearWidgetSlot`: its type, size, padding and
-   corner radius as the host reports them);
+1. asks you for a plan for the widget's container (`WearWidgetSlot`: its type, padding and corner
+   radius as the host reports them, and the size of the canvas the host draws the document over);
 2. writes the values and images into the template (`livery-instantiate`). Renders never wait on
    the network: a template or image that isn't on the watch yet draws your fallback, is fetched in the
    background, and the widget is asked to render again;
@@ -25,6 +25,15 @@ render the widget:
    the Wear widget player can't read is rewritten (rc-players' `RcWearTemplates.instantiate`);
 4. turns each distinct tap into a `PendingIntent` you build, since that is the only action the host
    runs.
+
+### The canvas
+
+A Small or Large container's canvas is the size the host reports, its padding inside it. API 37's
+compatibility tile reports the rectangle *inside* its padding and draws the document over the whole
+tile: 165.6 × 114.2272 dp with 8 dp a side is drawn over 181.6 × 130.2272 dp. `LiveryWearWidget`
+widens it once, in one place, and plans, lays out and captures at that size, your fallback included.
+Don't widen `slot.frame` yourself. `LiveryWearWidget.canvasOf(params)` is the same size for code of
+your own that has the host's params, and `frameOf(params)` is what the host reported.
 
 ## 1. Publish Wear templates
 
@@ -84,6 +93,22 @@ Declare each service in the manifest with `androidx.glance.wear.action.BIND_WIDG
 `wearwidget-provider` descriptor that names its container type. Glance Wear's picker offers one
 container type per service.
 
+### Text in the catalog's own fonts
+
+A watch draws text with the fonts it has. Return `WidgetTextImages` from `textImages` to draw static
+text as images once the values are written in:
+
+```kotlin
+override suspend fun textImages(context: Context, slot: WearWidgetSlot, plan: RenderPlan) =
+  WidgetTextImages(RcComposeTextRasterizer(context, resources.typefaces(plan.template)))
+```
+
+By default that is text whose style names a font of the catalog's; pass `select` to choose by the
+resolved style (family, size, weight, the text itself). Text that changes as the document plays stays
+text, taps, extras and the widget's title stay as they were, and a screen reader still has the words.
+A font that isn't on the watch, or images that would take the document past `documentMaxBytes`,
+leave the text to the watch.
+
 ## 3. Make sure the template is on the watch
 
 Rendering never waits on the network, so the blob must already be in the watch's repository when
@@ -112,4 +137,6 @@ the host asks:
 - [ ] `triggerUpdateAll` after a tap or a data change.
 
 > Not yet verified on a watch in CI. The document pipeline is covered by `livery-instantiate`'s
-> tests against a real tile document.
+> tests against a real tile document, and `livery-wear-widgets`' tests capture a widget through Glance
+> Wear and check that its text is on the first draw of AndroidX's Compose player. That player is told
+> which operations to accept, so those tests don't show what a watch's own renderer accepts.

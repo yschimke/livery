@@ -10,6 +10,7 @@ import androidx.glance.wear.GlanceWearWidget
 import androidx.glance.wear.WearWidgetBrush
 import androidx.glance.wear.WearWidgetData
 import androidx.glance.wear.WearWidgetDocument
+import androidx.glance.wear.core.ContainerInfo
 import androidx.glance.wear.core.WearWidgetParams
 import androidx.glance.wear.core.WearWidgetRawContent
 import ee.schimke.composeai.rcplayer.edit.RcDisplay
@@ -26,6 +27,8 @@ import ee.schimke.livery.client.ImageResolver
 import ee.schimke.livery.instantiate.CachedImages
 import ee.schimke.livery.instantiate.InstantiateResult
 import ee.schimke.livery.instantiate.WidgetTap
+import ee.schimke.livery.instantiate.WidgetTextImages
+import ee.schimke.livery.instantiate.withTextImages
 import ee.schimke.livery.protocol.PlayerCapabilities
 import ee.schimke.livery.protocol.Surfaces
 import ee.schimke.livery.protocol.Target
@@ -39,7 +42,11 @@ import kotlinx.coroutines.withContext
 
 /**
  * A widget's container on this watch, and the query its template is chosen with: the container
- * type is the template's `wear:small` / `wear:large` target, its content size the size it fits.
+ * type is the template's `wear:small` / `wear:large` target, its size the size it fits.
+ *
+ * [frame] is the canvas the host draws the document over ([LiveryWearWidget.canvasOf]), the one
+ * size the template is chosen for, laid out at and captured with. It is what the host reported,
+ * except in API 37's compatibility tile.
  */
 data class WearWidgetSlot(
   val instanceId: Int,
@@ -125,9 +132,36 @@ abstract class LiveryWearWidget : GlanceWearWidget() {
   /** The container's fill for this widget (a state tint), or null for the template's own. */
   protected open fun containerArgb(context: Context, slot: WearWidgetSlot): Int? = null
 
+  /**
+   * Static text to draw as images once the values are written in, for what the watch's text
+   * renderer can't show: a catalog's own font, by default. Null, as here, leaves every text to the watch.
+   *
+   * ```
+   * override suspend fun textImages(context: Context, slot: WearWidgetSlot, plan: RenderPlan) =
+   *   WidgetTextImages(RcComposeTextRasterizer(context, resources.typefaces(plan.template)))
+   * ```
+   *
+   * Runs as [plan] does, without waiting on the network: a font not on the watch yet is fetched
+   * after this render. A text whose font can't be had stays text, and so does all of it when the
+   * result would pass [documentMaxBytes] or this throws.
+   */
+  protected open suspend fun textImages(context: Context, slot: WearWidgetSlot, plan: RenderPlan): WidgetTextImages? = null
+
   protected open val events: EventSink = EventSink { }
 
   override suspend fun provideWidgetData(context: Context, params: WearWidgetParams): WearWidgetData {
+    val canvas = params.onCanvas()
+    val data = provideOnCanvas(context, canvas)
+    if (canvas === params) return data
+    // Glance Wear captures with the params the host sent; what was planned for the canvas, the
+    // app's fallback too, is captured at the canvas.
+    return object : WearWidgetData {
+      override suspend fun captureRawContent(context: Context, params: WearWidgetParams, isPreview: Boolean): WearWidgetRawContent =
+        data.captureRawContent(context, canvas, isPreview)
+    }
+  }
+
+  private suspend fun provideOnCanvas(context: Context, params: WearWidgetParams): WearWidgetData {
     val frame = frameOf(params)
     val slot = WearWidgetSlot(params.instanceId.id, frame, capabilities(context, WearWidgetSlot.containerOf(frame.type)))
     // Planning downloads nothing here (CacheOnly): a template not on the watch yet is fetched
@@ -173,13 +207,14 @@ abstract class LiveryWearWidget : GlanceWearWidget() {
         return r
       }
       var result = instantiate(plan)
+      var drawn = plan
       // A design the app chose that can't be drawn falls back to the automatic design, never to
       // nothing. A decision's or feed item's template stays exact.
       if (result is InstantiateResult.Failed && plan.decision == null && plan.feedItem == null && slot.namedDesign) {
         val automatic = runCatching { withContext(CacheOnly()) { plan(context, slot.copy(automaticOnly = true)) } }.getOrNull()
         if (automatic is PlanResult.Ready) {
           val retried = instantiate(automatic.plan)
-          if (retried is InstantiateResult.Ok) result = retried
+          if (retried is InstantiateResult.Ok) { result = retried; drawn = automatic.plan }
         }
       }
       val ok = when (result) {
@@ -188,7 +223,7 @@ abstract class LiveryWearWidget : GlanceWearWidget() {
           events.emit(event(TemplateEvent.Type.Fallback, result.reason))
           return fallback(context, slot, result.reason).captureRawContent(context, params, isPreview)
         }
-        is InstantiateResult.Ok -> result
+        is InstantiateResult.Ok -> withTextImages(context, params, result, drawn, display)
       }
       val extras = Bundle(empty.extras)
       if (ok.taps.isNotEmpty()) {
@@ -199,6 +234,19 @@ abstract class LiveryWearWidget : GlanceWearWidget() {
       // No Impression: handing the host a document isn't drawing it, and the host doesn't say
       // when the widget is on screen (PROTOCOL.md §8).
       return WearWidgetRawContent(ok.bytes.toByteArray(), extras, empty.widgetTitle)
+    }
+
+    /** [ok] with the texts [textImages] asks for drawn, or [ok] itself. */
+    private suspend fun withTextImages(context: Context, params: WearWidgetParams, ok: InstantiateResult.Ok, plan: RenderPlan, display: RcDisplay): InstantiateResult.Ok = try {
+      val cacheOnly = CacheOnly()
+      val texts = withContext(cacheOnly) { textImages(context, slot, plan) }
+      if (cacheOnly.misses > 0) retryAfter(context, params) { cacheOnly.fetchMissed() }
+      if (texts == null) ok else withContext(Dispatchers.Default) { ok.withTextImages(texts, slot.frame, display, documentMaxBytes) }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Log.w(TAG, "widget ${slot.instanceId}: its text stays text", e)
+      ok
     }
 
     private fun event(type: TemplateEvent.Type, detail: String?) = TemplateEvent(
@@ -233,7 +281,26 @@ abstract class LiveryWearWidget : GlanceWearWidget() {
     private const val TAG = "LiveryWearWidget"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    /** The host's frame for [params], as rc-widget-core reads it. */
+    /**
+     * The canvas the host draws [params]' document over. A widget container's is what it reports,
+     * its padding inside it. API 37's compatibility tile reports the rectangle inside the padding
+     * and paints the document over the whole tile: seen on a 240 dp round watch as 165.6 × 114.2272 dp
+     * with 8 dp a side, drawn over 181.6 × 130.2272 dp. [params] are the host's own: give this
+     * a canvas already and a tile is widened twice.
+     */
+    fun canvasOf(params: WearWidgetParams): RcWearFrame = frameOf(params.onCanvas())
+
+    /** The one place a reported size becomes the canvas's; [this] when they are the same. */
+    private fun WearWidgetParams.onCanvas(): WearWidgetParams {
+      if (containerType != ContainerInfo.CONTAINER_TYPE_TILE_COMPAT) return this
+      val reported = frameOf(this)
+      return WearWidgetParams(
+        instanceId, containerType, reported.outerWidthDp, reported.outerHeightDp,
+        horizontalPaddingDp, verticalPaddingDp, cornerRadiusDp, rendererVersion,
+      )
+    }
+
+    /** The host's frame for [params], as it reports it and rc-widget-core reads it; [canvasOf] is what it draws over. */
     fun frameOf(params: WearWidgetParams): RcWearFrame = RcWearFrame(
       type = RcWearContainerType.ofGlance(params.containerType) ?: RcWearContainerType.LARGE,
       widthDp = params.widthDp,
