@@ -51,14 +51,14 @@
 <p><strong>In one line:</strong> subclass <code>LiveryWearWidget</code>, return a plan for the widget's container, and Livery
 instantiates the template for that container on that watch and turns its taps into your
 <code>PendingIntent</code>s.</p>
-<p>Built on Glance Wear (<code>androidx.glance.wear</code> 1.0.0-alpha21) and rc-players' <code>rc-widget-core</code> Wear
+<p>Built on Glance Wear (<code>androidx.glance.wear</code> 1.0.0-alpha25) and rc-players' <code>rc-widget-core</code> Wear
 frames. Module: <code>livery-wear-widgets</code>.</p>
 <h2 id="how-it-fits">How it fits<a class="headerlink" href="#how-it-fits" title="Permanent link">#</a></h2>
 <p>A Wear widget host can't receive pushed values or load anything, so each time the host asks for a
 render the widget:</p>
 <ol>
-<li>asks you for a plan for the widget's container (<code>WearWidgetSlot</code>: its type, size, padding and
-   corner radius as the host reports them);</li>
+<li>asks you for a plan for the widget's container (<code>WearWidgetSlot</code>: its type, padding and corner
+   radius as the host reports them, and the size of the canvas the host draws the document over);</li>
 <li>writes the values and images into the template (<code>livery-instantiate</code>). Renders never wait on
    the network: a template or image that isn't on the watch yet draws your fallback, is fetched in the
    background, and the widget is asked to render again;</li>
@@ -68,6 +68,13 @@ render the widget:</p>
 <li>turns each distinct tap into a <code>PendingIntent</code> you build, since that is the only action the host
    runs.</li>
 </ol>
+<h3 id="the-canvas">The canvas<a class="headerlink" href="#the-canvas" title="Permanent link">#</a></h3>
+<p>A Small or Large container's canvas is the size the host reports, its padding inside it. API 37's
+compatibility tile reports the rectangle <em>inside</em> its padding and draws the document over the whole
+tile: 165.6 × 114.2272 dp with 8 dp a side is drawn over 181.6 × 130.2272 dp. <code>LiveryWearWidget</code>
+widens it once, in one place, and plans, lays out and captures at that size, your fallback included.
+Don't widen <code>slot.frame</code> yourself. <code>LiveryWearWidget.canvasOf(params)</code> is the same size for code of
+your own that has the host's params, and <code>frameOf(params)</code> is what the host reported.</p>
 <h2 id="1-publish-wear-templates">1. Publish Wear templates<a class="headerlink" href="#1-publish-wear-templates" title="Permanent link">#</a></h2>
 <p>One template per container type, with a baked dark theme:</p>
 <pre><code class="language-json">{ &quot;target&quot;: { &quot;surface&quot;: &quot;wear-widget&quot;, &quot;rcApiLevel&quot;: 7, &quot;profiles&quot;: [&quot;glance-wear&quot;],
@@ -115,6 +122,17 @@ show the new state.</p>
 <p>Declare each service in the manifest with <code>androidx.glance.wear.action.BIND_WIDGET_PROVIDER</code> and a
 <code>wearwidget-provider</code> descriptor that names its container type. Glance Wear's picker offers one
 container type per service.</p>
+<h3 id="text-in-the-catalogs-own-fonts">Text in the catalog's own fonts<a class="headerlink" href="#text-in-the-catalogs-own-fonts" title="Permanent link">#</a></h3>
+<p>A watch draws text with the fonts it has. Return <code>WidgetTextImages</code> from <code>textImages</code> to draw static
+text as images once the values are written in:</p>
+<pre><code class="language-kotlin">override suspend fun textImages(context: Context, slot: WearWidgetSlot, plan: RenderPlan) =
+  WidgetTextImages(RcComposeTextRasterizer(context, resources.typefaces(plan.template)))
+</code></pre>
+<p>By default that is text whose style names a font of the catalog's; pass <code>select</code> to choose by the
+resolved style (family, size, weight, the text itself). Text that changes as the document plays stays
+text, taps, extras and the widget's title stay as they were, and a screen reader still has the words.
+A font that isn't on the watch, or images that would take the document past <code>documentMaxBytes</code>,
+leave the text to the watch.</p>
 <h2 id="3-make-sure-the-template-is-on-the-watch">3. Make sure the template is on the watch<a class="headerlink" href="#3-make-sure-the-template-is-on-the-watch" title="Permanent link">#</a></h2>
 <p>Rendering never waits on the network, so the blob must already be in the watch's repository when
 the host asks:</p>
@@ -142,7 +160,9 @@ the host asks:</p>
 </ul>
 <blockquote>
 <p>Not yet verified on a watch in CI. The document pipeline is covered by <code>livery-instantiate</code>'s
-tests against a real tile document.</p>
+tests against a real tile document, and <code>livery-wear-widgets</code>' tests capture a widget through Glance
+Wear and check that its text is on the first draw of AndroidX's Compose player. That player is told
+which operations to accept, so those tests don't show what a watch's own renderer accepts.</p>
 </blockquote>
     <p class="edit"><a href="https://github.com/yschimke/livery/blob/main/site/pages/use-cases/wear-widgets.md">Edit this page</a></p>
   </main>
