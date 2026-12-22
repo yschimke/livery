@@ -9,6 +9,7 @@ import androidx.compose.remote.creation.compose.layout.RemoteColumn
 import androidx.compose.remote.creation.compose.layout.RemoteText
 import androidx.compose.remote.creation.compose.modifier.RemoteModifier
 import androidx.compose.remote.creation.compose.modifier.fillMaxSize
+import androidx.compose.remote.creation.compose.modifier.fillMaxWidth
 import androidx.compose.remote.creation.compose.state.rc
 import androidx.compose.remote.creation.compose.state.rs
 import androidx.compose.remote.creation.compose.state.rsp
@@ -41,7 +42,8 @@ internal object RendererUpdatePrompt {
         horizontalAlignment = RemoteAlignment.CenterHorizontally,
       ) {
         if (heading) RemoteText(title.rs, color = WARNING.rc, fontSize = 14.rsp, fontWeight = RemoteFontWeight.Bold, textAlign = RemoteTextAlign.Center, maxLines = 1)
-        RemoteText(text.rs, color = (if (heading) Color.White else WARNING).rc, fontSize = 12.rsp, textAlign = RemoteTextAlign.Center)
+        // The width is filled because the older renderer (1.6.1) cuts the right edge off wrapped text that isn't.
+        RemoteText(text.rs, modifier = RemoteModifier.fillMaxWidth(), color = (if (heading) Color.White else WARNING).rc, fontSize = 12.rsp, textAlign = RemoteTextAlign.Center)
       }
     }
   }
