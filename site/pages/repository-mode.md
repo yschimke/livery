@@ -99,7 +99,8 @@ jobs:
 | `comment-unchanged` | review | comment even when the pull request changes nothing the report covers (no contract, template, design, theme, experiment, season or placement rule, and no problem); default `false`, so such a pull request gets no comment, though one an earlier push left is still updated |
 | `previews` | review | draw each changed design before and after with its contract's examples; default `false`. Needs `contents: write` (below) |
 | `preview-size` | review | draw the templates covering this size, `<w>x<h>` in dp; default each design's largest |
-| `checks` | review | optional checks on what each changed design draws, comma separated (`text-fit`, `curved-edge`, or `all`); default none. Needs `previews`. Report only (see [Checks](#checks)) |
+| `checks` | review | optional checks on what each changed design draws, comma separated (`text-fit`, `curved-edge`, or `all`); default none. Needs `previews`. Report only, unless `fail-on` is set (see [Checks](#checks)) |
+| `fail-on` | review | what the checks find that fails the review: `new-errors`, for an error the base doesn't have; default nothing. Needs `checks` (see [Checks](#checks)) |
 | `channel` | review | when the pull request changes the catalog, build it, unsigned, and publish it on the preview branch so an app can draw it before it merges; default `false`. Needs `contents: write` (below) |
 | `key-id` | publish | the key id apps trust |
 | `tag` | publish | a rolling release tag (below); empty for a new `catalog-<run>` release marked latest |
@@ -299,10 +300,10 @@ artifact has them. Delete the branches of closed pull requests whenever you like
 ### Checks
 
 `checks` looks at what the previews draw, as the player laid it out (each text's lines, whether it
-ended in "…", whether its box cut it), and adds a **Checks** section to the comment: what each
-check found, per design and example, with a finding the design drew before the change too marked
-`(before too)`, so a reviewer sees what the change brings. Checks are optional and report only:
-they never fail the review.
+ended in "…", whether its box cut it), and adds a **Checks** section to the comment: one row for
+each issue, new ones first, with the first example that shows it, how many more cases do, and a
+picture of each error with where it is marked. Checks are optional, and report only unless you set
+`fail-on` ([below](#failing-on-new-errors)).
 
 ```yaml
     with: { source: catalog, livery-version: 0.3.0, previews: true, checks: text-fit }
@@ -320,14 +321,51 @@ A changed design's Wear widgets, Small and Large, are also checked in every cont
 give them, at 100% and 130% text, with the same examples: squircle (`pixel`, `pixel-204dp`), round
 (`galaxy`, `galaxy-216dp`), the squircle with deeper insets that Glance Wear reports from
 1.0.0-alpha25 (`compact`, `compact-204dp`), `rectangle`, and Large in API 37's compatibility tile
-(`tile`). The comment names the containers each finding is in, and compares each with the same
-container before the change. A case that couldn't be drawn is listed under **Not checked**.
+(`tile`). The comment names the container each issue is first seen in, and each case is compared
+with the same one before the change. A case that couldn't be drawn is listed under **Not checked**.
 
 The data is the contract's examples, so give each field's limit an example: a "long" one at
 `maxLength` is the text a design promises to show. `all` runs every check, including ones added in
 later releases. `livery review --check <ids>` runs them locally, and the catalog previews
 (`livery-render`'s `CatalogPreviews`, `--check <ids>`) check every template, example and mode, and draw Wear widgets in
 all of those containers.
+
+#### What the change brings
+
+Each finding has a status, from the same case (design, template, example, container and text size)
+drawn from the base:
+
+| Status | |
+|---|---|
+| `new` | the base draws the case without it, or has no such case |
+| `existing` | the base has it too: marked `(before too)` |
+| `resolved` | only the base has it: counted in the comment |
+| `unbaselined` | there is nothing to compare with, since the base has no catalog that builds or couldn't draw this case: marked `(no baseline)` |
+
+A finding is the same one on both sides when the same check says it, as severely, of the same text,
+so text that is merely cut somewhere else isn't new, while an ellipsis that becomes a clipped line
+is. A case that can't be drawn counts as an error of its own, with the same statuses.
+
+The comment links to every case, in `checks.md` beside the images. `findings.json`, there too, has
+them for other tools: each with its `check` (`render` for a case that couldn't be drawn),
+`severity`, `status`, `message`, `case` (its `id`, design, template, example, container and size),
+`bounds` in dp and, for the errors, the `images` that show it: `before`, `after` and `marked`, the
+part around it. Pictures are drawn for up to 60 cases, each issue's first before any issue's second.
+
+#### Failing on new errors
+
+```yaml
+    with: { source: catalog, livery-version: <version>, previews: true, checks: all, fail-on: new-errors }
+```
+
+`fail-on: new-errors` fails the review when the change brings an error, or a case that no longer
+draws. A warning never fails it, nor does an error that is `existing` or `unbaselined`, so a catalog
+with errors of its own can turn it on and mend them later. The report, the images and
+`findings.json` are kept either way: a pull request from a fork, or any whose token can't write, has
+them in the run's summary and its `livery-previews` artifact.
+
+`livery review --check <ids> --fail-on new-errors` does the same locally: it exits 2 for new errors
+in a compatible change, and 1 for a change that isn't compatible.
 
 ### Trying a pull request in the app
 
@@ -467,7 +505,7 @@ against their published SHA-1, into `LIVERY_CACHE` (default `~/.cache/livery`).
 | Tool | |
 |---|---|
 | `livery check <src> --against origin/main --inspect` | the review report in a terminal; `--markdown` for a comment, `--json` for other tools; `--deny-new-features` fails when a template gains a risky feature |
-| `livery review <src> --against origin/main --previews <dir>` | the markdown report with pictures: each changed design drawn with its contract's examples, before and after, as PNGs in `<dir>` (`--image-base <url>` for where they will be served, `--size <w>x<h>` to choose the template, `--check <ids>` for [checks](#checks)) |
+| `livery review <src> --against origin/main --previews <dir>` | the markdown report with pictures: each changed design drawn with its contract's examples, before and after, as PNGs in `<dir>` (`--image-base <url>` for where they will be served, `--size <w>x<h>` to choose the template, `--check <ids>` for [checks](#checks) and `--fail-on new-errors` to exit 2 on the errors a change brings) |
 | `livery build <src> <out> --inspect` | everything the publish would refuse |
 | `livery keep-examples <src> --against origin/main` | keeps the example data the base had that the tree no longer has (above) |
 | `livery play <template.rc> --contract <c> --example <e> --surface launcher-widget [--as-is]` | one template, played as this release plays it: a PNG, and exit 1 on a crash (above) |

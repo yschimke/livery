@@ -561,7 +561,7 @@ object CatalogPreviews {
   }
 
   /** Every image is the same neutral placeholder: a preview never touches the network. */
-  private object PlaceholderImages : RcImageLoader {
+  object PlaceholderImages : RcImageLoader {
     private val placeholder by lazy {
       ImageBitmap(160, 160).also { bitmap ->
         Canvas(bitmap).apply {
