@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.42.0](https://github.com/yschimke/livery/compare/v0.41.0...v0.42.0) (2026-12-22)
+
+
+### Features
+
+* **review:** check Wear widgets in every watch container and at curved edges ([#295](https://github.com/yschimke/livery/issues/295)) ([74998d8](https://github.com/yschimke/livery/commit/74998d8a5d1db9294bfccd29fe3eca54b4d1f3ba))
+* **review:** draw and check translations, and smoke test a widget on Wear emulators ([#299](https://github.com/yschimke/livery/issues/299)) ([eaf939b](https://github.com/yschimke/livery/commit/eaf939b5a8010bebf62a0ebf94f6e73e2cd6de1e))
+* **review:** make check findings actionable, and optionally fail on new errors ([#297](https://github.com/yschimke/livery/issues/297)) ([ef4fe51](https://github.com/yschimke/livery/commit/ef4fe51a12751c33a88ac1b761af44630f5b3881))
+* **wear:** ask to update the watch's renderer when it is too old for a widget ([#300](https://github.com/yschimke/livery/issues/300)) ([5d8f9da](https://github.com/yschimke/livery/commit/5d8f9da3a2d0ddeba7747f8a3a488024980a54b3))
+* **wear:** capture a widget at the canvas its host draws, and check its first draw ([#298](https://github.com/yschimke/livery/issues/298)) ([bb70793](https://github.com/yschimke/livery/commit/bb70793b92718ad8b3762f10029b9ad3b948f4fa))
+
 ## [0.41.0](https://github.com/yschimke/livery/compare/v0.40.0...v0.41.0) (2026-12-21)
 
 
