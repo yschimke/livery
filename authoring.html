@@ -339,7 +339,9 @@ capture) with nothing written by hand. What the tree already says decides what i
 <li><strong>Wear widgets</strong> are also drawn in each watch host's container of their kind (<code>wear:small</code> or
   <code>wear:large</code>): its size, with the <code>wear.container.*</code> padding and corner radius the watch writes
   in. The hosts are rc-widget's <code>RcWearHost.All</code> (a Pixel Watch's squircle and a Galaxy Watch's
-  round container) unless <code>CatalogPreviews.render</code> is given others.</li>
+  round container) unless <code>CatalogPreviews.render</code> is given others: <code>WearFrames.Review</code> is every
+  container the review's <a href="repository-mode.html#checks">checks</a> use, and <code>fontScales</code> adds larger text
+  (<code>dark/galaxy/font-130.png</code>).</li>
 <li><strong>Background</strong>: the scheme's or theme pack's surface, else the mode's (black on a watch).</li>
 <li><strong>Fonts</strong> from <code>fonts/fonts.json</code>, and one placeholder for every image: no network.</li>
 </ul>
