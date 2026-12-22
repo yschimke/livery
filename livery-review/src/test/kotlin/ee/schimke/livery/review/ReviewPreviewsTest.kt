@@ -386,6 +386,14 @@ class ReviewPreviewsTest {
     assertEquals(listOf(FindingStatus.Unbaselined), failures(broken, temp("empty")).map { it.status })
   }
 
+  /** A mended template has a base, which couldn't be drawn: what is wrong with it now may not be new. */
+  @Test fun whatAMendedTemplateHasIsUnbaselined() {
+    val broken = justRows().also { File(it, "designs/rows/wear-large.rc").writeText("not a document") }
+    val mended = wearReview(justRows("rows-edge"), broken)
+    assertTrue(mended.errors().isNotEmpty() && mended.errors().all { it.status == FindingStatus.Unbaselined }, mended.errors().toString())
+    assertTrue(mended.unchecked.all { it.side == "before" && it.status == FindingStatus.Resolved }, mended.unchecked.toString())
+  }
+
   /** Two templates for one kind of container, told apart only by their size range, keep their own cases and pictures. */
   @Test fun eachTemplatesEvidenceIsItsOwn() {
     val tree = justRows("rows-edge")

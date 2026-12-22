@@ -192,7 +192,10 @@ class ReviewPreviews(
       }
     }
     if (checks.isNotEmpty() && after != null) undecodable(design, after, before)
-    if (checks.isNotEmpty()) checkInContainers(design, now.map { it to after!! }, was.map { it to before!! }, kept, baseline = before != null)
+    // The targets of the base's templates that were no document: [documents] leaves them out, and one
+    // the change mends has a base that couldn't be drawn, not none.
+    val brokenBefore = before?.manifest?.templates.orEmpty().filter { it.designId == design && !it.revoked && broken(before!!, it) }.map { it.target }.toSet()
+    if (checks.isNotEmpty()) checkInContainers(design, now.map { it to after!! }, was.map { it to before!! }, brokenBefore, kept, baseline = before != null)
     // A size only the old tree covers (a variant this change removes) still draws its before.
     val chosen = pick(now) ?: pick(was) ?: return DesignPreview(design, "", 0, 0, emptyList(),
       if (size != null) "no template covers ${size.first}×${size.second} dp" else "no template is a Remote Compose document",
@@ -275,7 +278,7 @@ class ReviewPreviews(
           val case = ReviewCase(listOf(design, template, name).joinToString("/"), design, template, name, w, h)
           fun outcome(drawn: Result<ByteString?>, side: String): Outcome? =
             drawn.fold({ png -> png?.let { Outcome(case, seen[side].orEmpty()) { file(design, name, side) } } }, { Outcome(case, failure = reason(it)) })
-          outcome(afterDrawn, "after")?.let { compare(it, outcome(beforeDrawn, if (same) "after" else "before"), baseline = before != null) }
+          outcome(afterDrawn, "after")?.let { compare(it, outcome(beforeDrawn, if (same) "after" else "before") ?: unreadable(case).takeIf { chosen.target in brokenBefore }, baseline = before != null) }
         }
         (afterDrawn.exceptionOrNull() ?: beforeDrawn.exceptionOrNull())?.let {
           failed = failed ?: it
@@ -318,22 +321,25 @@ class ReviewPreviews(
    * it out, so nothing below would say that what the base drew can't be drawn any more.
    */
   private fun undecodable(design: String, after: CatalogBuilder.Output, before: CatalogBuilder.Output?) {
-    fun broken(output: CatalogBuilder.Output, t: TemplateEntry) = output.files["blobs/${t.sha256}.rc"]?.let { TemplateInspector.facts(it) } == null
     after.manifest.templates.filter { it.designId == design && !it.revoked && broken(after, it) }.forEach { t ->
       val template = identity(t)
       val size = t.target.size
       val case = ReviewCase(listOf(design, template).joinToString("/"), design, template, "every example", size.minWidthDp ?: size.maxWidthDp ?: 0, size.minHeightDp ?: size.maxHeightDp ?: 0)
-      val reason = "not a Remote Compose document this player can read"
       val old = before?.manifest?.templates?.firstOrNull { it.designId == design && it.target == t.target && !it.revoked }
-      compare(Outcome(case, failure = reason), old?.let { Outcome(case, failure = reason.takeIf { _ -> broken(before, old) }) }, baseline = before != null)
+      compare(unreadable(case), old?.let { if (broken(before, it)) unreadable(case) else Outcome(case) }, baseline = before != null)
     }
   }
+
+  private fun broken(output: CatalogBuilder.Output, t: TemplateEntry) = output.files["blobs/${t.sha256}.rc"]?.let { TemplateInspector.facts(it) } == null
+
+  private fun unreadable(case: ReviewCase) = Outcome(case, failure = "not a Remote Compose document this player can read")
 
   /** Runs [checks] on each of [now]'s Wear templates in every container of its kind, against the one of [was] it replaces. */
   private fun checkInContainers(
     design: String,
     now: List<Pair<TemplateEntry, CatalogBuilder.Output>>,
     was: List<Pair<TemplateEntry, CatalogBuilder.Output>>,
+    brokenBefore: Set<Target>,
     kept: Map<String, Map<String, JsonObject>>,
     baseline: Boolean,
   ) {
@@ -356,7 +362,7 @@ class ReviewPreviews(
         old == null || oldContract == null -> emptyMap()
         else -> inContainers(design, name, old, oldContract, examples.mapValues { (name, data) -> oldContract.examples[name] ?: data.knownTo(oldContract) }, "before")
       }
-      after.forEach { (id, outcome) -> compare(outcome, before[id], baseline) }
+      after.forEach { (id, outcome) -> compare(outcome, before[id] ?: unreadable(outcome.case).takeIf { old == null && t.target in brokenBefore }, baseline) }
     }
   }
 
