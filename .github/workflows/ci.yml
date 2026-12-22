@@ -91,6 +91,8 @@ jobs:
           jq -e '.newErrors == 0 and any(.findings[]; .status == "resolved")' "$RUNNER_TEMP/mended/findings.json" > /dev/null
       - name: Catalog review workflow's report
         run: .github/scripts/test-catalog-review.py
+      - name: The Wear smoke test's verdicts
+        run: .github/scripts/test-wear-smoke.py
       # The CLI just built, for the reusable catalog workflows' self-tests below.
       - name: Upload the livery CLI
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

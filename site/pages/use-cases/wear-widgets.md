@@ -136,7 +136,8 @@ the host asks:
 - [ ] Blobs on the watch before the widget is placed (watch repository or phone sync).
 - [ ] `triggerUpdateAll` after a tap or a data change.
 
-> Not yet verified on a watch in CI. The document pipeline is covered by `livery-instantiate`'s
+> A scheduled run pins a sample widget on Wear OS 6 and 7 emulators (`scripts/wear-smoke.py`, which also
+> takes a watch over adb); no physical watch is in CI. The document pipeline is covered by `livery-instantiate`'s
 > tests against a real tile document, and `livery-wear-widgets`' tests capture a widget through Glance
 > Wear and check that its text is on the first draw of AndroidX's Compose player. That player is told
 > which operations to accept, so those tests don't show what a watch's own renderer accepts.

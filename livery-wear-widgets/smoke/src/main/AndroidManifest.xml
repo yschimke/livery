@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-feature android:name="android.hardware.type.watch" />
+
+  <application android:label="@string/widget_label" android:icon="@drawable/widget_icon">
+    <meta-data android:name="com.google.android.wearable.standalone" android:value="true" />
+
+    <!-- A widget where the watch has them (Wear OS 7), and the same one as a tile everywhere. -->
+    <service
+      android:name=".RowsWidgetService"
+      android:exported="true"
+      android:label="@string/widget_label"
+      android:icon="@drawable/widget_icon"
+      android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+      <intent-filter>
+        <action android:name="androidx.glance.wear.action.BIND_WIDGET_PROVIDER" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+      </intent-filter>
+      <meta-data android:name="androidx.glance.wear.widget.provider" android:resource="@xml/rows_widget" />
+      <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@drawable/widget_icon" />
+    </service>
+
+    <receiver android:name=".TapReceiver" android:exported="false" />
+  </application>
+</manifest>
