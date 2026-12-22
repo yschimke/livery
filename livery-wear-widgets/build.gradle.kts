@@ -18,6 +18,7 @@ android {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
   }
+  testOptions { unitTests { isIncludeAndroidResources = true } }
 }
 
 kotlin { jvmToolchain(17) }
@@ -30,4 +31,38 @@ dependencies {
   implementation(libs.rc.player.edit)
   implementation(libs.rc.player.protocol)
   implementation(libs.kotlinx.coroutines.core)
+
+  testImplementation(kotlin("test-junit"))
+  testImplementation(libs.robolectric)
+  // The app's own text rasterizer, and AndroidX's player, which draws what was captured.
+  testImplementation(libs.rc.player.compose)
+  testImplementation(libs.compose.remote.core)
+  testImplementation(libs.compose.remote.player.compose)
+  testImplementation(libs.cmp.foundation)
+  testImplementation(libs.androidx.activity.compose)
+  testImplementation(libs.compose.remote.creation.compose)
+}
+
+// The tests read the built sample catalogs (their captured designs are build output).
+apply(from = rootProject.file("gradle/sample-catalogs.gradle.kts"))
+
+// Robolectric's SDK, resolved by Gradle so the tests run offline.
+val robolectricSdk by configurations.creating {
+  isCanBeConsumed = false
+  isTransitive = false
+}
+
+dependencies { robolectricSdk(libs.robolectric.sdk35) }
+
+val prepareRobolectricSdk by tasks.registering(Sync::class) {
+  from(robolectricSdk)
+  into(layout.buildDirectory.dir("robolectric-sdk"))
+}
+
+tasks.withType<Test>().configureEach {
+  dependsOn(prepareRobolectricSdk)
+  systemProperty("robolectric.offline", "true")
+  systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric-sdk").get().asFile.absolutePath)
+  // -Plivery.render.out=<dir> keeps what the player drew, to look at it.
+  providers.gradleProperty("livery.render.out").orNull?.let { systemProperty("livery.render.out", it) }
 }

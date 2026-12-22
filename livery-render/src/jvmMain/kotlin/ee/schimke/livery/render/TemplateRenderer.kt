@@ -147,7 +147,26 @@ object TemplateRenderer {
     images: RcImageLoader = RcImageLoader.Default,
     typefaces: RcTypefaceLoader = RcTypefaceLoader.Default,
     played: Boolean = true,
-  ): Rendered = scene(template, bindings, spec, images, typefaces, inspect = played) { image, heightDp, p ->
+  ): Rendered = rendered(template, bindings, spec, images, typefaces, played, settled = true)
+
+  /**
+   * The first frame [template] draws, as [render] otherwise: what a person sees before anything has
+   * run or arrived, and all a host that draws a document once ever shows. An animation is at its
+   * start and an image still loading isn't there, so compare what must be there (its texts, its
+   * taps) with [render]'s, not the pixels.
+   */
+  fun firstDraw(
+    template: ByteString,
+    bindings: Bindings,
+    spec: RenderSpec,
+    images: RcImageLoader = RcImageLoader.Default,
+    typefaces: RcTypefaceLoader = RcTypefaceLoader.Default,
+    played: Boolean = true,
+  ): Rendered = rendered(template, bindings, spec, images, typefaces, played, settled = false)
+
+  private fun rendered(
+    template: ByteString, bindings: Bindings, spec: RenderSpec, images: RcImageLoader, typefaces: RcTypefaceLoader, played: Boolean, settled: Boolean,
+  ): Rendered = scene(template, bindings, spec, images, typefaces, inspect = played, settled) { image, heightDp, p ->
     Rendered((image().encodeToData(EncodedImageFormat.PNG)?.bytes ?: error("PNG encoding failed")).toByteString(), heightDp, p)
   }
 
@@ -192,7 +211,7 @@ object TemplateRenderer {
   }
 
   /**
-   * [template] played in a headless scene, two frames in; [read] its image, its height in dp and
+   * [template] played in a headless scene, two frames in, or one when not [settled]; [read] its image, its height in dp and
    * its nodes before it closes. A [RenderSpec.fitHeight] spec's picture is cut to its content's height.
    */
   @OptIn(ExperimentalRcPlayerApi::class)
@@ -203,6 +222,7 @@ object TemplateRenderer {
     images: RcImageLoader,
     typefaces: RcTypefaceLoader,
     inspect: Boolean,
+    settled: Boolean = true,
     read: (image: () -> Image, heightDp: Int, played: PlayedTemplate?) -> T,
   ): T {
     val values = mutableStateMapOf<String, ee.schimke.composeai.rcplayer.runtime.RcNamedValue>().apply { putAll(bindings.toPlayerValues()) }
@@ -239,8 +259,8 @@ object TemplateRenderer {
     }
     try {
       // The first frame lays out and decodes; the second draws anything that arrived in it.
-      scene.render(0)
-      val drawn = scene.render(FRAME_NANOS)
+      val first = scene.render(0)
+      val drawn = if (settled) scene.render(FRAME_NANOS) else first
       // Whole dp, rounded up, so a picture is its size in dp at its density, as every other is.
       val heightDp = if (spec.fitHeight) ceil(contentPx.coerceIn(1, spec.heightPx) / spec.density).toInt().coerceAtMost(spec.heightDp) else spec.heightDp
       val heightPx = (heightDp * spec.density).toInt()
