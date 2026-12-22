@@ -76,3 +76,5 @@ publishing-manifest.json
 !/samples/catalog/designs/poll-card/design.json
 /samples/two-way/designs/quantity-stepper/*
 !/samples/two-way/designs/quantity-stepper/design.json
+/samples/wear/designs/*/*
+!/samples/wear/designs/*/design.json

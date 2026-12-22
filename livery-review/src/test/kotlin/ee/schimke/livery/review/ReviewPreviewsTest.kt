@@ -7,6 +7,7 @@ import ee.schimke.livery.render.check.Finding
 import ee.schimke.livery.render.check.PlayedTemplate
 import ee.schimke.livery.render.check.Severity
 import ee.schimke.livery.render.check.TemplateCheck
+import ee.schimke.livery.render.check.TemplateChecks
 import ee.schimke.livery.render.check.TextFit
 import java.io.File
 import java.nio.file.Files
@@ -271,6 +272,66 @@ class ReviewPreviewsTest {
     val reviewer = ReviewPreviews(temp("previews"), checks = listOf(TextFit))
     reviewer.render(CompatibilityCheck.compareTrees(sample, temp("empty"), "nothing"))
     assertEquals(emptyList(), reviewer.findings)
+  }
+
+  private val wear = File(sample.parentFile, "wear")
+
+  /** The wear samples with `rows`' Large template replaced by [design]'s: a change that breaks it. */
+  private fun wearWith(design: String): File = temp("wear").also { tree ->
+    wear.copyRecursively(tree)
+    File(wear, "designs/$design/wear-large.rc").copyTo(File(tree, "designs/rows/wear-large.rc"), overwrite = true)
+  }
+
+  private fun wearReview(after: File, before: File = wear) = ReviewPreviews(temp("previews"), checks = TemplateChecks.all)
+    .also { it.render(CompatibilityCheck.compareTrees(after, before, "main")) }
+
+  private fun ReviewPreviews.errors() = findings.filter { it.finding.severity == Severity.Error }
+
+  /** A Wear widget that breaks only in some watches' containers is found there, though its own picture is fine. */
+  @Test fun aWearWidgetIsCheckedInEveryContainer() {
+    val clipped = wearReview(wearWith("rows-clipped"))
+    assertEquals(emptyList(), clipped.unchecked)
+    val label = clipped.errors().filter { it.example == "default" && it.case?.fontScale == 1f }
+    assertEquals(setOf("text-fit"), clipped.errors().map { it.finding.check }.toSet())
+    assertEquals(listOf("galaxy"), label.map { it.where })
+    assertTrue(label.none { it.before }, label.toString())
+
+    val edge = wearReview(wearWith("rows-edge"))
+    assertEquals(setOf("curved-edge"), edge.errors().map { it.finding.check }.toSet())
+    val md = ReviewFinding.markdown(TemplateChecks.all, edge.findings, edge.unchecked)
+    assertTrue("| `rows` | default | error | curved-edge: an image reaches the curved edge at the bottom left (galaxy) |" in md, md)
+  }
+
+  /** A title cut to "…" is a warning, and one the design had before is marked. */
+  @Test fun theSoundWearWidgetOnlyWarns() {
+    val fixed = wearReview(wear, before = wearWith("rows-clipped"))
+    assertEquals(emptyList(), fixed.errors())
+    val titles = fixed.findings.filter { it.example == "long" }
+    assertTrue(titles.isNotEmpty() && titles.all { it.finding.severity == Severity.Warning && it.before }, titles.toString())
+  }
+
+  /** The same break on both sides isn't this change's doing. */
+  @Test fun anErrorAContainerHadBeforeIsMarked() {
+    val broken = wearWith("rows-edge")
+    val touched = temp("touched").also { broken.copyRecursively(it) }
+    File(touched, "contracts/rows.json").let { it.writeText(it.readText().replace("Second", "Next")) }
+    val errors = wearReview(touched, before = broken).errors().filter { it.design == "rows" }
+    assertTrue(errors.isNotEmpty() && errors.all { it.before }, errors.toString())
+  }
+
+  /** A case that can't be drawn is said, not taken for one with nothing wrong. */
+  @Test fun aCaseThatCannotBeCheckedIsReported() {
+    val failing = object : TemplateCheck {
+      override val id = "failing"
+      override val summary = "fails in one container, for the test"
+      override fun check(played: PlayedTemplate): List<Finding> = if (played.widthDp == 168) error("no luck") else emptyList()
+    }
+    val reviewer = ReviewPreviews(temp("previews"), checks = listOf(failing))
+    reviewer.render(CompatibilityCheck.compareTrees(wear, temp("empty"), "nothing"))
+    val rows = reviewer.unchecked.filter { it.design == "rows" && it.example == "default" }
+    assertEquals(listOf("rectangle", "rectangle at 130% text"), rows.map { it.where })
+    val md = ReviewFinding.markdown(listOf(failing), reviewer.findings, reviewer.unchecked)
+    assertTrue("- `rows` default, after the change (rectangle, rectangle at 130% text): IllegalStateException: no luck" in md, md)
   }
 
   @Test fun noChecksNoFindings() {

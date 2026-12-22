@@ -3,6 +3,9 @@ package ee.schimke.livery.capture.cmp
 import ee.schimke.livery.capture.CapturedTemplate
 import ee.schimke.livery.capture.CatalogContracts
 import ee.schimke.livery.capture.DesignFolder
+import ee.schimke.livery.capture.cmp.fixtures.WearRows
+import ee.schimke.livery.capture.cmp.fixtures.WearRowsSmall
+import ee.schimke.livery.capture.cmp.fixtures.WearRowsVariant
 import ee.schimke.livery.capture.cmp.samples.BannerClassic
 import ee.schimke.livery.capture.cmp.samples.PollCard
 import ee.schimke.livery.capture.cmp.samples.QuantityStepper
@@ -48,6 +51,16 @@ internal object SampleCatalogs {
     val contract = CatalogContracts.contract(File(source, "two-way"), "shop/quantity@1")
     val target = target(launcher, SizeRange(minWidthDp = 240, maxWidthDp = 600))
     return LiveryCapture.capture(target, 360, 80, source = mapOf("design" to "quantity-stepper")) { QuantityStepper(LiveryValues(contract)) }
+  }
+
+  /** `samples/wear`'s designs, some of them broken on purpose (`fixtures/WearRows.kt`): captured at a round 240 dp screen's containers. */
+  suspend fun wearRows(variant: WearRowsVariant): Map<String, CapturedTemplate> {
+    val contract = CatalogContracts.contract(File(source, "wear"), "review/rows@1")
+    fun target(container: String) = Target(Surfaces.WEAR_WIDGET, 7, listOf("glance-wear"), container = container, theme = Target.baked(dark = true))
+    val from = mapOf("design" to "rows")
+    val large = LiveryCapture.capture(target("wear:large"), 160, 136, source = from) { WearRows(LiveryValues(contract), variant) }
+    if (variant != WearRowsVariant.Sound) return mapOf("wear-large" to large)
+    return mapOf("wear-large" to large, "wear-small" to LiveryCapture.capture(target("wear:small"), 200, 60, source = from) { WearRowsSmall(LiveryValues(contract)) })
   }
 
   fun write(catalog: String, design: String, templates: Map<String, CapturedTemplate>) {

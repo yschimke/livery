@@ -1,0 +1,1 @@
+{ "id": "rows-artwork", "contract": "review/rows@1", "title": "Rows over a picture", "author": "livery", "install": "OnRequest", "automatic": false }

@@ -99,7 +99,7 @@ jobs:
 | `comment-unchanged` | review | comment even when the pull request changes nothing the report covers (no contract, template, design, theme, experiment, season or placement rule, and no problem); default `false`, so such a pull request gets no comment, though one an earlier push left is still updated |
 | `previews` | review | draw each changed design before and after with its contract's examples; default `false`. Needs `contents: write` (below) |
 | `preview-size` | review | draw the templates covering this size, `<w>x<h>` in dp; default each design's largest |
-| `checks` | review | optional checks on what each changed design draws, comma separated (`text-fit`, or `all`); default none. Needs `previews`. Report only (see [Checks](#checks)) |
+| `checks` | review | optional checks on what each changed design draws, comma separated (`text-fit`, `curved-edge`, or `all`); default none. Needs `previews`. Report only (see [Checks](#checks)) |
 | `channel` | review | when the pull request changes the catalog, build it, unsigned, and publish it on the preview branch so an app can draw it before it merges; default `false`. Needs `contents: write` (below) |
 | `key-id` | publish | the key id apps trust |
 | `tag` | publish | a rolling release tag (below); empty for a new `catalog-<run>` release marked latest |
@@ -311,14 +311,23 @@ they never fail the review.
 | Check | Finds |
 |---|---|
 | `text-fit` | text cut off. **Error**: clipped (a box, or a parent's, shorter or narrower than its lines, so a line shows in part or not at all, an ellipsis among them), which no design means. **Warning**: ended in "…" after its lines, which a design may mean (a card's title) or not (the title of the screen that is there to show it) |
+| `curved-edge` | **Error**: text or an image from the data that reaches the curved edge of the container a round watch draws a Wear widget in, such as a last row's avatar that runs off the corner. An image counts as it shows (an avatar's circle, not its square). A design's own artwork, and an image that goes from one side of the container to the other, are left alone. `curved-edge:4` asks for 4 dp between content and the edge, for a design that draws something along it |
 
 Checks read the pictures as drawn: a template that grows to fit at its content's height, a widget,
 a snapshot or a Wear host's container at the height its host gives it.
 
+A changed design's Wear widgets, Small and Large, are also checked in every container a watch may
+give them, at 100% and 130% text, with the same examples: squircle (`pixel`, `pixel-204dp`), round
+(`galaxy`, `galaxy-216dp`), the squircle with deeper insets that Glance Wear reports from
+1.0.0-alpha25 (`compact`, `compact-204dp`), `rectangle`, and Large in API 37's compatibility tile
+(`tile`). The comment names the containers each finding is in, and compares each with the same
+container before the change. A case that couldn't be drawn is listed under **Not checked**.
+
 The data is the contract's examples, so give each field's limit an example: a "long" one at
 `maxLength` is the text a design promises to show. `all` runs every check, including ones added in
 later releases. `livery review --check <ids>` runs them locally, and the catalog previews
-(`livery-render`'s `CatalogPreviews`, `--check <ids>`) check every template, example and mode.
+(`livery-render`'s `CatalogPreviews`, `--check <ids>`) check every template, example and mode, and draw Wear widgets in
+all of those containers.
 
 ### Trying a pull request in the app
 

@@ -18,6 +18,9 @@ class ReviewCommand : LiveryCommand {
       [--animate-duration <ms>]         change isn't compatible. --check runs optional checks
       [--animate-fps <n>]               on what each changed design draws (${TemplateChecks.all.joinToString { it.id }})
       [--now <date|iso-instant>]        and reports them; they never change the exit code.
+                                        A Wear widget is checked in every container a watch
+                                        may give it, at 100% and 130% text; curved-edge:4 asks
+                                        for 4 dp between content and a round container's edge.
                                         --animate captures one looping GIF per animated design
 """
 
@@ -61,7 +64,7 @@ class ReviewCommand : LiveryCommand {
     val previews = if (comparison.after == null) emptyList() else reviewer.render(comparison)
     print(CompatibilityCheck.markdown(comparison.report, previews))
     print(themeSwatches(comparison, out, opt("--image-base").orEmpty()))
-    if (checks.isNotEmpty()) print(ReviewFinding.markdown(checks, reviewer.findings))
+    if (checks.isNotEmpty()) print(ReviewFinding.markdown(checks, reviewer.findings, reviewer.unchecked))
     return if (comparison.report.ok) 0 else 1
   }
 }

@@ -15,17 +15,25 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.foundation.background
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.Density
 import ee.schimke.composeai.rcplayer.compose.LocalRcInspection
 import ee.schimke.composeai.rcplayer.compose.RcComposePlayer
 import ee.schimke.composeai.rcplayer.compose.RcImageLoader
 import ee.schimke.composeai.rcplayer.compose.RcPlayerTheme
 import ee.schimke.composeai.rcplayer.compose.RcTypefaceLoader
+import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.livery.client.Bindings
+import ee.schimke.livery.compose.LiveryImageLoader
 import ee.schimke.livery.compose.toPlayerValues
+import ee.schimke.livery.protocol.NamedValue
 import ee.schimke.livery.protocol.Surfaces
 import ee.schimke.livery.protocol.Target
+import ee.schimke.livery.render.check.PlayedImage
 import ee.schimke.livery.render.check.PlayedTemplate
 import ee.schimke.livery.render.check.TemplateCheck
 import org.jetbrains.skia.EncodedImageFormat
@@ -50,8 +58,10 @@ data class RenderSpec(
    */
   val fitHeight: Boolean = false,
   val minHeightDp: Int = 0,
+  /** The user's text size, as Android's `fontScale`: 1.3 is 130%. */
+  val fontScale: Float = 1f,
 ) {
-  init { require(widthDp in 1..4096 && heightDp in 1..4096 && density in 0.5f..4f) { "render size out of range" } }
+  init { require(widthDp in 1..4096 && heightDp in 1..4096 && density in 0.5f..4f && fontScale in 0.5f..3f) { "render size out of range" } }
   val widthPx: Int get() = (widthDp * density).toInt()
   val heightPx: Int get() = (heightDp * density).toInt()
 
@@ -132,6 +142,32 @@ object TemplateRenderer {
   }
 
   /**
+   * Where the images [bindings] hold show in [template], each as its own area after every clip
+   * ([PlayedImage]): it is drawn twice, with those images black and then white, and what changes is
+   * theirs. An image of the template's own (artwork it embeds, or names by `asset:`) is not one.
+   */
+  internal fun images(template: ByteString, bindings: Bindings, spec: RenderSpec, images: RcImageLoader, typefaces: RcTypefaceLoader): List<PlayedImage> {
+    fun pixels(color: Color): Pair<IntArray, Int> =
+      scene(template, bindings, spec, FlatImages(bindings, color, images), typefaces, inspect = false) { image, _, _ ->
+        val bitmap = image().toComposeImageBitmap()
+        IntArray(bitmap.width * bitmap.height).also { bitmap.readPixels(it) } to bitmap.width
+      }
+    val (black, width) = pixels(Color.Black)
+    val (white) = pixels(Color.White)
+    return PlayedImage.between(black, white, width, spec.density)
+  }
+
+  /** Every image the data gives as one flat [color]; the rest from [others]. */
+  private class FlatImages(private val bindings: Bindings, private val color: Color, private val others: RcImageLoader) : RcImageLoader {
+    override suspend fun load(bitmap: RcBitmapData): ImageBitmap? {
+      val url = if (bitmap.encoding == RcBitmapData.ENCODING_URL) bitmap.data.decodeToString() else ""
+      if (!url.startsWith(LiveryImageLoader.VALUE_PREFIX)) return others.load(bitmap)
+      if (bindings.values[url.removePrefix(LiveryImageLoader.VALUE_PREFIX)] !is NamedValue.Image) return null
+      return ImageBitmap(160, 160).also { Canvas(it).drawRect(0f, 0f, 160f, 160f, Paint().apply { color = this@FlatImages.color }) }
+    }
+  }
+
+  /**
    * [template] played in a headless scene, two frames in; [read] its image, its height in dp and
    * its nodes before it closes. A [RenderSpec.fitHeight] spec's picture is cut to its content's height.
    */
@@ -153,7 +189,7 @@ object TemplateRenderer {
     } else {
       Modifier.fillMaxSize()
     }
-    val scene = ImageComposeScene(spec.widthPx, spec.heightPx, Density(spec.density)) {
+    val scene = ImageComposeScene(spec.widthPx, spec.heightPx, Density(spec.density, spec.fontScale)) {
       // The player tags each node with its component ([LocalRcInspection]), which draws nothing different.
       CompositionLocalProvider(LocalRcInspection provides inspect) {
         RcComposePlayer(
@@ -203,7 +239,7 @@ object TemplateRenderer {
       } else {
         Modifier.fillMaxSize()
       }
-      val scene = ImageComposeScene(spec.widthPx, spec.heightPx, Density(spec.density)) {
+      val scene = ImageComposeScene(spec.widthPx, spec.heightPx, Density(spec.density, spec.fontScale)) {
         CompositionLocalProvider(LocalRcInspection provides false) {
           RcComposePlayer(
             bytes = template.toByteArray(),

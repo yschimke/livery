@@ -1,5 +1,6 @@
 package ee.schimke.livery.render
 
+import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Canvas
@@ -18,6 +19,8 @@ import ee.schimke.composeai.rcplayer.compose.RcImageLoader
 import ee.schimke.composeai.rcplayer.compose.RcTypefaceLoader
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
+import ee.schimke.composeai.rcplayer.protocol.RcHeader
+import ee.schimke.composeai.rcplayer.protocol.RcHeaderValue
 import ee.schimke.composeai.rcplayer.protocol.RcWireLimits
 import ee.schimke.composeai.rcwidget.RcWearContainer
 import ee.schimke.composeai.rcwidget.RcWearContainerType
@@ -37,9 +40,12 @@ import ee.schimke.livery.protocol.ThemeRoles
 import ee.schimke.livery.publisher.FontFile
 import ee.schimke.livery.publisher.TemplateSpec
 import ee.schimke.livery.render.check.Finding
+import ee.schimke.livery.render.check.PlayedContainer
+import ee.schimke.livery.render.check.PlayedTemplate
 import ee.schimke.livery.render.check.TemplateCheck
 import ee.schimke.livery.render.check.TemplateChecks
 import java.io.File
+import kotlin.math.roundToInt
 import kotlin.system.exitProcess
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -60,7 +66,7 @@ data class CatalogPreview(
   val example: String,
   /** `light` or `dark` (Material 3's baseline scheme in that mode), or `theme-<id>` for a theme pack. */
   val mode: String,
-  /** Relative to the index: `<design>/<template>/<example>/<mode>.png`, or `<mode>/<frame>.png` in a [frame]. */
+  /** Relative to the index: `<design>/<template>/<example>/<mode>.png`, or `<mode>/<frame>.png` in a [frame] (`<mode>/<frame>/font-130.png` at 130% text). */
   val file: String,
   val widthDp: Int,
   val heightDp: Int,
@@ -68,6 +74,8 @@ data class CatalogPreview(
   val frame: String? = null,
   /** What the [TemplateCheck]s asked for found in it; empty when none were. */
   val findings: List<Finding> = emptyList(),
+  /** The user's text size it is drawn at ([PreviewCase.fontScale]). */
+  val fontScale: Float = 1f,
 )
 
 /**
@@ -117,6 +125,8 @@ data class PreviewCase(
    * `wear.container.*` values the watch writes in. Null for a case at the document's own size.
    */
   val frame: String? = null,
+  /** The user's text size, as Android's `fontScale`: 1.3 is 130%. */
+  val fontScale: Float = 1f,
 )
 
 /** A catalog's [PreviewCase]s and what couldn't become one: `cases.json`. */
@@ -156,7 +166,11 @@ object CatalogPreviews {
   private val pretty = Json { prettyPrint = true; encodeDefaults = true }
 
   /** The source tree's preview matrix, and what couldn't become a case. Reads only; draws nothing. */
-  fun cases(source: File, wearHosts: List<RcWearHost> = RcWearHost.All, modes: List<PreviewMode> = emptyList()): PreviewCases {
+  fun cases(source: File, wearHosts: List<RcWearHost> = RcWearHost.All, modes: List<PreviewMode> = emptyList()): PreviewCases =
+    cases(source, WearFrames.of(wearHosts), modes)
+
+  /** As above, with a Wear widget in each of [frames] of its kind, at each of [fontScales]. */
+  fun cases(source: File, frames: List<WearFrame>, modes: List<PreviewMode> = emptyList(), fontScales: List<Float> = listOf(1f)): PreviewCases {
     require(source.resolve("designs").isDirectory) { "$source has no designs/: not a catalog source tree" }
     val contracts = source.resolve("contracts").jsonFiles().map { json.decodeFromString(Contract.serializer(), it.readText()) }
     val packs = source.resolve("themes").jsonFiles().map { json.decodeFromString(ThemePack.serializer(), it.readText()) }
@@ -184,30 +198,125 @@ object CatalogPreviews {
         }
         val (width, height) = size(authoredDp(header.width, header.height, header.density, header.modern), target)
         val document = "documents/${segment(design.id)}/${segment(name)}.rc"
-        examples.forEach { (example, data) ->
-          val bindings = when (val r = ContractBinder.bind(contract, data)) {
-            is BindResult.Ok -> r.bindings
-            is BindResult.Invalid -> {
-              problems += PreviewProblem(design.id, name, example, r.problems.joinToString { "${it.name}: ${it.message}" })
-              return@forEach
-            }
-          }
-          modes(target, packs, modes).forEach { mode ->
-            cases += PreviewCase(
-              design.id, name, example, mode.name, target, document, width, height, mode.dark,
-              mode.background(target), (bindings + mode.theme).values,
+        val made = templateCases(design.id, name, target, document, width to height, contract, examples, frames, fontScales, packs, modes)
+        cases += made.cases
+        problems += made.problems
+      }
+    }
+    return PreviewCases(cases, problems)
+  }
+
+  /**
+   * One template's part of the matrix: each of [examples] in each mode [target] allows, at [size]
+   * and in each of [frames] of its kind, there at each of [fontScales]. The one place a template's
+   * cases are made, for these previews and for `livery review`, so both draw what a person sees.
+   */
+  fun templateCases(
+    design: String,
+    template: String,
+    target: Target,
+    document: String,
+    size: Pair<Int, Int>,
+    contract: Contract,
+    examples: Map<String, JsonObject>,
+    frames: List<WearFrame>,
+    fontScales: List<Float> = listOf(1f),
+    packs: List<ThemePack> = emptyList(),
+    modes: List<PreviewMode> = emptyList(),
+  ): PreviewCases {
+    val cases = mutableListOf<PreviewCase>()
+    val problems = mutableListOf<PreviewProblem>()
+    examples.forEach { (example, data) ->
+      val bindings = when (val r = ContractBinder.bind(contract, data)) {
+        is BindResult.Ok -> r.bindings
+        is BindResult.Invalid -> {
+          problems += PreviewProblem(design, template, example, r.problems.joinToString { "${it.name}: ${it.message}" })
+          return@forEach
+        }
+      }
+      modes(target, packs, modes).forEach { mode ->
+        val own = PreviewCase(
+          design, template, example, mode.name, target, document, size.first, size.second, mode.dark,
+          mode.background(target), (bindings + mode.theme).values,
+        )
+        cases += own
+        framesFor(target, frames).forEach { (name, container) ->
+          fontScales.forEach { scale ->
+            cases += own.copy(
+              widthDp = container.widthDp.toInt(), heightDp = container.heightDp.toInt(),
+              values = (bindings + mode.theme + container.bindings()).values, frame = name, fontScale = scale,
             )
-            wearFrames(target, wearHosts).forEach { (frame, container) ->
-              cases += PreviewCase(
-                design.id, name, example, mode.name, target, document, container.widthDp.toInt(), container.heightDp.toInt(), mode.dark,
-                mode.background(target), (bindings + mode.theme + container.bindings()).values, frame,
-              )
-            }
           }
         }
       }
     }
     return PreviewCases(cases, problems)
+  }
+
+  /**
+   * [case] drawn as its host lays it out (`RenderSpec.inSlot`), and what [checks] find in it.
+   * [document] is the template's own bytes: a Wear widget's header is written for the canvas first,
+   * as Glance Wear writes it, since a design may lay itself out by the window its header states.
+   */
+  fun draw(
+    case: PreviewCase,
+    document: ByteString,
+    density: Float = 2f,
+    images: RcImageLoader = PlaceholderImages,
+    typefaces: RcTypefaceLoader = RcTypefaceLoader.Default,
+    checks: List<TemplateCheck> = emptyList(),
+  ): Drawn {
+    val spec = spec(case, density)
+    val rc = onCanvas(document, case.target, spec)
+    val bindings = Bindings(case.values)
+    val r = TemplateRenderer.render(rc, bindings, spec, images, typefaces, played = checks.isNotEmpty())
+    return Drawn(r.png, r.heightDp, r.played?.let { run(checks, it, case, rc, spec, images, typefaces) }.orEmpty())
+  }
+
+  /** What [checks] find in [case], as [draw], with no picture. */
+  fun check(
+    case: PreviewCase,
+    document: ByteString,
+    checks: List<TemplateCheck>,
+    density: Float = 2f,
+    images: RcImageLoader = PlaceholderImages,
+    typefaces: RcTypefaceLoader = RcTypefaceLoader.Default,
+  ): List<Finding> {
+    val spec = spec(case, density)
+    val rc = onCanvas(document, case.target, spec)
+    return run(checks, TemplateRenderer.play(rc, Bindings(case.values), spec, images, typefaces), case, rc, spec, images, typefaces)
+  }
+
+  /** A case's picture, its height in dp and what was found in it. */
+  class Drawn(val png: ByteString, val heightDp: Int, val findings: List<Finding>)
+
+  private fun spec(c: PreviewCase, density: Float) =
+    RenderSpec(c.widthDp, c.heightDp, density, c.dark, background = c.background, fontScale = c.fontScale).inSlot(c.target, c.frame)
+
+  private fun run(
+    checks: List<TemplateCheck>, played: PlayedTemplate, c: PreviewCase, rc: ByteString, spec: RenderSpec, images: RcImageLoader, typefaces: RcTypefaceLoader,
+  ): List<Finding> {
+    val radius = (c.values[RcWearContainer.CORNER_RADIUS] as? NamedValue.F)?.value?.takeIf { c.frame != null }
+    val shows = if (radius != null && radius > 0f && checks.any { it.readsImages } && c.values.values.any { it is NamedValue.Image }) {
+      TemplateRenderer.images(rc, Bindings(c.values), spec, images, typefaces)
+    } else {
+      emptyList()
+    }
+    return TemplateChecks.run(checks, played.copy(container = radius?.let(::PlayedContainer), images = shows))
+  }
+
+  /** [document] with its header's size [spec]'s canvas in pixels, for a Wear widget; any other as it is. */
+  fun onCanvas(document: ByteString, target: Target, spec: RenderSpec): ByteString {
+    if (target.surface != Surfaces.WEAR_WIDGET) return document
+    val doc = RcDocumentCodec.decode(document.toByteArray(), RcWireLimits())
+    val header = doc.header.copy(properties = doc.header.properties.map { p ->
+      when (p.key) {
+        RcHeader.DOC_WIDTH -> p.copy(value = RcHeaderValue.IntValue(spec.widthPx))
+        RcHeader.DOC_HEIGHT -> p.copy(value = RcHeaderValue.IntValue(spec.heightPx))
+        else -> p
+      }
+    })
+    return RcDocumentCodec.encode(doc.copy(header = header)).toByteString()
   }
 
   /**
@@ -223,8 +332,20 @@ object CatalogPreviews {
     modes: List<PreviewMode> = emptyList(),
     /** Optional [TemplateCheck]s, run on each drawn preview: its [CatalogPreview.findings]. */
     checks: List<TemplateCheck> = emptyList(),
+  ): PreviewIndex = render(source, out, WearFrames.of(wearHosts), density, draw, modes, checks)
+
+  /** As above, with a Wear widget in each of [frames] of its kind, at each of [fontScales]. */
+  fun render(
+    source: File,
+    out: File,
+    frames: List<WearFrame>,
+    density: Float = 2f,
+    draw: Boolean = true,
+    modes: List<PreviewMode> = emptyList(),
+    checks: List<TemplateCheck> = emptyList(),
+    fontScales: List<Float> = listOf(1f),
   ): PreviewIndex {
-    val matrix = cases(source, wearHosts, modes)
+    val matrix = cases(source, frames, modes, fontScales)
     out.deleteRecursively()
     out.mkdirs()
     // The documents each case names, copied once: the export is whole without the source tree.
@@ -243,19 +364,12 @@ object CatalogPreviews {
       matrix.cases.forEach { c ->
         // A directory per dimension: names may hold hyphens, and a pack is never named like a built-in mode.
         val file = id(c) + ".png"
-        // As its host lays it out: a template that grows to fit is as tall as its content (RenderSpec.inSlot).
-        val spec = RenderSpec(c.widthDp, c.heightDp, density, c.dark, background = c.background).inSlot(c.target, c.frame)
-        runCatching {
-          val rc = out.resolve(c.document).readBytes().toByteString()
-          // Checked as drawn: the same frame.
-          val r = TemplateRenderer.render(rc, Bindings(c.values), spec, PlaceholderImages, typefaces, played = checks.isNotEmpty())
-          r to r.played?.let { TemplateChecks.run(checks, it) }.orEmpty()
-        }
-          .onSuccess { (r, findings) ->
+        runCatching { draw(c, out.resolve(c.document).readBytes().toByteString(), density, PlaceholderImages, typefaces, checks) }
+          .onSuccess { r ->
             out.resolve(file).apply { parentFile.mkdirs() }.writeBytes(r.png.toByteArray())
-            previews += CatalogPreview(c.design, c.template, c.target.surface, c.example, c.mode, file, c.widthDp, r.heightDp, c.frame, findings)
+            previews += CatalogPreview(c.design, c.template, c.target.surface, c.example, c.mode, file, c.widthDp, r.heightDp, c.frame, r.findings, c.fontScale)
           }
-          .onFailure { problems += PreviewProblem(c.design, c.template, c.example, "${c.mode}: ${it.message}") }
+          .onFailure { problems += PreviewProblem(c.design, c.template, c.example, "${listOfNotNull(c.mode, c.frame, fontLabel(c.fontScale)).joinToString(" ")}: ${it.message}") }
       }
     }
     return PreviewIndex(previews, problems).also { index ->
@@ -274,12 +388,13 @@ object CatalogPreviews {
    * in compose-preview-contracts), so its `render-cases` plays them on the platform's own players
    * (the AndroidX player, a launcher widget's, a watch's) without knowing Livery: each case's
    * [id], its document, size, mode and background, the target as a player profile, and its values in
-   * the daemon's `kind` form. An image has no daemon type, so it is left at the document's default.
+   * the daemon's `kind` form. An image has no daemon type, so it is left at the document's default,
+   * and a case at another font scale is left out: the shape has no field to say so.
    */
   fun remoteDocumentCases(cases: List<PreviewCase>): JsonObject = buildJsonObject {
     put("schema", "compose-preview/remote-document-cases/v1")
     putJsonArray("cases") {
-      cases.forEach { c ->
+      cases.filter { it.fontScale == 1f }.forEach { c ->
         addJsonObject {
           put("id", id(c))
           put("document", c.document)
@@ -296,21 +411,24 @@ object CatalogPreviews {
     }
   }
 
-  /** A case's id: its design, template, example, mode and any [PreviewCase.frame], each a [segment] (as its PNG's path). */
-  fun id(c: PreviewCase): String = listOfNotNull(c.design, c.template, c.example, c.mode, c.frame).joinToString("/") { segment(it) }
-
   /**
-   * Each of [hosts]' containers of [target]'s kind (`wear:small` or `wear:large`), named for its
-   * host: none for any other target.
+   * A case's id: its design, template, example, mode, any [PreviewCase.frame] and any font scale but
+   * 1 (`font-130`), each a [segment] (as its PNG's path).
    */
-  internal fun wearFrames(target: Target, hosts: List<RcWearHost>): List<Pair<String, RcWearFrame>> {
+  fun id(c: PreviewCase): String = listOfNotNull(c.design, c.template, c.example, c.mode, c.frame, fontLabel(c.fontScale)).joinToString("/") { segment(it) }
+
+  /** `font-130` for a [scale] of 1.3; null at the text size a design is made for. */
+  fun fontLabel(scale: Float): String? = if (scale == 1f) null else "font-${(scale * 100).roundToInt()}"
+
+  /** The [frames] of [target]'s kind (`wear:small` or `wear:large`): none for any other target. */
+  internal fun framesFor(target: Target, frames: List<WearFrame>): List<WearFrame> {
     if (target.surface != Surfaces.WEAR_WIDGET) return emptyList()
     val type = when (target.container) {
       "wear:small" -> RcWearContainerType.SMALL
       "wear:large" -> RcWearContainerType.LARGE
       else -> return emptyList()
     }
-    return hosts.map { frameName(it.name) to it.frame(type) }
+    return frames.filter { it.frame.type == type }
   }
 
   /** A host's name as a frame's: lower case words joined by `-` (`Pixel 204dp` is `pixel-204dp`). */
@@ -473,8 +591,8 @@ object CatalogPreviews {
       byDesign.groupBy { it.template }.forEach { (template, byTemplate) ->
         append("<h3>${esc(template)} · ${esc(byTemplate.first().surface)} · ${byTemplate.first().widthDp}×${byTemplate.first().heightDp} dp</h3><div class=row>")
         byTemplate.forEach {
-          append("<figure><img src=\"${esc(url(it.file))}\" width=${it.widthDp} alt=\"${esc(listOfNotNull(design, template, it.example, it.mode, it.frame).joinToString(" "))}\">")
-          append("<figcaption>${esc(listOfNotNull(it.example, it.mode, it.frame).joinToString(" · "))}")
+          append("<figure><img src=\"${esc(url(it.file))}\" width=${it.widthDp} alt=\"${esc(listOfNotNull(design, template, it.example, it.mode, it.frame, fontLabel(it.fontScale)).joinToString(" "))}\">")
+          append("<figcaption>${esc(listOfNotNull(it.example, it.mode, it.frame, fontLabel(it.fontScale)).joinToString(" · "))}")
           it.findings.forEach { f -> append("<br><span class=${f.severity.name.lowercase()}>${esc(f.check)}: ${esc(f.message)}</span>") }
           append("</figcaption></figure>")
         }
@@ -489,7 +607,8 @@ object CatalogPreviews {
 /**
  * `<source> <out> [--no-draw]`: writes [source]'s preview matrix into [out] (`cases.json`) and
  * draws it ([CatalogPreviews.render]); `--no-draw` only exports the matrix. Exits 1 when any case
- * couldn't be made or drawn. `renderLiveryPreviews` runs this in its own JVM.
+ * couldn't be made or drawn. With `--check`, Wear widgets are drawn in every [WearFrames.Review]
+ * container and at each of [WearFrames.FontScales]. `renderLiveryPreviews` runs this in its own JVM.
  */
 fun main(args: Array<String>) {
   val draw = "--no-draw" !in args
@@ -498,7 +617,9 @@ fun main(args: Array<String>) {
   require(paths.size == 2) { "usage: <catalog source tree> <out> [--no-draw] [--check <ids|all>]; checks: ${TemplateChecks.all.joinToString { it.id }}" }
   val checks = TemplateChecks.named(check.orEmpty())
   val out = File(paths[1])
-  val index = CatalogPreviews.render(File(paths[0]), out, draw = draw, checks = checks)
+  // Checked, a Wear widget is drawn in every container a watch may give it, not only the usual two.
+  val index = if (checks.isEmpty()) CatalogPreviews.render(File(paths[0]), out, draw = draw)
+  else CatalogPreviews.render(File(paths[0]), out, WearFrames.Review, draw = draw, checks = checks, fontScales = WearFrames.FontScales)
   val cases = out.resolve("cases.json").absolutePath
   if (draw) println("previews: ${index.previews.size} in ${out.resolve("index.html").absolutePath}; cases: $cases")
   else println("cases: $cases")
