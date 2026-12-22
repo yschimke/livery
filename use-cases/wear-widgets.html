@@ -159,7 +159,8 @@ the host asks:</p>
 <li class="task"><code>triggerUpdateAll</code> after a tap or a data change.</li>
 </ul>
 <blockquote>
-<p>Not yet verified on a watch in CI. The document pipeline is covered by <code>livery-instantiate</code>'s
+<p>A scheduled run pins a sample widget on Wear OS 6 and 7 emulators (<code>scripts/wear-smoke.py</code>, which also
+takes a watch over adb); no physical watch is in CI. The document pipeline is covered by <code>livery-instantiate</code>'s
 tests against a real tile document, and <code>livery-wear-widgets</code>' tests capture a widget through Glance
 Wear and check that its text is on the first draw of AndroidX's Compose player. That player is told
 which operations to accept, so those tests don't show what a watch's own renderer accepts.</p>

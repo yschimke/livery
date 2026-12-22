@@ -216,7 +216,12 @@ jobs:
 <tr>
 <td><code>checks</code></td>
 <td>review</td>
-<td>optional checks on what each changed design draws, comma separated (<code>text-fit</code>, <code>curved-edge</code>, or <code>all</code>); default none. Needs <code>previews</code>. Report only, unless <code>fail-on</code> is set (see <a href="#checks">Checks</a>)</td>
+<td>optional checks on what each changed design draws, comma separated (<code>text-fit</code>, <code>curved-edge</code>, <code>missing-glyphs</code>, or <code>all</code>); default none. Needs <code>previews</code>. Report only, unless <code>fail-on</code> is set (see <a href="#checks">Checks</a>)</td>
+</tr>
+<tr>
+<td><code>locales</code></td>
+<td>review</td>
+<td>draw and check each example's translations too (see <a href="#translations">Translations</a>); default <code>false</code>. Needs <code>previews</code></td>
 </tr>
 <tr>
 <td><code>fail-on</code></td>
@@ -423,6 +428,10 @@ picture of each error with where it is marked. Checks are optional, and report o
 <td><code>curved-edge</code></td>
 <td><strong>Error</strong>: text or an image from the data that reaches the curved edge of the container a round watch draws a Wear widget in, such as a last row's avatar that runs off the corner. An image counts as it shows (an avatar's circle, not its square). A design's own artwork, and an image that goes from one side of the container to the other, are left alone. <code>curved-edge:4</code> asks for 4 dp between content and the edge, for a design that draws something along it</td>
 </tr>
+<tr>
+<td><code>missing-glyphs</code></td>
+<td><strong>Error</strong>: characters that neither the design's font nor any font of the machine that draws has, which show as empty boxes. It is apart from <code>text-fit</code>: such a text may fit. A phone or watch has fonts for the languages it offers, so install the runner's (Noto) before you change the design</td>
+</tr>
 </tbody>
 </table>
 <p>Checks read the pictures as drawn: a template that grows to fit at its content's height, a widget,
@@ -438,6 +447,22 @@ with the same one before the change. A case that couldn't be drawn is listed und
 later releases. <code>livery review --check &lt;ids&gt;</code> runs them locally, and the catalog previews
 (<code>livery-render</code>'s <code>CatalogPreviews</code>, <code>--check &lt;ids&gt;</code>) check every template, example and mode, and draw Wear widgets in
 all of those containers.</p>
+<h4 id="translations">Translations<a class="headerlink" href="#translations" title="Permanent link">#</a></h4>
+<p>A design that fits in English may not fit in another language: Arabic's, Hindi's and Japanese's
+lines are often taller than Latin's, so a row count that works in English can cut the last row. Give
+the contract an example in each language you ship, named for the one it translates and its language as
+a BCP 47 tag: <code>long@ar</code>, <code>long@ja</code> and <code>default@pt-BR</code> beside <code>long</code> and <code>default</code>.</p>
+<pre><code class="language-yaml">    with: { source: catalog, livery-version: &lt;version&gt;, previews: true, checks: all, locales: true }
+</code></pre>
+<p>With <code>locales: true</code> (<code>livery review --locales</code>) the review draws and checks each translation after the
+example it translates, and lays it out right to left when its language is written so. The workflow installs
+Noto's fonts for them. Without it a translation is drawn only for a design that names it in <code>examples</code>,
+or in the catalog previews, which draw every example. The pictures are Compose's on Skia: a watch's
+own fonts may be shorter or taller, so check a close fit on a device.</p>
+<p>To see every design in every language rather than those a pull request changes, compare the catalog
+with an empty folder, on a schedule: Livery's own
+<a href="https://github.com/yschimke/livery/blob/main/.github/workflows/catalog-matrix.yml"><code>catalog-matrix.yml</code></a>
+does.</p>
 <h4 id="what-the-change-brings">What the change brings<a class="headerlink" href="#what-the-change-brings" title="Permanent link">#</a></h4>
 <p>Each finding has a status, from the same case (design, template, example, container and text size)
 drawn from the base:</p>
@@ -603,7 +628,7 @@ against their published SHA-1, into <code>LIVERY_CACHE</code> (default <code>~/.
 </tr>
 <tr>
 <td><code>livery review &lt;src&gt; --against origin/main --previews &lt;dir&gt;</code></td>
-<td>the markdown report with pictures: each changed design drawn with its contract's examples, before and after, as PNGs in <code>&lt;dir&gt;</code> (<code>--image-base &lt;url&gt;</code> for where they will be served, <code>--size &lt;w&gt;x&lt;h&gt;</code> to choose the template, <code>--check &lt;ids&gt;</code> for <a href="#checks">checks</a> and <code>--fail-on new-errors</code> to exit 2 on the errors a change brings)</td>
+<td>the markdown report with pictures: each changed design drawn with its contract's examples, before and after, as PNGs in <code>&lt;dir&gt;</code> (<code>--image-base &lt;url&gt;</code> for where they will be served, <code>--size &lt;w&gt;x&lt;h&gt;</code> to choose the template, <code>--check &lt;ids&gt;</code> for <a href="#checks">checks</a>, <code>--locales</code> for the examples' translations and <code>--fail-on new-errors</code> to exit 2 on the errors a change brings)</td>
 </tr>
 <tr>
 <td><code>livery build &lt;src&gt; &lt;out&gt; --inspect</code></td>
