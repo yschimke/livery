@@ -373,6 +373,35 @@ class ReviewPreviewsTest {
     assertTrue(both.isNotEmpty() && both.all { it.status == FindingStatus.Existing }, both.toString())
   }
 
+  /** A template replaced with bytes that are no document draws nothing to compare: that is an error too. */
+  @Test fun aTemplateThatNoLongerDecodesIsANewError() {
+    val sound = justRows()
+    val broken = temp("undecodable").also { sound.copyRecursively(it) }
+    File(broken, "designs/rows/wear-small.rc").writeText("not a document")
+    fun failures(after: File, before: File) = wearReview(after, before).unchecked.filter { it.example == "every example" }
+    val new = failures(broken, sound).single()
+    assertEquals(FindingStatus.New to "after", new.status to new.side)
+    assertTrue("wear:small" in new.case.template, new.toString())
+    assertEquals(listOf(FindingStatus.Existing), failures(retouched(broken), broken).map { it.status })
+    assertEquals(listOf(FindingStatus.Unbaselined), failures(broken, temp("empty")).map { it.status })
+  }
+
+  /** Two templates for one kind of container, told apart only by their size range, keep their own cases and pictures. */
+  @Test fun eachTemplatesEvidenceIsItsOwn() {
+    val tree = justRows("rows-edge")
+    val design = File(tree, "designs/rows")
+    val sidecar = File(design, "wear-large.json").readText()
+    val split = { min: String -> sidecar.replaceFirst(Regex("\"target\"\\s*:\\s*\\{"), "\"target\": { \"size\": { $min },") }
+    assertTrue("\"size\"" !in sidecar, sidecar)
+    File(design, "wear-large.rc").copyTo(File(design, "wear-large-wide.rc"))
+    File(design, "wear-large.json").writeText(split("\"minWidthDp\": 100"))
+    File(design, "wear-large-wide.json").writeText(split("\"minWidthDp\": 140"))
+    val errors = wearReview(tree, temp("empty")).errors().filter { it.case.frame == "galaxy" && it.example == "default" }
+    assertEquals(2, errors.size, errors.toString())
+    assertEquals(2, errors.map { it.case.id }.distinct().size)
+    assertEquals(2, errors.map { it.images?.after }.distinct().size)
+  }
+
   /** An error the change mends is said as resolved, and fails nothing. */
   @Test fun aMendedErrorIsResolved() {
     val fixed = wearReview(justRows(), before = justRows("rows-edge"))

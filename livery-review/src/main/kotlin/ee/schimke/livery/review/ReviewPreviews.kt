@@ -191,6 +191,7 @@ class ReviewPreviews(
         }
       }
     }
+    if (checks.isNotEmpty() && after != null) undecodable(design, after, before)
     if (checks.isNotEmpty()) checkInContainers(design, now.map { it to after!! }, was.map { it to before!! }, kept, baseline = before != null)
     // A size only the old tree covers (a variant this change removes) still draws its before.
     val chosen = pick(now) ?: pick(was) ?: return DesignPreview(design, "", 0, 0, emptyList(),
@@ -270,7 +271,8 @@ class ReviewPreviews(
         val beforeDrawn = if (same) afterDrawn else runCatching { draw(b, beforeContract, "before") }
         val beforeImg = beforeDrawn.getOrNull()
         if (checks.isNotEmpty()) {
-          val case = ReviewCase(listOf(design, describe(chosen), name).joinToString("/"), design, describe(chosen), name, w, h)
+          val template = identity(chosen)
+          val case = ReviewCase(listOf(design, template, name).joinToString("/"), design, template, name, w, h)
           fun outcome(drawn: Result<ByteString?>, side: String): Outcome? =
             drawn.fold({ png -> png?.let { Outcome(case, seen[side].orEmpty()) { file(design, name, side) } } }, { Outcome(case, failure = reason(it)) })
           outcome(afterDrawn, "after")?.let { compare(it, outcome(beforeDrawn, if (same) "after" else "before"), baseline = before != null) }
@@ -311,6 +313,22 @@ class ReviewPreviews(
     return if (link != null) "Skia's native library didn't load on this host (${link.message})" else "${e::class.simpleName}: ${e.message}"
   }
 
+  /**
+   * Records each of [design]'s templates in [after] that isn't a document at all: [documents] leaves
+   * it out, so nothing below would say that what the base drew can't be drawn any more.
+   */
+  private fun undecodable(design: String, after: CatalogBuilder.Output, before: CatalogBuilder.Output?) {
+    fun broken(output: CatalogBuilder.Output, t: TemplateEntry) = output.files["blobs/${t.sha256}.rc"]?.let { TemplateInspector.facts(it) } == null
+    after.manifest.templates.filter { it.designId == design && !it.revoked && broken(after, it) }.forEach { t ->
+      val template = identity(t)
+      val size = t.target.size
+      val case = ReviewCase(listOf(design, template).joinToString("/"), design, template, "every example", size.minWidthDp ?: size.maxWidthDp ?: 0, size.minHeightDp ?: size.maxHeightDp ?: 0)
+      val reason = "not a Remote Compose document this player can read"
+      val old = before?.manifest?.templates?.firstOrNull { it.designId == design && it.target == t.target && !it.revoked }
+      compare(Outcome(case, failure = reason), old?.let { Outcome(case, failure = reason.takeIf { _ -> broken(before, old) }) }, baseline = before != null)
+    }
+  }
+
   /** Runs [checks] on each of [now]'s Wear templates in every container of its kind, against the one of [was] it replaces. */
   private fun checkInContainers(
     design: String,
@@ -329,12 +347,14 @@ class ReviewPreviews(
         b.target.surface == t.target.surface && b.target.container == t.target.container && b.target.rcApiLevel == t.target.rcApiLevel
       }.singleOrNull()
       val oldContract = old?.let { (b, o) -> contract(o, b) }
-      val after = inContainers(design, side, contract, examples, "after")
+      // Named for the template the change has, on both sides, so a case keeps its id when the target changes.
+      val name = identity(t)
+      val after = inContainers(design, name, side, contract, examples, "after")
       val same = old != null && old.first.sha256 == t.sha256 && oldContract == contract && sameResources(side, old)
       val before = when {
         same -> after
         old == null || oldContract == null -> emptyMap()
-        else -> inContainers(design, old, oldContract, examples.mapValues { (name, data) -> oldContract.examples[name] ?: data.knownTo(oldContract) }, "before")
+        else -> inContainers(design, name, old, oldContract, examples.mapValues { (name, data) -> oldContract.examples[name] ?: data.knownTo(oldContract) }, "before")
       }
       after.forEach { (id, outcome) -> compare(outcome, before[id], baseline) }
     }
@@ -347,6 +367,7 @@ class ReviewPreviews(
    */
   private fun inContainers(
     design: String,
+    name: String,
     template: Pair<TemplateEntry, CatalogBuilder.Output>,
     contract: Contract,
     examples: Map<String, JsonObject>,
@@ -354,7 +375,6 @@ class ReviewPreviews(
   ): Map<String, Outcome> {
     val (t, output) = template
     val rc = output.files["blobs/${t.sha256}.rc"] ?: return emptyMap()
-    val name = listOfNotNull(t.target.surface, t.target.container, "level-${t.target.rcApiLevel}").joinToString(" ")
     val size = CatalogPreviews.drawSize(rc.toByteArray(), t.target) ?: return emptyMap()
     val made = CatalogPreviews.templateCases(design, name, t.target, "blobs/${t.sha256}.rc", size, contract, examples, WearFrames.Review, WearFrames.FontScales)
     val unbound = made.problems.map { p ->
@@ -452,6 +472,10 @@ class ReviewPreviews(
   private fun url(design: String, example: String, side: String) = imageBase + file(design, example, side)
 
   private fun safe(s: String) = s.replace(Regex("[^A-Za-z0-9._-]"), "_")
+
+  /** [t] among its design's templates: all of its target, since two may differ in any part of it. */
+  private fun identity(t: TemplateEntry): String =
+    (listOf(describe(t), "level-${t.target.rcApiLevel}") + t.target.profiles + listOfNotNull(t.target.theme)).joinToString(" ")
 
   private fun describe(t: TemplateEntry): String = buildString {
     append(t.target.surface)
