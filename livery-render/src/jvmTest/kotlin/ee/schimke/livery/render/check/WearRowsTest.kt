@@ -1,5 +1,10 @@
 package ee.schimke.livery.render.check
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
+import ee.schimke.composeai.rcplayer.compose.RcImageLoader
 import ee.schimke.livery.client.Bindings
 import ee.schimke.livery.protocol.NamedValue
 import ee.schimke.livery.render.CatalogPreviews
@@ -113,6 +118,16 @@ class WearRowsTest {
     val cut = bands("rows-clipped")
     assertEquals(whole.take(2), cut.take(2))
     assertTrue(cut.size == 3 && cut.last() < whole.last() - 2, "the last label is cut through: $cut of $whole")
+  }
+
+  /** A picture with transparent edges counts only where it shows: here the side of it that is inside the curve. */
+  @Test fun anImagesTransparencyIsNotContent() {
+    val c = case("rows-edge", "galaxy")
+    val dot = RcImageLoader { _ -> ImageBitmap(160, 160).also { Canvas(it).drawCircle(Offset(150f, 80f), 10f, Paint()) } }
+    val far = CatalogPreviews.check(c, document(c), listOf(CurvedEdge()), images = dot)
+    assertEquals(emptyList(), far, "only a dot at the avatar's inner side shows")
+    val none = RcImageLoader { _ -> null }
+    assertEquals(1, CatalogPreviews.check(c, document(c), listOf(CurvedEdge()), images = none).size, "an image no loader has is taken as opaque")
   }
 
   /** The clearance is a design's own: rows that stay off the curve can still be nearer it than one asks for. */

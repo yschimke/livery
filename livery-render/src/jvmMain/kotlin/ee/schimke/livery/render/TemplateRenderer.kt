@@ -18,8 +18,11 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.foundation.background
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.toComposeImageBitmap
@@ -165,7 +168,7 @@ object TemplateRenderer {
     return asked.sorted().flatMap { PlayedImage.between(black, pixels(it).first, width, spec.density) }
   }
 
-  /** Every image the data gives as flat black, but the input [white] names; the rest from [others]. Notes in [asked] each input drawn. */
+  /** Every image the data gives in flat black, but the input [white] names; the rest from [others]. Notes in [asked] each input drawn. */
   private class FlatImages(
     private val bindings: Bindings,
     private val white: String?,
@@ -178,7 +181,13 @@ object TemplateRenderer {
       val input = url.removePrefix(LiveryImageLoader.VALUE_PREFIX)
       if (bindings.values[input] !is NamedValue.Image) return null
       asked += input
-      return ImageBitmap(160, 160).also { Canvas(it).drawRect(0f, 0f, 160f, 160f, Paint().apply { color = if (input == white) Color.White else Color.Black }) }
+      val flat = if (input == white) Color.White else Color.Black
+      // The image's own size and transparency, where it is known: a round picture's corners show nothing.
+      val source = others.load(bitmap)
+        ?: return ImageBitmap(160, 160).also { Canvas(it).drawRect(0f, 0f, 160f, 160f, Paint().apply { color = flat }) }
+      return ImageBitmap(source.width, source.height).also {
+        Canvas(it).drawImage(source, Offset.Zero, Paint().apply { colorFilter = ColorFilter.tint(flat, BlendMode.SrcIn) })
+      }
     }
   }
 
