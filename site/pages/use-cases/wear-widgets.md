@@ -114,7 +114,7 @@ leave the text to the watch.
 Widgets are drawn by ProtoLayout Renderer, which updates through the Play Store and lists the
 operations it can draw. When a template needs one it doesn't list, such as `RemoteModifier.alpha` on
 a Wear OS 7 watch that hasn't updated, the widget draws `rendererUpdateNeeded` instead: "Update
-ProtoLayout Renderer in the Play Store, then restart your watch". Your `fallback` is covered too, as
+ProtoLayout Renderer in the Play Store". Your `fallback` is covered too, as
 Glance Wear would otherwise throw and crash the app. Override it to say it your way, with plain text
 and boxes only, or translate `livery_wear_update_title` and `livery_wear_update_text`.
 

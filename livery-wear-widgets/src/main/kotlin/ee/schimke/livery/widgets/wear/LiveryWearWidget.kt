@@ -119,9 +119,8 @@ abstract class LiveryWearWidget : GlanceWearWidget() {
 
   /**
    * What to draw when the watch's renderer is too old for the widget: a line asking to update it.
-   * The renderer comes from the Play Store, so this is for a watch that hasn't updated yet, or
-   * hasn't restarted since. It is drawn for a template with operations the renderer doesn't list,
-   * and for a [fallback] Glance Wear won't capture for this renderer, which would otherwise crash
+   * The renderer comes from the Play Store, so this is for a watch that hasn't updated yet. It is
+   * drawn for a template with operations the renderer doesn't list, and for a [fallback] Glance Wear won't capture for this renderer, which would otherwise crash
    * the app. An override must keep to the operations every renderer has
    * (`RendererVersion.SAFE_FALLBACK_SUPPORTED_OPERATIONS`), plain text and boxes among them.
    */
