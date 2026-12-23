@@ -27,8 +27,27 @@ kotlin {
   }
 }
 
+// rc-players' TypeScript player, at the version its BOM pins. web/core/scripts/copy-player.mjs makes
+// the module web/core ships from it.
+val rcPlayerJs = configurations.dependencyScope("rcPlayerJs")
+val rcPlayerJsZip = configurations.resolvable("rcPlayerJsZip") { extendsFrom(rcPlayerJs.get()) }
+
+dependencies {
+  rcPlayerJs(platform(libs.rc.players.bom))
+  rcPlayerJs(variantOf(libs.rc.player.js.dist) { classifier("dist"); artifactType("zip") })
+}
+
+val playerDist by tasks.registering(Sync::class) {
+  val archives = objects.fileCollection().from(rcPlayerJsZip)
+  from(archives.elements.map { files -> files.map { zipTree(it) } })
+  into(layout.buildDirectory.dir("player-dist"))
+  // The archive's name carries the version, which the shipped module's first line repeats.
+  doLast { destinationDir.resolve("source.txt").writeText(archives.singleFile.name.removeSuffix("-dist.zip") + "\n") }
+}
+
 // The host-neutral Wasm module and JavaScript glue shipped by web/core.
 val webDist by tasks.registering(Sync::class) {
+  dependsOn(playerDist)
   val link = tasks.named<org.jetbrains.kotlin.gradle.targets.js.ir.KotlinJsIrLink>("compileProductionLibraryKotlinWasmJs")
   from(link.flatMap { it.destinationDirectory })
   include("*.mjs", "*.wasm", "*.d.mts")
