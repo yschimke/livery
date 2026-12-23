@@ -230,10 +230,10 @@ and schedulers are per platform:
 | `livery-capture` | Android | the AndroidX binding, for content composed with AndroidX-only component libraries: the same `LiveryValues` (generated from `livery-capture-cmp`'s source by a package rewrite, as rc-players builds `rc-widget-creation-androidx`) and `LiveryCapture.capture(context, …)` with an AndroidX `Profile`, from a Robolectric test. `:livery-capture-cmp:bindingAgreementTest` captures the sample designs through both and holds them to the same sidecar, facts, bindings and pixels |
 | `livery-uibuilder` | KMP (JVM, iOS, Wasm), optional | Compose UI Builder as one authoring tool. Common: `UiBuilderScaffold`, the export API over Ktor (`UiBuilderClient`) and the MCP tools (`UiBuilderExtension`); JVM: `livery ui-builder scaffold` (a contract as host inputs) and `import` (a design at a revision into the tree, with its `source`) as a `LiveryCommand`, and `ui_builder_scaffold` / `ui_builder_export` in `livery-mcp` as an `McpExtension` |
 | `livery-uibuilder-capture` | JVM, optional | `.uid` documents captured with no UI Builder server. Common: `UiDesign` and `UiNode` (the document's node tree, its literals and state bindings, host inputs through `LiveryValues`), `UiLayouts` (the frame's rows, columns and boxes) and `UiBuilderCatalog`, the app's components for its UI Builder catalog. JVM: `UiBuilderCapture` (catalogs found by `ServiceLoader`; `captureTree` captures each `designs/<id>/<name>.uid` with its `<name>.target.json`) and the entry point `livery-gradle-plugin`'s `capture { uiBuilder() }` runs. Nothing about any one catalog: its components are the app's |
-| `livery-a2ui` (the projection, pinned by `conformance/a2ui.json`), `livery-a2ui-compose` *(prototype)*, `livery-web` + `@yschimke/livery-a2ui` (`web/a2ui`, Lit) | KMP; Android, desktop, Wasm; browsers | a Livery contract as an [A2UI](https://a2ui.org) component: the agent picks a design and sends data, the client selects, binds through `ContractBinder` and plays a signed template, and the document's actions become A2UI events ([A2UI.md](A2UI.md)) |
+| `livery-a2ui` (the projection, pinned by `conformance/a2ui.json`), `livery-a2ui-compose` *(prototype)*, `livery-web` + `@yschimke/livery-a2ui` (`web/a2ui`; Lit, React, Angular) | KMP; Android, desktop, Wasm; browsers | a Livery contract as an [A2UI](https://a2ui.org) component: the agent picks a design and sends data, the client selects, binds through `ContractBinder` and plays a signed template, and the document's actions become A2UI events ([A2UI.md](A2UI.md)) |
 
-**Keeping ports honest.** The Swift and TypeScript clients are ports of a small surface
-(selection, binding, trust, URL resolution), pinned to the Kotlin one by shared **conformance
+**Keeping ports honest.** The Swift client is a port of a small surface
+(selection, binding, trust, URL resolution; the web runs the Kotlin client compiled to Wasm), pinned to the Kotlin one by shared **conformance
 fixtures** in [`conformance/`](../conformance) ([PROTOCOL.md, Conformance](PROTOCOL.md#conformance)): manifests, queries, datasets, and the expected selection, bindings
 and refusals. Every implementation runs them in CI; a change to the Kotlin behaviour regenerates
 the fixtures, and a port that disagrees fails.
@@ -409,17 +409,18 @@ one producer among others.
 
 1. **Core**: protocol, KMP client, publisher, sample catalog, tests. *Done.*
 2. **Protocol spec and conformance fixtures**, including signing and resources. *Done.*
-3. **`livery-compose`** and the **Swift package**. *First cut done*: the Swift player adapter is
-   compiled only in an app that adds it; the native player's image and font resolvers are not
-   wired yet.
-4. **TypeScript port** over the same fixtures, so a browser can play the sample catalog.
+3. **`livery-compose`** and the **Swift package**. *Done.*
+4. **The web**: the Kotlin client compiled to Wasm (`livery-web`), drawing in A2UI's Lit, React and
+   Angular renderers. *Done*, in place of a TypeScript port; a `<livery-template>` element is *planned*.
 5. **`livery-android`**: the AndroidX View player, WorkManager refresh.
-6. **Widgets**: launcher instantiation and the Wear widget host, built on `rc-widget-core`. *Done*,
-   not yet device-tested; phone-to-watch blob sync over the Data Layer is next.
+6. **Widgets**: launcher instantiation and the Wear widget host, built on `rc-widget-core`. *Done*;
+   a scheduled run pins a Wear widget on emulators, and phone-to-watch blob sync over the Data Layer is next.
 7. **Home Assistant migration** ([plan](migrating-homeassistant-remotecompose.md)).
 8. **`livery-mcp`** and **`livery-render`**: agent tools and headless previews over a source tree.
-   *Done*; live sessions come with `livery-server`.
-9. **`livery-server`** (with an image proxy and agent sessions).
+   *Done*. The sessions relay, routes and `template` kind are built too ([SESSIONS.md](SESSIONS.md)); the
+   client and panel are next.
+9. **`livery-server`**: hosting for published component previews is built; channels, decisions, feeds
+   and an image proxy are *planned*.
 10. **Shareable RC components**: Confetti previews, documentation embeds, Bluesky sharing and
     Heron integration, followed by AT Protocol interoperability. *Planned*: [staged delivery plan](RC_TILES_PLAN.md).
 

@@ -75,6 +75,12 @@ Every template entry can say where it came from: its sidecar's `source` (`tool`,
 `revision=<commit>` draws it as it was then, so an agent or reviewer can compare versions before
 changing one.
 
+## Agents that answer in A2UI
+
+An agent can also place your contracts in its own [A2UI](use-cases/a2ui.md) answers, with your
+templates drawing them. `a2ui_component_schema` gives it the components and `validate_a2ui` checks a
+message before it is sent.
+
 ## Compose UI Builder
 
 Start the server with `--ui-builder https://<ui builder host>` and `UI_BUILDER_TOKEN` set
@@ -150,8 +156,8 @@ result on every template of the design.
 - Live sessions over a relay (as Home Assistant's agent sessions work today): `await_feedback`,
   `send_message` and `set_status`, so a person and an agent edit together with the person's real
   data on screen. The relay (`livery-sessions-core`) and its routes and MCP tools
-  (`livery-sessions-server`) are built ([SESSIONS.md](https://github.com/yschimke/livery/blob/main/docs/SESSIONS.md));
-  So is Livery's own `template` kind (`livery-sessions-templates`); the client and the Compose
+  (`livery-sessions-server`) are built ([SESSIONS.md](https://github.com/yschimke/livery/blob/main/docs/SESSIONS.md)),
+  and so is Livery's own `template` kind (`livery-sessions-templates`); the client and the Compose
   panel are next.
 - `compile_rc_json`: RC authoring JSON to `.rc`, for agents that write documents directly, in
   `livery-mcp` itself (`kobento_compile` does it today, behind `--kobento`).

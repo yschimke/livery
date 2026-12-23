@@ -7,36 +7,39 @@ order: 24
 | --- | --- | --- |
 | `livery-protocol`, `livery-client` | Android, JVM, iOS, Wasm | Available |
 | `livery-compose` | Android, desktop, iOS, Wasm (Compose Multiplatform) | Available |
-| `livery-bom` (a `platform(…)` with every module's version) | Gradle and Maven | From the next release |
-| `livery-compose-material3` (`ColorScheme.toLiveryTheme()`, and its inverse `ColorScheme.withLiveryTheme(pack)`) | Android, desktop, iOS, Wasm (Compose Multiplatform) | Available from the release after 0.4.0; `withLiveryTheme` from the next release |
+| `livery-bom` (a `platform(…)` with every module's version) | Gradle and Maven | Available since 0.8.0 |
+| `livery-compose-material3` (`ColorScheme.toLiveryTheme()`, and its inverse `ColorScheme.withLiveryTheme(pack)`) | Android, desktop, iOS, Wasm (Compose Multiplatform) | Available since 0.5.0; `withLiveryTheme` since 0.16.0 |
 | [`livery-share`](use-cases/sharing.md) (a card as a PNG in the share sheet) | Android, desktop, iOS, Wasm (Compose Multiplatform) | Available from the release after 0.42.0; iOS and the browser compiled, not yet device-tested |
 | `livery-instantiate` | Android, JVM, iOS, Wasm | Available |
 | [`livery-launcher-widgets`](use-cases/launcher-widgets.md) | Android 8+ | Tappable snapshots on Android 8–15, native draw instructions on supported Android 16+ launchers. Device tests pending in CI. |
 | `livery-verify` | Robolectric (Android 16, Java 21) | Available: launcher widgets on Android 16's own player |
 | `Livery`, `LiveryUI` (Swift package) | iOS 15, macOS 12, watchOS 8, tvOS 15 | Available; CI on macOS |
-| `livery-catalog` (catalog build and check, on any Okio file system) | JVM, iOS, Wasm | Available from the release after 0.4.0 |
+| `livery-catalog` (catalog build and check, on any Okio file system) | JVM, iOS, Wasm | Available since 0.5.0 |
 | `livery-publish` (`livery` CLI) | JVM | Available |
 | `livery-gradle-plugin` (`ee.schimke.composeai.livery.catalog`) | Gradle, Android apps | Available |
 | `livery-wear-widgets` | Wear OS (Glance Wear) | Available; not yet device-tested in CI |
 | `livery-notifications` | Android 16+ | Available; not yet device-tested in CI |
 | `livery-firebase` | Android | Available (Firebase Analytics, Remote Config, Firestore); not yet tested against a live project |
-| `@yschimke/livery-a2ui` (`web/a2ui`): Livery components in A2UI's Lit, React and Angular renderers, over `livery-web` (Wasm) | Browsers | Built; not yet on npm |
-| `@yschimke/livery-web` (a `<livery-template>` element outside A2UI) | Browsers | Planned |
+| [`@yschimke/livery-a2ui`](use-cases/a2ui.md): Livery components in A2UI's Lit, React and Angular renderers, over `livery-web` (Wasm) | Browsers | Available on npm |
+| [`livery-a2ui`](use-cases/a2ui.md) (contracts as A2UI components: schema, validator, builder) | Android, JVM, iOS, Wasm | Available since 0.5.0 |
+| `livery-a2ui-compose` (Livery components in A2UI's Compose renderer) | Android, desktop, Wasm | Prototype, not published |
+| [`livery-projection`](projections.md) (data the app was released without) | Android, JVM, iOS, Wasm | Available since 0.30.0 |
+| `@yschimke/livery-web` ([component previews](component-previews.md), outside A2UI) | Browsers | Experimental, built from source; a `<livery-template>` element is *Planned* |
 | `livery-render` | JVM (Linux, macOS, Windows) | Available |
-| `livery-mcp-core` (the agent tools, transport-free) | JVM, iOS, Wasm | Available from the release after 0.4.0 |
+| `livery-mcp-core` (the agent tools, transport-free) | JVM, iOS, Wasm | Available since 0.5.0 |
 | `livery-mcp` (`livery-mcp` CLI) | JVM | Available; live sessions planned |
-| `livery-sessions-core` (agent sessions, transport-free: relay, links, conversation, steps) | JVM, iOS, Wasm | Available from 0.21.0 |
-| `livery-sessions-server` (agent sessions over HTTP: routes, MCP tools, `SessionKind`, save file) | JVM (Ktor) | Available from the next release; the client and the Compose panel *Planned* |
-| `livery-sessions-templates` (`TemplateKind`: agents draft templates for a contract, held to the gate for unsigned documents) | JVM | Available from the next release |
+| `livery-sessions-core` (agent sessions, transport-free: relay, links, conversation, steps) | JVM, iOS, Wasm | Available since 0.21.0 |
+| `livery-sessions-server` (agent sessions over HTTP: routes, MCP tools, `SessionKind`, save file) | JVM (Ktor) | Available since 0.22.0; the client and the Compose panel *Planned* |
+| `livery-sessions-templates` (`TemplateKind`: agents draft templates for a contract, held to the gate for unsigned documents) | JVM | Available since 0.22.0 |
 | `livery-datadog`, `livery-sentry`, `livery-amplitude` | Android | Available since 0.2.0; not yet tested against live projects |
-| `livery-capture-cmp` (authoring on rc-players' Compose Multiplatform creation API) | JVM, Android; compiled for Wasm, not yet tested in a browser | Available from the release after 0.9.0 |
+| `livery-capture-cmp` (authoring on rc-players' Compose Multiplatform creation API) | JVM, Android; compiled for Wasm, not yet tested in a browser | Available since 0.10.0 |
 | `livery-capture` (authoring on AndroidX `remote-creation-compose`) | Android (unit tests, Robolectric) | Available since 0.2.0 |
-| `livery-capture-core` (what both share: `CapturedTemplate`, `DesignFolder`, `CatalogContracts`) | JVM (also what Android resolves); compiled for Wasm | Available from the release after 0.9.0 |
-| Secondary screens (`LiveryScreens`, `LiveryScreenHost`, `.liveryScreens`) | Kotlin, Compose, SwiftUI | Available from the release after 0.2.0; not yet device-tested |
+| `livery-capture-core` (what both share: `CapturedTemplate`, `DesignFolder`, `CatalogContracts`) | JVM (also what Android resolves); compiled for Wasm | Available since 0.10.0 |
+| Secondary screens (`LiveryScreens`, `LiveryScreenHost`, `.liveryScreens`) | Kotlin, Compose, SwiftUI | Available since 0.3.0; not yet device-tested |
 | `livery-uibuilder` | JVM, iOS, Wasm (the CLI commands on the JVM) | Available (optional: `livery ui-builder` commands and `livery-mcp` tools) |
-| `livery-uibuilder-capture` (`.uid` documents captured at build time) | JVM | Available from the release after 0.22.0 (optional: the Gradle plugin's `capture { uiBuilder() }`) |
+| `livery-uibuilder-capture` (`.uid` documents captured at build time) | JVM | Available since 0.23.0 (optional: the Gradle plugin's `capture { uiBuilder() }`) |
 | `livery-kobento` | JVM | Available (optional: a library, `livery kobento` commands and `livery-mcp --kobento` tools); device push and a Kobento review lane *Planned* |
-| `livery-server` | JVM | Planned |
+| `livery-server`, `livery-host` (hosting for published component previews) | JVM (Ktor) | Available, experimental; channels, decisions and feeds *Planned* |
 
 ## Kotlin
 

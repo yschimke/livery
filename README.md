@@ -42,7 +42,7 @@ Early. In this repository today:
 | `livery-share` | optional: any card on screen, a template's or the app's own, as a sharp PNG, and the platform's share sheet for it with its link ([sharing](site/pages/use-cases/sharing.md)) |
 | `Livery`, `LiveryUI` (Swift) | native SwiftPM package (`Package.swift` at the root): `URLSession`, CryptoKit, SwiftUI views over any player; an adapter for rc-players' native Swift player |
 | `livery-instantiate` | writes a slot's values, images and numeric taps into a template for hosts that only play bytes (launcher and Wear widgets, snapshots), on rc-players' `rc-widget-core` |
-| `livery-launcher-widgets` | `LiveryLauncherWidgetProvider`: launcher AppWidgets (Android 16+) from Livery templates, on rc-players' `rc-widget-launcher` |
+| `livery-launcher-widgets` | `LiveryLauncherWidgetProvider`: launcher AppWidgets from Livery templates, drawn natively on Android 16+ and as tappable snapshots on Android 8–15, on rc-players' `rc-widget-launcher-core` |
 | `livery-wear-widgets` | `LiveryWearWidget`: Glance Wear widgets from Livery templates, framed per container on rc-players' `rc-widget-core`. `smoke/` is the widget `scripts/wear-smoke.py` pins on a watch or emulator |
 | `livery-firebase` | Firebase for analytics (`FirebaseAnalyticsSink`), A/B test arms (`RemoteConfigAssigner`) and frequency caps across devices (`FirestoreFrequencyBackend`); any other pipeline plugs into the same interfaces in `livery-client` |
 | `livery-datadog` | `DatadogRumEventSink`: template taps as Datadog RUM `TAP` actions, failures as RUM errors |
@@ -60,6 +60,10 @@ Early. In this repository today:
 | `livery-capture-cmp` | author templates in Compose with rc-players' Compose Multiplatform creation API: contract-typed named values (`LiveryValues`) and capture per target from a plain JVM test, a server or a browser, with no Android, Robolectric or AndroidX alpha |
 | `livery-capture` | the same on AndroidX's `remote-creation-compose`, from a Robolectric test: for templates composed with AndroidX-only component libraries. Its `LiveryValues` is `livery-capture-cmp`'s, generated against AndroidX's types |
 | `livery-capture-core` | what both share, with no creation API: `ContractChecks`, `CapturedTemplate` (the sidecar read from the document), `DesignFolder`, `CatalogContracts` |
+| `livery-projection` | draws data the app was released without: a catalog's CEL expressions turn a raw value into a contract's dataset ([guide](site/pages/projections.md)) |
+| `livery-a2ui` | contracts as [A2UI](https://a2ui.org) components, with no A2UI library: the schema to prompt an agent with, a message validator and a builder ([guide](site/pages/use-cases/a2ui.md)) |
+| `@yschimke/livery-a2ui` (`web/a2ui`), `livery-web`, `livery-web-compose` | those components in A2UI's Lit, React and Angular renderers, over the Kotlin client compiled to Wasm; on npm |
+| `livery-a2ui-compose` | prototype, not published: those components in A2UI's Compose renderer |
 | `livery-web-core` / `web/core` | experimental: standalone Kotlin/Wasm component-preview pipeline and browser player, with a runnable local quantity-stepper demo; see [web preview](web/core/README.md) |
 | `livery-uibuilder` | optional: Compose UI Builder as an authoring tool: `livery ui-builder scaffold` / `import`, and `ui_builder_*` tools for `livery-mcp` |
 | `livery-uibuilder-capture` | optional: Compose UI Builder documents (`.uid`) captured as templates on the JVM, with no server: a generic interpreter drawn with the app's registered `UiBuilderCatalog`, host inputs bound through `LiveryValues`; the Gradle plugin's `capture { uiBuilder() }` |
@@ -71,10 +75,11 @@ Early. In this repository today:
 | `samples/catalog` | a promo banner, a feed article, a poll and a live tile, with launcher and Wear widget targets, an image and a font. `banner-classic` and `poll-card` are Kotlin (`livery-capture-cmp`'s `samples/SampleDesigns.kt`), captured at build time by `./gradlew :livery-capture-cmp:sampleCatalogs` into `livery-capture-cmp/build/samples/catalog`, never committed; `tile-default/in-app.rc` is a committed real document; the other `.rc` and font files are placeholders |
 | `samples/wear` | a Wear widget of three rows that fits every watch's container, and others broken on purpose (a label cut by its column, an avatar past the curve) that the review's checks are tested on; Kotlin in `livery-capture-cmp`'s `fixtures/WearRows.kt` |
 
-The optional `livery-server` module stores and serves immutable component previews with Ktor.
+The optional `livery-server` module stores and serves immutable component previews with Ktor;
+`livery-host` runs it as a standalone server.
 For live agent sessions, use `livery-sessions-server`.
 
-Planned: the Android View player, phone-to-watch template sync, a web client and an image proxy. See the
+Planned: the Android View player, phone-to-watch template sync, a `<livery-template>` web element and an image proxy. See the
 [roadmap](docs/DESIGN.md#roadmap).
 
 ## Try it
@@ -121,7 +126,7 @@ val plan = SlotPlanner(repo, analytics, clock).forDecision(
 On iOS:
 
 ```swift
-// Package.swift: .package(url: "https://github.com/yschimke/livery", branch: "main")
+// Package.swift: .package(url: "https://github.com/yschimke/livery", from: "0.42.0")
 let repo = TemplateRepository(
   source: GitHubReleaseSource(owner: "acme", repo: "app-templates"),   // URLSession
   trust: .signed([TrustedKey(keyId: "acme-1", publicKey: publicKey)]),  // CryptoKit Ed25519
