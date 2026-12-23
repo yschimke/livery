@@ -78,3 +78,6 @@ publishing-manifest.json
 !/samples/two-way/designs/quantity-stepper/design.json
 /samples/wear/designs/*/*
 !/samples/wear/designs/*/design.json
+
+# The TypeScript player web/core builds from rc-players' Maven artifact (web/core/scripts/copy-player.mjs)
+/web/core/vendor/remote-compose-player.mjs
