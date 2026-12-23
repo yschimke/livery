@@ -39,6 +39,7 @@ Early. In this repository today:
 | `livery-compose` | Compose Multiplatform: `LiveryTemplate`, `LiverySlot`, design pickers, over rc-players' Compose player; `LiveryScreenHost` draws secondary screens (dialogs, sheets, full screens, interstitials) |
 | `livery-bom` | the BOM: import it as a `platform(…)` and name Livery modules without versions; a release publishes only the modules that changed, and the BOM pins each at its published version |
 | `livery-compose-material3` | optional: `ColorScheme.toLiveryTheme()`, a Material 3 scheme (dynamic colour included) as the `theme.*` roles a template reads |
+| `livery-share` | optional: any card on screen, a template's or the app's own, as a sharp PNG, and the platform's share sheet for it with its link ([sharing](site/pages/use-cases/sharing.md)) |
 | `Livery`, `LiveryUI` (Swift) | native SwiftPM package (`Package.swift` at the root): `URLSession`, CryptoKit, SwiftUI views over any player; an adapter for rc-players' native Swift player |
 | `livery-instantiate` | writes a slot's values, images and numeric taps into a template for hosts that only play bytes (launcher and Wear widgets, snapshots), on rc-players' `rc-widget-core` |
 | `livery-launcher-widgets` | `LiveryLauncherWidgetProvider`: launcher AppWidgets (Android 16+) from Livery templates, on rc-players' `rc-widget-launcher` |
