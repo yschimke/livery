@@ -283,7 +283,7 @@ action kind.
 | `livery-mcp` *(built)* | any MCP host (`livery-mcp-core`) | `a2ui_component_schema(contract?)` and `validate_a2ui(message, data_model?)`, for an agent authoring an A2UI response against a catalog |
 | `livery-web` *(built)* | Wasm (browsers, Node), and the JVM for its tests | **The pipeline, for the web.** `LiveryA2uiWeb`: the playable components, `render` (catalog selection or the agent's admitted document, `ContractBinder`, then `TemplateInstantiator` writes the values in), and `action` (`ActionGate`, then the agent, a `set`, or the page's handler), exported to JavaScript as a small JSON API. `WebCrypto` in `livery-client` verifies signatures and blobs |
 | `@yschimke/livery-a2ui` *(built, `web/a2ui`)* | browsers | **Renders on the web.** `liveryCatalog(session, {catalogId})`: A2UI's basic catalog plus one component per contract for Lit, React or Angular, its Zod schema from A2UI's own dynamic types, drawing in the page with the TypeScript Remote Compose player (default) or `player: 'cmp'`, and setting named values live |
-| Swift `LiveryA2UI` *(planned)* | iOS, macOS | the same component over `LiveryTemplateView`, for A2UI's SwiftUI renderer once it is published |
+| Swift `LiveryA2UI` *(planned)* | iOS, macOS | the same component over `LiveryTemplateView`, for A2UI's SwiftUI renderer (iOS 17, macOS 14) |
 
 ### One source, two A2UI artifacts on Compose
 
@@ -369,10 +369,10 @@ action's declared arguments inside `context`.
 
 ### Apple and Flutter
 
-A2UI's own SwiftUI renderer (`A2UISwiftUI`) and Flutter renderer (`a2ui_flutter`) exist in the A2UI
-repository but are not published yet. Once the SwiftUI one is, `LiveryA2UI` is the same projection
-in Swift over `LiveryTemplateView` and rc-players' native player. Flutter has no Remote Compose
-player, so it is out of scope.
+A2UI's SwiftUI renderer (`A2UISwiftUI`) is released as a Swift package from the A2UI repository, for
+iOS 17 and macOS 14. *Planned:* `LiveryA2UI`, the same projection in Swift over `LiveryTemplateView`
+and rc-players' native player. Livery's own package supports iOS 15, so `LiveryA2UI` has to be a
+separate one. Flutter has no Remote Compose player, so A2UI's Flutter renderer is out of scope.
 
 ## Conformance
 

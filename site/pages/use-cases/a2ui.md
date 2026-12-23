@@ -23,7 +23,7 @@ to the agent as events.
 | --- | --- | --- |
 | Browsers: Lit, React, Angular | `@yschimke/livery-a2ui` on npm | Available |
 | Android, desktop, Wasm in Compose | `livery-a2ui-compose` | Prototype: build it from a checkout, not on Maven Central |
-| iOS and macOS | | *Planned*, once A2UI's SwiftUI renderer is published |
+| iOS 17, macOS 14 | | *Planned*, for A2UI's SwiftUI renderer |
 
 ## 1. Give the agent the schema
 
