@@ -39,6 +39,7 @@ const { catalog } = await liveryCatalog(session, { catalogId: 'https://example.c
 ```
 
 [A2UI](a2ui.md) goes on from here: the messages an agent sends, events, and a complete Lit example.
+[`samples/a2ui/web`](https://github.com/yschimke/livery/tree/main/samples/a2ui) is a page you can run.
 
 The page also serves the package's `dist/livery-web/` directory, with `.wasm` as `application/wasm`. When
 you bundle, copy that directory beside the bundle. The

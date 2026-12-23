@@ -288,6 +288,11 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/livery-npm"
           npm pack --pack-destination "$RUNNER_TEMP/livery-npm"
+      - name: A2UI web sample
+        working-directory: samples/a2ui/web
+        run: |
+          npm install --no-save "$RUNNER_TEMP"/livery-npm/*.tgz
+          npm run build
       - name: Upload npm bootstrap artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

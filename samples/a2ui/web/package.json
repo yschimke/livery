@@ -1,0 +1,16 @@
+{
+  "name": "livery-a2ui-web-sample",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node build.mjs --serve"
+  },
+  "dependencies": {
+    "@a2ui/lit": "0.15.0",
+    "@a2ui/web_core": "0.15.0",
+    "@js-joda/core": "6.3.2",
+    "@yschimke/livery-a2ui": "latest",
+    "esbuild": "0.28.2"
+  }
+}
