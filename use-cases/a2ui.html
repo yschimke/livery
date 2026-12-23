@@ -83,9 +83,9 @@ to the agent as events.</p>
 <td>Prototype: build it from a checkout, not on Maven Central</td>
 </tr>
 <tr>
-<td>iOS and macOS</td>
+<td>iOS 17, macOS 14</td>
 <td></td>
-<td><em>Planned</em>, once A2UI's SwiftUI renderer is published</td>
+<td><em>Planned</em>, for A2UI's SwiftUI renderer</td>
 </tr>
 </tbody>
 </table>
@@ -315,9 +315,9 @@ val problems = LiveryA2uiMessages.validate(message, contracts, dataModel)
 </table>
 <h2 id="know-before-you-ship">Know before you ship<a class="headerlink" href="#know-before-you-ship" title="Permanent link">#</a></h2>
 <ul>
-<li><strong>On the web, use literal values in a Livery action's <code>context</code>.</strong> A binding there
-  (<code>{"path": "/cart/id"}</code>) reaches the agent as written, not as its value. Bindings in A2UI's own
-  components, such as the <code>Button</code> above, do resolve.</li>
+<li><strong>Use a web package newer than 0.42.0.</strong> Up to that version, a binding in a Livery action's <code>context</code>
+  (<code>{"path": "/cart/id"}</code>) reached the agent as written rather than as its value, a <code>functionCall</code> action
+  did nothing, and the default player drew JPEG and WebP images as a flat colour.</li>
 <li><strong>Designs with an <a href="../concepts.html#designs-templates-and-targets">audience</a> aren't picked
   automatically.</strong> A2UI components send no facts, so the agent has to name such a design in <code>design</code>.</li>
 <li><strong>In Compose, events don't say which component they came from, and <code>createSurface</code>'s theme isn't
