@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sharing cards · Livery</title>
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">Livery</a>
+  <span class="tagline">Server-driven Remote Compose templates</span>
+  <a class="gh" href="https://github.com/yschimke/livery">GitHub</a>
+</header>
+<div class="layout">
+  <nav class="side"><p class="nav-section">Start</p><ul>
+<li><a href="../index.html">Livery</a></li>
+<li><a href="../getting-started.html">Getting started</a></li>
+<li><a href="../concepts.html">Concepts</a></li>
+</ul>
+<p class="nav-section">Use cases</p><ul>
+<li><a href="../use-cases/ads.html">Interactive ads</a></li>
+<li><a href="../use-cases/promotions.html">Promotions and growth</a></li>
+<li><a href="../use-cases/screens.html">Interstitials, dialogs and full screens</a></li>
+<li><a href="../use-cases/feeds.html">Feeds</a></li>
+<li><a href="../use-cases/live-content.html">Live content</a></li>
+<li><a href="../use-cases/launcher-widgets.html">Launcher widgets</a></li>
+<li><a href="../use-cases/wear-widgets.html">Wear widgets</a></li>
+<li><a href="../use-cases/notifications.html">Notifications</a></li>
+<li><a class="current" href="../use-cases/sharing.html">Sharing cards</a></li>
+<li><a href="../use-cases/web.html">The web</a></li>
+<li><a href="../use-cases/a2ui.html">A2UI</a></li>
+<li><a href="../component-previews.html">Component previews</a></li>
+</ul>
+<p class="nav-section">Running it</p><ul>
+<li><a href="../repository-mode.html">Repository mode</a></li>
+<li><a href="../authoring.html">Authoring templates</a></li>
+<li><a href="../hosting.html">Hosting</a></li>
+<li><a href="../signing.html">Signing</a></li>
+<li><a href="../images-and-fonts.html">Images and fonts</a></li>
+<li><a href="../projections.html">Projections</a></li>
+<li><a href="../analytics-and-experiments.html">Analytics and experiments</a></li>
+<li><a href="../interaction-tracking.html">Interaction tracking</a></li>
+<li><a href="../ai-workflows.html">AI workflows</a></li>
+<li><a href="../platforms.html">Platforms</a></li>
+</ul>
+<p class="nav-section">Reference</p><ul>
+<li><a href="../protocol.html">Protocol</a></li>
+<li><a href="../benchmarks.html">Benchmarks</a></li>
+</ul></nav>
+  <main class="content">
+<h1 id="sharing-cards">Sharing cards<a class="headerlink" href="#sharing-cards" title="Permanent link">#</a></h1>
+<p><strong>In one line:</strong> mark the card with <code>Modifier.cardSnapshot</code>, capture it as a PNG, and
+<code>rememberCardSharer()</code> puts it in the platform's share sheet with its link.</p>
+<p><code>livery-share</code> is optional and draws nothing itself. It captures any composable, so a card is shared
+the same way whether a Livery design or your own fallback drew it, and it shows what the person was
+looking at: the design they were served, its theme, its loaded images.</p>
+<h2 id="a-picture-or-a-link">A picture or a link<a class="headerlink" href="#a-picture-or-a-link" title="Permanent link">#</a></h2>
+<p>A share sheet sends one or the other, and the app that receives it decides what people see. Offer
+both, and let the person pick:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><code>ShareAs.Image</code></th>
+<th><code>ShareAs.Link</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>What is sent</td>
+<td>the PNG, with the message and link as its text</td>
+<td>the message and link, as text</td>
+</tr>
+<tr>
+<td>Chats</td>
+<td>the picture, usually with the text as its caption</td>
+<td>the text, with a preview built from the link's page</td>
+</tr>
+<tr>
+<td>Apps that post only pictures</td>
+<td>the picture; the text is dropped, link included</td>
+<td>not offered, or no picture</td>
+</tr>
+<tr>
+<td>Opens your app</td>
+<td>only from the link in the caption, where it is kept</td>
+<td>yes, through an app link</td>
+</tr>
+</tbody>
+</table>
+<p>So the picture should say what it is without its caption: put a name and a short address on it. HTML
+isn't a third option: Android has an extra for it (<code>EXTRA_HTML_TEXT</code>), but it is a styled
+alternative to the text that mail apps may use, not a card other apps draw.</p>
+<h2 id="1-add-the-module">1. Add the module<a class="headerlink" href="#1-add-the-module" title="Permanent link">#</a></h2>
+<pre><code class="language-kotlin">implementation(platform(&quot;ee.schimke.composeai:livery-bom:&lt;version&gt;&quot;))
+implementation(&quot;ee.schimke.composeai:livery-share&quot;) // from the release after 0.42.0
+</code></pre>
+<p>On Android it brings its own <code>FileProvider</code> (<code>&lt;applicationId&gt;.livery.share</code>), which serves only the
+pictures it wrote, only to the app a person picked. There is nothing to declare.</p>
+<h2 id="2-show-the-card-then-share-it">2. Show the card, then share it<a class="headerlink" href="#2-show-the-card-then-share-it" title="Permanent link">#</a></h2>
+<p>The card is captured from the screen, so show it: a sheet with a preview and a button per form tells
+people what they are about to send.</p>
+<pre><code class="language-kotlin">val snapshot = rememberCardSnapshot()
+val sharer = rememberCardSharer()
+val scope = rememberCoroutineScope()
+val background = MaterialTheme.colorScheme.surface
+
+Column(Modifier.cardSnapshot(snapshot).background(background).padding(16.dp)) {
+  LiverySlot(talk.id, host, fallback = { NativeTalkCard(talk) }) { planTalk(talk) }
+  Text(&quot;Example Conf · example.com&quot;)
+}
+
+fun share(shareAs: ShareAs) = scope.launch {
+  val card = SharedCard(
+    title = talk.title,
+    text = &quot;${talk.title}\n${talk.speakers}&quot;,
+    url = &quot;https://example.com/talks/${talk.id}&quot;,
+    png = snapshot.capturePng(background = background),
+    fileName = talk.title,
+  )
+  if (sharer.share(card, shareAs) == ShareResult.Copied) showMessage(&quot;Copied&quot;)
+}
+Button(onClick = { share(ShareAs.Image) }) { Text(&quot;Share image&quot;) }
+Button(onClick = { share(ShareAs.Link) }) { Text(&quot;Share link&quot;) }
+</code></pre>
+<ul>
+<li><strong>Size.</strong> The picture is 1200 px wide by default, and as tall as the card's shape makes it. The
+  drawing is replayed at that size, so text is sharp from a small preview.</li>
+<li><strong>Background.</strong> Pass one. What the card leaves clear is transparent otherwise, and apps that
+  convert pictures to JPEG show it black.</li>
+<li><strong>Everyone's picture alike.</strong> The card is laid out for this person's screen and text size. To send
+  the same picture from every phone, give it a fixed width and provide a <code>LocalDensity</code> with a
+  <code>fontScale</code> of 1 around it.</li>
+<li><strong>Images</strong> are in the picture once they are on screen; an animation is caught at the frame it is on.</li>
+</ul>
+<h2 id="what-each-platform-does">What each platform does<a class="headerlink" href="#what-each-platform-does" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Platform</th>
+<th><code>ShareAs.Image</code></th>
+<th><code>ShareAs.Link</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Android</td>
+<td>the Sharesheet, <code>image/png</code> with the message as text</td>
+<td>the Sharesheet, text, with the card as its preview's thumbnail</td>
+</tr>
+<tr>
+<td>iOS</td>
+<td>the activity sheet, with the picture and the message</td>
+<td>the activity sheet, with the link as an item of its own</td>
+</tr>
+<tr>
+<td>Browser</td>
+<td>Web Share with a file; else the picture downloads and the message is copied</td>
+<td>Web Share; else copied</td>
+</tr>
+<tr>
+<td>Desktop</td>
+<td>the clipboard, as a picture and as text</td>
+<td>the clipboard, as text</td>
+</tr>
+</tbody>
+</table>
+<p><code>ShareResult</code> says which happened: <code>Opened</code>, <code>Copied</code> (tell the person, nothing else shows it) or
+<code>Failed</code>. No platform reports reliably whether something was then sent.</p>
+<h2 id="the-links-own-preview">The link's own preview<a class="headerlink" href="#the-links-own-preview" title="Permanent link">#</a></h2>
+<p>Chats and social apps don't draw your card for a link: they fetch its page and read its OpenGraph
+tags (<code>og:title</code>, <code>og:description</code>, <code>og:image</code>). To have the preview look like the card, serve a
+picture of it as <code>og:image</code>, 1200 × 630 px. On a JVM server, <a href="../platforms.html"><code>livery-render</code></a> draws the
+same template without a device:</p>
+<pre><code class="language-kotlin">val png = TemplateRenderer.png(template, bindings, RenderSpec(widthDp = 600, heightDp = 315, density = 2f), images, typefaces)
+</code></pre>
+<p>Render it once per card and keep it: a preview service gives a page a few seconds, and many cache
+what they got for days.</p>
+<p><strong>Give it a design of its own.</strong> A card made for a phone is the wrong shape, and has buttons nobody
+can press. Make a contract for the picture with no actions, and a design with the <code>snapshot</code> surface
+at a fixed size:</p>
+<pre><code class="language-json">{ &quot;surface&quot;: &quot;snapshot&quot;, &quot;rcApiLevel&quot;: 7, &quot;profiles&quot;: [&quot;androidx&quot;], &quot;theme&quot;: &quot;baked:light&quot;,
+  &quot;size&quot;: { &quot;minWidthDp&quot;: 600, &quot;maxWidthDp&quot;: 600, &quot;minHeightDp&quot;: 315, &quot;maxHeightDp&quot;: 315 } }
+</code></pre>
+<ul>
+<li>Set <code>install</code> to <code>OnDemand</code>, so no app downloads it.</li>
+<li>Pick it with <code>TemplateSelector</code>, as an app does, so tags and audiences work: ask with
+  <code>PlayerCapabilities("snapshot", …, themes = setOf("baked:light"))</code>.</li>
+<li>Use large type and few words: a chat draws it as narrow as 300 px. Don't animate it.</li>
+<li>Load the photos first and return them from your <code>RcImageLoader</code>'s <code>cached</code>, so they are drawn. Ship
+  the fonts, or install them where you render: a server's default face is not a phone's.</li>
+</ul>
+<p><strong>Draw it ahead, or on request.</strong> <code>livery-render</code> needs Skia's native library and, on Linux, the
+system graphics and font libraries it links to, which a slim Java image may not have. If your data
+changes slowly, a scheduled job can draw every picture and publish them as static files instead, with
+an index from each card's id to its picture:</p>
+<ul>
+<li>Name each file by a hash of the template and its data. Unchanged cards aren't drawn again, and a
+  changed one gets a new address, which is what makes a preview service fetch it again.</li>
+<li>Keep the previous pictures for one more run: pages already served still name them.</li>
+<li>Until a card has its picture, let the page fall back to another image.</li>
+</ul>
+<p><strong>Say what it is in the page:</strong> <code>og:image</code> with <code>og:image:width</code>, <code>og:image:height</code> and
+<code>og:image:alt</code>, and <code>twitter:card</code> set to <code>summary_large_image</code>, without which X draws a thumbnail.</p>
+    <p class="edit"><a href="https://github.com/yschimke/livery/blob/main/site/pages/use-cases/sharing.md">Edit this page</a></p>
+  </main>
+</div>
+</body>
+</html>
