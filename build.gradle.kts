@@ -33,6 +33,7 @@ val published = mapOf(
   ":livery-projection" to ("Livery projection" to "Draw data an app was released without: a catalog's CEL expressions turn a raw value into a contract's dataset, in a dependency-free CEL subset: Kotlin Multiplatform"),
   ":livery-compose" to ("Livery Compose" to "LiveryTemplate and LiverySlot over rc-players' Compose player: Compose Multiplatform"),
   ":livery-compose-material3" to ("Livery Compose Material 3" to "A Material 3 ColorScheme as Livery theme roles: Compose Multiplatform"),
+  ":livery-share" to ("Livery share" to "A card, a template's or an app's own, as a sharp PNG in the platform's share sheet: Compose Multiplatform"),
   ":livery-catalog" to ("Livery catalog" to "Build, check and preview Livery catalogs from a source tree, with no file system: Kotlin Multiplatform"),
   ":livery-a2ui" to ("Livery A2UI" to "Livery contracts as A2UI components: their catalog schema, and the datasets and events that cross between A2UI and Livery"),
   ":livery-web-core" to ("Livery standalone web" to "Host-neutral Remote Compose preparation, binding and action routing for browser previews"),
