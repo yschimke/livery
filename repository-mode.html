@@ -28,6 +28,7 @@
 <li><a href="use-cases/wear-widgets.html">Wear widgets</a></li>
 <li><a href="use-cases/notifications.html">Notifications</a></li>
 <li><a href="use-cases/web.html">The web</a></li>
+<li><a href="use-cases/a2ui.html">A2UI</a></li>
 <li><a href="component-previews.html">Component previews</a></li>
 </ul>
 <p class="nav-section">Running it</p><ul>
@@ -130,7 +131,8 @@ apps (see <a href="signing.html">Signing</a>):</p>
 <pre><code class="language-bash">livery keygen acme
 gh secret set LIVERY_SIGNING_KEY &lt; acme.key
 </code></pre>
-<p>Then call Livery's reusable workflows, pinned to a release:</p>
+<p>Then call Livery's reusable workflows, pinned to a release (use the
+<a href="https://github.com/yschimke/livery/releases/latest">latest</a>; older ones lack some inputs below):</p>
 <pre><code class="language-yaml"># .github/workflows/catalog.yml
 name: Catalog
 on:
@@ -139,13 +141,13 @@ on:
 jobs:
   review:
     if: github.event_name == 'pull_request'
-    uses: yschimke/livery/.github/workflows/catalog-review.yml@v0.3.0
-    with: { source: catalog, livery-version: 0.3.0 }
+    uses: yschimke/livery/.github/workflows/catalog-review.yml@v0.42.0
+    with: { source: catalog, livery-version: 0.42.0 }
     permissions: { contents: read, pull-requests: write }
   publish:
     if: github.event_name == 'push'
-    uses: yschimke/livery/.github/workflows/catalog-publish.yml@v0.3.0
-    with: { source: catalog, livery-version: 0.3.0, key-id: acme-1, tag: catalog }
+    uses: yschimke/livery/.github/workflows/catalog-publish.yml@v0.42.0
+    with: { source: catalog, livery-version: 0.42.0, key-id: acme-1, tag: catalog }
     secrets: { signing-key: '${{ secrets.LIVERY_SIGNING_KEY }}' }
     permissions: { contents: write }
 </code></pre>
@@ -227,6 +229,11 @@ jobs:
 <td><code>fail-on</code></td>
 <td>review</td>
 <td>what the checks find that fails the review: <code>new-errors</code>, for an error the base doesn't have; default nothing. Needs <code>checks</code> (see <a href="#checks">Checks</a>)</td>
+</tr>
+<tr>
+<td><code>animate</code></td>
+<td>review</td>
+<td>add a looping GIF for a changed design that moves: <code>off</code> (default), <code>auto</code> or <code>always</code>. Needs <code>previews</code></td>
 </tr>
 <tr>
 <td><code>channel</code></td>
@@ -398,8 +405,8 @@ the static before/after table.</p>
 own, <code>livery-previews/pr-&lt;number&gt;</code>, replaced on every push, and cites that commit. That needs
 <code>contents: write</code>:</p>
 <pre><code class="language-yaml">  review:
-    uses: yschimke/livery/.github/workflows/catalog-review.yml@v0.3.0
-    with: { source: catalog, livery-version: 0.3.0, previews: true, animate: auto }
+    uses: yschimke/livery/.github/workflows/catalog-review.yml@v0.42.0
+    with: { source: catalog, livery-version: 0.42.0, previews: true, animate: auto }
     permissions: { contents: write, pull-requests: write }
 </code></pre>
 <p>Without it (or from a fork) the comment names the files instead, and the run's <code>livery-previews</code>
@@ -410,7 +417,7 @@ ended in "…", whether its box cut it), and adds a <strong>Checks</strong> sect
 each issue, new ones first, with the first example that shows it, how many more cases do, and a
 picture of each error with where it is marked. Checks are optional, and report only unless you set
 <code>fail-on</code> (<a href="#failing-on-new-errors">below</a>).</p>
-<pre><code class="language-yaml">    with: { source: catalog, livery-version: 0.3.0, previews: true, checks: text-fit }
+<pre><code class="language-yaml">    with: { source: catalog, livery-version: 0.42.0, previews: true, checks: text-fit }
 </code></pre>
 <table>
 <thead>
@@ -452,7 +459,7 @@ all of those containers.</p>
 lines are often taller than Latin's, so a row count that works in English can cut the last row. Give
 the contract an example in each language you ship, named for the one it translates and its language as
 a BCP 47 tag: <code>long@ar</code>, <code>long@ja</code> and <code>default@pt-BR</code> beside <code>long</code> and <code>default</code>.</p>
-<pre><code class="language-yaml">    with: { source: catalog, livery-version: &lt;version&gt;, previews: true, checks: all, locales: true }
+<pre><code class="language-yaml">    with: { source: catalog, livery-version: 0.42.0, previews: true, checks: all, locales: true }
 </code></pre>
 <p>With <code>locales: true</code> (<code>livery review --locales</code>) the review draws and checks each translation after the
 example it translates, and lays it out right to left when its language is written so. The workflow installs
@@ -501,7 +508,7 @@ them for other tools: each with its <code>check</code> (<code>render</code> for 
 <code>bounds</code> in dp and, for the errors, the <code>images</code> that show it: <code>before</code>, <code>after</code> and <code>marked</code>, the
 part around it. Pictures are drawn for up to 60 cases, each issue's first before any issue's second.</p>
 <h4 id="failing-on-new-errors">Failing on new errors<a class="headerlink" href="#failing-on-new-errors" title="Permanent link">#</a></h4>
-<pre><code class="language-yaml">    with: { source: catalog, livery-version: &lt;version&gt;, previews: true, checks: all, fail-on: new-errors }
+<pre><code class="language-yaml">    with: { source: catalog, livery-version: 0.42.0, previews: true, checks: all, fail-on: new-errors }
 </code></pre>
 <p><code>fail-on: new-errors</code> fails the review when the change brings an error, or a case that no longer
 draws. A warning never fails it, nor does an error that is <code>existing</code> or <code>unbaselined</code>, so a catalog
@@ -528,11 +535,11 @@ catalog is untouched, and goes back when the time is up:</p>
     strategy:
       matrix:
         catalog: [one, two]
-    uses: yschimke/livery/.github/workflows/catalog-review.yml@v0.3.0
+    uses: yschimke/livery/.github/workflows/catalog-review.yml@v0.42.0
     with:
       source: catalogs/${{ matrix.catalog }}
       name: ${{ matrix.catalog }}
-      livery-version: 0.3.0
+      livery-version: 0.42.0
       previews: true
       channel: true
     permissions: { contents: write, pull-requests: write }
@@ -541,7 +548,7 @@ catalog is untouched, and goes back when the time is up:</p>
     needs: review
     # After every review, even one that failed: the catalogs that did publish still get a link.
     if: ${{ !cancelled() &amp;&amp; github.event_name == 'pull_request' }}
-    uses: yschimke/livery/.github/workflows/catalog-try-link.yml@v0.3.0
+    uses: yschimke/livery/.github/workflows/catalog-try-link.yml@v0.42.0
     with:
       names: one two
       link: https://example.com/livery/pr/{pr}
@@ -565,13 +572,13 @@ review its own <code>name</code> so their comments, preview branches and artifac
     strategy:
       matrix:
         series: [droidcon, kotlinconf]
-    uses: yschimke/livery/.github/workflows/catalog-review.yml@v0.3.0
+    uses: yschimke/livery/.github/workflows/catalog-review.yml@v0.42.0
     with:
       source: build/catalog/${{ matrix.series }}
       source-artifact: catalog-${{ matrix.series }}
       base-artifact: catalog-${{ matrix.series }}-base
       name: ${{ matrix.series }}
-      livery-version: 0.3.0
+      livery-version: 0.42.0
       previews: true
     permissions: { contents: write, pull-requests: write }
 </code></pre>
@@ -650,7 +657,6 @@ against their published SHA-1, into <code>LIVERY_CACHE</code> (default <code>~/.
 </table>
 <h2 id="planned">Planned<a class="headerlink" href="#planned" title="Permanent link">#</a></h2>
 <ul>
-<li>Preview channels per pull request, for a debug build to play before merging.</li>
 <li>Which Livery release each app release ships, recorded by the Gradle plugin, so a review can play
   every changed template as the app releases still in use play it (<code>livery play</code> from each
   release, for the app's last six months or each minor version).</li>

@@ -28,6 +28,7 @@
 <li><a href="use-cases/wear-widgets.html">Wear widgets</a></li>
 <li><a href="use-cases/notifications.html">Notifications</a></li>
 <li><a href="use-cases/web.html">The web</a></li>
+<li><a href="use-cases/a2ui.html">A2UI</a></li>
 <li><a href="component-previews.html">Component previews</a></li>
 </ul>
 <p class="nav-section">Running it</p><ul>
@@ -72,7 +73,7 @@ keeps working (see <a href="#versions-within-a-major">Versions within a major</a
 </ul>
 <h3 id="declaring-a-contract-in-kotlin">Declaring a contract in Kotlin<a class="headerlink" href="#declaring-a-contract-in-kotlin" title="Permanent link">#</a></h3>
 <p>An app that owns its contracts can declare them once in Kotlin with <code>ContractDef</code>
-(<code>livery-protocol</code>, from the release after 0.4.0) and generate the JSON from it. Each input and
+(<code>livery-protocol</code>) and generate the JSON from it. Each input and
 action is a typed handle, so the app that fills a contract and the Compose code that draws it
 share one declaration, and a rename breaks both at compile time:</p>
 <pre><code class="language-kotlin">object SessionContract : ContractDef(&quot;conf/session&quot;, major = 1, title = &quot;Session card&quot;) {

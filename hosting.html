@@ -28,6 +28,7 @@
 <li><a href="use-cases/wear-widgets.html">Wear widgets</a></li>
 <li><a href="use-cases/notifications.html">Notifications</a></li>
 <li><a href="use-cases/web.html">The web</a></li>
+<li><a href="use-cases/a2ui.html">A2UI</a></li>
 <li><a href="component-previews.html">Component previews</a></li>
 </ul>
 <p class="nav-section">Running it</p><ul>
@@ -96,8 +97,8 @@ gh release create catalog-12 build/release/* --repo acme/app-templates
 workflow on pull requests (see <a href="repository-mode.html">Repository mode</a>):</p>
 <pre><code class="language-yaml">jobs:
   publish:
-    uses: yschimke/livery/.github/workflows/catalog-publish.yml@v0.3.0
-    with: { source: catalog, livery-version: 0.3.0, key-id: acme-1 }
+    uses: yschimke/livery/.github/workflows/catalog-publish.yml@v0.42.0
+    with: { source: catalog, livery-version: 0.42.0, key-id: acme-1 }
     secrets: { signing-key: '${{ secrets.LIVERY_SIGNING_KEY }}' }
     permissions: { contents: write }
 </code></pre>
@@ -113,8 +114,8 @@ AndroidX's defaults, set <code>"defaultAnimations": true</code> in a design's si
 whole catalog), or build with <code>--default-animations</code> (everything, as the tree has it; the Gradle plugin's
 <code>livery { defaultAnimations.set(true) }</code>).</p>
 <p><code>--a2ui &lt;catalogId&gt;</code> also writes <code>a2ui-catalog.json</code>: the catalog's contracts as
-<a href="https://a2ui.org">A2UI</a> components (one per contract major, at its newest minor), the same schema
-an app's <code>livery-a2ui-compose</code> advertises, for prompting an agent that answers in A2UI.</p>
+<a href="use-cases/a2ui.html">A2UI</a> components (one per contract major, at its newest minor), the same schema
+the clients advertise, for prompting an agent that answers in A2UI.</p>
 <h2 id="checking-a-change">Checking a change<a class="headerlink" href="#checking-a-change" title="Permanent link">#</a></h2>
 <p><code>livery check</code> compares a catalog source tree with an earlier version of itself: a git revision of
 its repository, or another tree. Run it on every pull request:</p>

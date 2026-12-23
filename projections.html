@@ -28,6 +28,7 @@
 <li><a href="use-cases/wear-widgets.html">Wear widgets</a></li>
 <li><a href="use-cases/notifications.html">Notifications</a></li>
 <li><a href="use-cases/web.html">The web</a></li>
+<li><a href="use-cases/a2ui.html">A2UI</a></li>
 <li><a href="component-previews.html">Component previews</a></li>
 </ul>
 <p class="nav-section">Running it</p><ul>
@@ -69,8 +70,8 @@ already support, and ask Livery only about the rest:</p>
 <li>Your own generic card, when there is none (<code>ProjectionResult.None</code>).</li>
 <li>A plain link, if all else fails.</li>
 </ol>
-<p>Clients that don't run projections yet (the Swift and TypeScript ones) ignore them and go straight
-to your generic card. Letting a catalog restyle data your app already draws is up to you, per kind,
+<p>The Swift client doesn't run projections yet: it ignores them and goes straight to your generic
+card. Letting a catalog restyle data your app already draws is up to you, per kind,
 and off unless you call <code>project</code> for it first.</p>
 <h2 id="in-a-catalog">In a catalog<a class="headerlink" href="#in-a-catalog" title="Permanent link">#</a></h2>
 <p><code>projections/&lt;any&gt;.json</code> in the source tree:</p>
@@ -114,8 +115,7 @@ CEL's operators, optionals (<code>a.?b.orValue('')</code>), the <code>map</code>
 conversions and the common string functions, plus <code>truncate(n)</code> for a contract's <code>maxLength</code>. The
 full list, and why CEL rather than jq, is in
 <a href="https://github.com/yschimke/livery/blob/main/docs/PROJECTIONS.md"><code>docs/PROJECTIONS.md</code></a>.</p>
-<p><em>Planned:</em> projections in the Swift and TypeScript clients (they ignore them today and draw your
-fallback), and an agent tool to try a projection against a pasted value.</p>
+<p><em>Planned:</em> projections in the Swift client, and an agent tool to try a projection against a pasted value.</p>
     <p class="edit"><a href="https://github.com/yschimke/livery/blob/main/site/pages/projections.md">Edit this page</a></p>
   </main>
 </div>

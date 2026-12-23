@@ -28,6 +28,7 @@
 <li><a href="use-cases/wear-widgets.html">Wear widgets</a></li>
 <li><a href="use-cases/notifications.html">Notifications</a></li>
 <li><a href="use-cases/web.html">The web</a></li>
+<li><a href="use-cases/a2ui.html">A2UI</a></li>
 <li><a href="component-previews.html">Component previews</a></li>
 </ul>
 <p class="nav-section">Running it</p><ul>
@@ -192,6 +193,10 @@ and it expires in a week.</p>
 <code>list_history</code> shows the commits that changed each template, and <code>render_preview</code> with
 <code>revision=&lt;commit&gt;</code> draws it as it was then, so an agent or reviewer can compare versions before
 changing one.</p>
+<h2 id="agents-that-answer-in-a2ui">Agents that answer in A2UI<a class="headerlink" href="#agents-that-answer-in-a2ui" title="Permanent link">#</a></h2>
+<p>An agent can also place your contracts in its own <a href="use-cases/a2ui.html">A2UI</a> answers, with your
+templates drawing them. <code>a2ui_component_schema</code> gives it the components and <code>validate_a2ui</code> checks a
+message before it is sent.</p>
 <h2 id="compose-ui-builder">Compose UI Builder<a class="headerlink" href="#compose-ui-builder" title="Permanent link">#</a></h2>
 <p>Start the server with <code>--ui-builder https://&lt;ui builder host&gt;</code> and <code>UI_BUILDER_TOKEN</code> set
 (module <code>livery-uibuilder</code>). <code>ui_builder_scaffold</code> gives the agent a contract as UI Builder host
@@ -256,8 +261,8 @@ result on every template of the design.</p>
 <li>Live sessions over a relay (as Home Assistant's agent sessions work today): <code>await_feedback</code>,
   <code>send_message</code> and <code>set_status</code>, so a person and an agent edit together with the person's real
   data on screen. The relay (<code>livery-sessions-core</code>) and its routes and MCP tools
-  (<code>livery-sessions-server</code>) are built (<a href="https://github.com/yschimke/livery/blob/main/docs/SESSIONS.md">SESSIONS.md</a>);
-  So is Livery's own <code>template</code> kind (<code>livery-sessions-templates</code>); the client and the Compose
+  (<code>livery-sessions-server</code>) are built (<a href="https://github.com/yschimke/livery/blob/main/docs/SESSIONS.md">SESSIONS.md</a>),
+  and so is Livery's own <code>template</code> kind (<code>livery-sessions-templates</code>); the client and the Compose
   panel are next.</li>
 <li><code>compile_rc_json</code>: RC authoring JSON to <code>.rc</code>, for agents that write documents directly, in
   <code>livery-mcp</code> itself (<code>kobento_compile</code> does it today, behind <code>--kobento</code>).</li>

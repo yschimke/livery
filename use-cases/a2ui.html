@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A2UI · Livery</title>
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">Livery</a>
+  <span class="tagline">Server-driven Remote Compose templates</span>
+  <a class="gh" href="https://github.com/yschimke/livery">GitHub</a>
+</header>
+<div class="layout">
+  <nav class="side"><p class="nav-section">Start</p><ul>
+<li><a href="../index.html">Livery</a></li>
+<li><a href="../getting-started.html">Getting started</a></li>
+<li><a href="../concepts.html">Concepts</a></li>
+</ul>
+<p class="nav-section">Use cases</p><ul>
+<li><a href="../use-cases/ads.html">Interactive ads</a></li>
+<li><a href="../use-cases/promotions.html">Promotions and growth</a></li>
+<li><a href="../use-cases/screens.html">Interstitials, dialogs and full screens</a></li>
+<li><a href="../use-cases/feeds.html">Feeds</a></li>
+<li><a href="../use-cases/live-content.html">Live content</a></li>
+<li><a href="../use-cases/launcher-widgets.html">Launcher widgets</a></li>
+<li><a href="../use-cases/wear-widgets.html">Wear widgets</a></li>
+<li><a href="../use-cases/notifications.html">Notifications</a></li>
+<li><a href="../use-cases/web.html">The web</a></li>
+<li><a class="current" href="../use-cases/a2ui.html">A2UI</a></li>
+<li><a href="../component-previews.html">Component previews</a></li>
+</ul>
+<p class="nav-section">Running it</p><ul>
+<li><a href="../repository-mode.html">Repository mode</a></li>
+<li><a href="../authoring.html">Authoring templates</a></li>
+<li><a href="../hosting.html">Hosting</a></li>
+<li><a href="../signing.html">Signing</a></li>
+<li><a href="../images-and-fonts.html">Images and fonts</a></li>
+<li><a href="../projections.html">Projections</a></li>
+<li><a href="../analytics-and-experiments.html">Analytics and experiments</a></li>
+<li><a href="../interaction-tracking.html">Interaction tracking</a></li>
+<li><a href="../ai-workflows.html">AI workflows</a></li>
+<li><a href="../platforms.html">Platforms</a></li>
+</ul>
+<p class="nav-section">Reference</p><ul>
+<li><a href="../protocol.html">Protocol</a></li>
+<li><a href="../benchmarks.html">Benchmarks</a></li>
+</ul></nav>
+  <main class="content">
+<h1 id="a2ui">A2UI<a class="headerlink" href="#a2ui" title="Permanent link">#</a></h1>
+<p><strong>In one line:</strong> an agent that answers in <a href="https://a2ui.org">A2UI</a> places your Livery contracts as
+components and sends their data; your app picks the signed template and draws it, and taps go back
+to the agent as events.</p>
+<p><img alt="A promo banner, a poll and a quantity stepper drawn by Livery inside one A2UI surface, between A2UI's own text and button" src="../assets/a2ui/surface.png" width="420" /></p>
+<h2 id="how-it-fits">How it fits<a class="headerlink" href="#how-it-fits" title="Permanent link">#</a></h2>
+<ul>
+<li><strong>Each contract becomes one component.</strong> <code>promo/banner@1</code> is <code>PromoBanner</code>, and <code>social/poll@1</code> is
+  <code>SocialPoll</code>. The contract's inputs, lists and limits become the component's properties, so the agent is
+  prompted with exactly what the contract accepts.</li>
+<li><strong>The agent sends data, not a layout.</strong> The client chooses among the designs your catalog
+  publishes, as it does for any slot, and checks the data with the same <code>ContractBinder</code>.</li>
+<li><strong>You can change the look without the agent.</strong> A new design in the catalog draws the next time
+  the client refreshes. The agent's messages stay the same.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Client</th>
+<th>Package</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Browsers: Lit, React, Angular</td>
+<td><code>@yschimke/livery-a2ui</code> on npm</td>
+<td>Available</td>
+</tr>
+<tr>
+<td>Android, desktop, Wasm in Compose</td>
+<td><code>livery-a2ui-compose</code></td>
+<td>Prototype: build it from a checkout, not on Maven Central</td>
+</tr>
+<tr>
+<td>iOS and macOS</td>
+<td></td>
+<td><em>Planned</em>, once A2UI's SwiftUI renderer is published</td>
+</tr>
+</tbody>
+</table>
+<h2 id="1-give-the-agent-the-schema">1. Give the agent the schema<a class="headerlink" href="#1-give-the-agent-the-schema" title="Permanent link">#</a></h2>
+<p>Write the components' JSON schema when you build the catalog:</p>
+<pre><code class="language-bash">livery build catalog build/release --a2ui https://example.com/a2ui/catalog/v1
+</code></pre>
+<p><code>build/release/a2ui-catalog.json</code> then has one component per contract, at its newest minor. Put it in the
+agent's prompt with A2UI's basic catalog. This contract:</p>
+<pre><code class="language-json">{
+  &quot;id&quot;: &quot;promo/banner&quot;, &quot;major&quot;: 1,
+  &quot;inputs&quot;: {
+    &quot;headline&quot;: { &quot;type&quot;: &quot;string&quot;, &quot;required&quot;: true, &quot;maxLength&quot;: 40 },
+    &quot;body&quot;:     { &quot;type&quot;: &quot;string&quot;, &quot;maxLength&quot;: 120 },
+    &quot;cta&quot;:      { &quot;type&quot;: &quot;string&quot;, &quot;required&quot;: true, &quot;maxLength&quot;: 18 },
+    &quot;theme.primary&quot;: { &quot;type&quot;: &quot;color&quot;, &quot;role&quot;: &quot;primary&quot; }
+  },
+  &quot;actions&quot;: {
+    &quot;cta&quot;: { &quot;kind&quot;: &quot;navigate&quot;, &quot;args&quot;: { &quot;route&quot;: { &quot;type&quot;: &quot;string&quot;, &quot;required&quot;: true } } }
+  }
+}
+</code></pre>
+<p>gives a <code>PromoBanner</code> that takes:</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>From</th>
+<th>The agent writes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>headline</code>, <code>body</code>, <code>cta</code></td>
+<td>the inputs</td>
+<td>a literal, a data-model binding (<code>{"path": "/offer/title"}</code>) or an A2UI function call</td>
+</tr>
+<tr>
+<td><code>actions</code></td>
+<td>the actions</td>
+<td>what each tap does, by the contract's action name</td>
+</tr>
+<tr>
+<td><code>design</code>, <code>variant</code></td>
+<td>every component has them</td>
+<td>optional: a look to prefer; one that can't play falls back to the automatic choice</td>
+</tr>
+<tr>
+<td><code>template</code></td>
+<td>every component has it</td>
+<td>usually left out (<a href="#choosing-the-template">below</a>)</td>
+</tr>
+</tbody>
+</table>
+<p>Theme roles such as <code>theme.primary</code> aren't properties: the client fills them, so a card matches the
+components around it.</p>
+<h2 id="2-what-the-agent-sends">2. What the agent sends<a class="headerlink" href="#2-what-the-agent-sends" title="Permanent link">#</a></h2>
+<h3 id="a-banner-bound-to-the-data-model">A banner, bound to the data model<a class="headerlink" href="#a-banner-bound-to-the-data-model" title="Permanent link">#</a></h3>
+<p>Three A2UI messages: open a surface, set its data, and place the components. The <code>Column</code> and <code>Text</code>
+come from A2UI's basic catalog.</p>
+<pre><code class="language-json">[
+  { &quot;version&quot;: &quot;v0.9&quot;, &quot;createSurface&quot;: {
+      &quot;surfaceId&quot;: &quot;main&quot;, &quot;catalogId&quot;: &quot;https://example.com/a2ui/catalog/v1&quot; } },
+  { &quot;version&quot;: &quot;v0.9&quot;, &quot;updateDataModel&quot;: {
+      &quot;surfaceId&quot;: &quot;main&quot;, &quot;path&quot;: &quot;/offer&quot;,
+      &quot;value&quot;: { &quot;title&quot;: &quot;Try Premium free&quot;, &quot;body&quot;: &quot;Offline downloads and no ads for 30 days.&quot; } } },
+  { &quot;version&quot;: &quot;v0.9&quot;, &quot;updateComponents&quot;: { &quot;surfaceId&quot;: &quot;main&quot;, &quot;components&quot;: [
+      { &quot;id&quot;: &quot;root&quot;, &quot;component&quot;: &quot;Column&quot;, &quot;children&quot;: [&quot;intro&quot;, &quot;promo&quot;] },
+      { &quot;id&quot;: &quot;intro&quot;, &quot;component&quot;: &quot;Text&quot;, &quot;text&quot;: &quot;Here is something for you&quot; },
+      { &quot;id&quot;: &quot;promo&quot;, &quot;component&quot;: &quot;PromoBanner&quot;,
+        &quot;headline&quot;: { &quot;path&quot;: &quot;/offer/title&quot; }, &quot;body&quot;: { &quot;path&quot;: &quot;/offer/body&quot; }, &quot;cta&quot;: &quot;Start trial&quot;,
+        &quot;actions&quot;: { &quot;cta&quot;: { &quot;event&quot;: { &quot;name&quot;: &quot;startTrial&quot;, &quot;context&quot;: { &quot;offer&quot;: &quot;premium-30&quot; } } } } }
+  ] } }
+]
+</code></pre>
+<p>Tapping the banner's button sends the agent its event. The context is the agent's own, plus the
+arguments the contract declares for the action (<code>route</code>, which the template fills):</p>
+<pre><code class="language-json">{
+  &quot;name&quot;: &quot;startTrial&quot;, &quot;surfaceId&quot;: &quot;main&quot;, &quot;sourceComponentId&quot;: &quot;promo&quot;,
+  &quot;context&quot;: { &quot;offer&quot;: &quot;premium-30&quot;, &quot;route&quot;: &quot;/premium&quot; }
+}
+</code></pre>
+<p>To change the headline, send the data alone. The banner already on screen updates in place:</p>
+<pre><code class="language-json">[
+  { &quot;version&quot;: &quot;v0.9&quot;, &quot;updateDataModel&quot;: {
+      &quot;surfaceId&quot;: &quot;main&quot;, &quot;path&quot;: &quot;/offer/title&quot;, &quot;value&quot;: &quot;Premium, two months free&quot; } }
+]
+</code></pre>
+<h3 id="a-poll-that-keeps-changing">A poll that keeps changing<a class="headerlink" href="#a-poll-that-keeps-changing" title="Permanent link">#</a></h3>
+<p>A contract's list is an array, bound like any other value:</p>
+<pre><code class="language-json">[
+  { &quot;version&quot;: &quot;v0.9&quot;, &quot;updateDataModel&quot;: { &quot;surfaceId&quot;: &quot;main&quot;, &quot;path&quot;: &quot;/poll&quot;, &quot;value&quot;: {
+      &quot;question&quot;: &quot;Which language do you write your UI in?&quot;, &quot;summary&quot;: &quot;128 votes&quot;,
+      &quot;options&quot;: [
+        { &quot;label&quot;: &quot;Kotlin&quot;, &quot;share&quot;: 0.52, &quot;result&quot;: &quot;52%&quot; },
+        { &quot;label&quot;: &quot;Swift&quot;, &quot;share&quot;: 0.27, &quot;result&quot;: &quot;27%&quot; },
+        { &quot;label&quot;: &quot;TypeScript&quot;, &quot;share&quot;: 0.21, &quot;result&quot;: &quot;21%&quot; }
+      ] } } },
+  { &quot;version&quot;: &quot;v0.9&quot;, &quot;updateComponents&quot;: { &quot;surfaceId&quot;: &quot;main&quot;, &quot;components&quot;: [
+      { &quot;id&quot;: &quot;root&quot;, &quot;component&quot;: &quot;SocialPoll&quot;,
+        &quot;question&quot;: { &quot;path&quot;: &quot;/poll/question&quot; }, &quot;summary&quot;: { &quot;path&quot;: &quot;/poll/summary&quot; },
+        &quot;options&quot;: { &quot;path&quot;: &quot;/poll/options&quot; },
+        &quot;actions&quot;: { &quot;vote&quot;: { &quot;event&quot;: { &quot;name&quot;: &quot;vote&quot;, &quot;context&quot;: { &quot;poll&quot;: &quot;ui-language&quot; } } } } }
+  ] } }
+]
+</code></pre>
+<p>A tap on Swift sends <code>vote</code> with <code>{"poll": "ui-language", "option": "1"}</code>. The agent counts it and
+answers with one <code>updateDataModel</code> for <code>/poll</code>, holding the new shares and a <code>"mark": "✓"</code> on
+Swift. No component is sent again.</p>
+<h3 id="a-control-that-writes-back">A control that writes back<a class="headerlink" href="#a-control-that-writes-back" title="Permanent link">#</a></h3>
+<p>A template can change one of its own inputs with a <code>set</code> action. Bind that input to a path, and the
+new value goes into the data model, where the rest of the surface reads it:</p>
+<pre><code class="language-json">[
+  { &quot;version&quot;: &quot;v0.9&quot;, &quot;updateDataModel&quot;: { &quot;surfaceId&quot;: &quot;main&quot;, &quot;path&quot;: &quot;/cart&quot;, &quot;value&quot;: { &quot;qty&quot;: 1 } } },
+  { &quot;version&quot;: &quot;v0.9&quot;, &quot;updateComponents&quot;: { &quot;surfaceId&quot;: &quot;main&quot;, &quot;components&quot;: [
+      { &quot;id&quot;: &quot;root&quot;, &quot;component&quot;: &quot;Column&quot;, &quot;children&quot;: [&quot;item&quot;, &quot;checkout&quot;] },
+      { &quot;id&quot;: &quot;item&quot;, &quot;component&quot;: &quot;ShopQuantity&quot;,
+        &quot;name&quot;: &quot;Oat milk, 1 l&quot;, &quot;price&quot;: &quot;€2.49&quot;, &quot;quantity&quot;: { &quot;path&quot;: &quot;/cart/qty&quot; } },
+      { &quot;id&quot;: &quot;checkout&quot;, &quot;component&quot;: &quot;Button&quot;, &quot;child&quot;: &quot;checkout-text&quot;,
+        &quot;action&quot;: { &quot;event&quot;: { &quot;name&quot;: &quot;checkout&quot;, &quot;context&quot;: { &quot;qty&quot;: { &quot;path&quot;: &quot;/cart/qty&quot; } } } } },
+      { &quot;id&quot;: &quot;checkout-text&quot;, &quot;component&quot;: &quot;Text&quot;, &quot;text&quot;: &quot;Checkout&quot; }
+  ] } }
+]
+</code></pre>
+<p>Tapping the stepper's <code>+</code> writes <code>2</code> to <code>/cart/qty</code>, and the button then sends <code>checkout</code> with
+<code>{"qty": 2}</code>. A value outside the contract's limits (here 0 to 9) is refused and nothing is written. An
+input given as a literal has nowhere to write, so the client reports a problem instead.</p>
+<h2 id="3-draw-it-in-the-browser">3. Draw it in the browser<a class="headerlink" href="#3-draw-it-in-the-browser" title="Permanent link">#</a></h2>
+<pre><code class="language-bash">npm install @yschimke/livery-a2ui
+</code></pre>
+<pre><code class="language-ts">import '@a2ui/lit/v0_9';
+import { MessageProcessor } from '@a2ui/web_core/v0_9';
+import { LiverySession, liveryCatalog } from '@yschimke/livery-a2ui';
+
+const session = await LiverySession.open({
+  catalog: 'https://example.com/catalog/',            // manifest.json is directly under it
+  keys: [{ keyId: 'acme-1', publicKey: '&lt;acme.pub&gt;' }],
+  appKinds: ['navigate'],                             // action kinds the page handles itself
+});
+const { catalog } = await liveryCatalog(session, {
+  catalogId: 'https://example.com/a2ui/catalog/v1',   // the id the agent's createSurface names
+  onAppAction: (kind, action, args) =&gt; router.go(args.route),
+  onProblem: (component, message) =&gt; reportToAgent(component, message),
+});
+const processor = new MessageProcessor([catalog], (event) =&gt; sendToAgent(event));
+
+processor.processMessages(messagesFromAgent);
+const surface = document.createElement('a2ui-surface');
+surface.surface = processor.model.getSurface('main');
+document.body.append(surface);
+</code></pre>
+<p><code>router</code>, <code>reportToAgent</code>, <code>sendToAgent</code> and <code>messagesFromAgent</code> are your app's. An action the agent
+wired goes to the agent. One it left out goes to <code>onAppAction</code>, if its kind is in <code>appKinds</code>.</p>
+<p>React, Angular, serving the Wasm files, caching, sizing and the Compose-based player are on
+<a href="web.html">The web</a>.</p>
+<h2 id="4-draw-it-in-compose">4. Draw it in Compose<a class="headerlink" href="#4-draw-it-in-compose" title="Permanent link">#</a></h2>
+<p><code>livery-a2ui-compose</code> is a prototype on A2UI's alpha libraries, so use it from a checkout of the
+repository. <code>LiveryA2uiHost</code> takes the same repository, planner and event sink as the rest of the
+app, and the catalog adds the Livery components to A2UI's basic ones:</p>
+<pre><code class="language-kotlin">val host = LiveryA2uiHost(
+  repository = repository, planner = planner, capabilities = inApp, events = events, clock = clock,
+  appActions = mapOf(&quot;navigate&quot; to { _, _, args -&gt; navigate(args.getValue(&quot;route&quot;)) }),
+)
+val catalog = LiveryA2uiCompose.catalog(
+  &quot;https://example.com/a2ui/catalog/v1&quot;,
+  base = basicCatalog,                                // materialA2uiBasicCatalogV1(…)
+  host = host,
+  contracts = LiveryA2uiCompose.playableContracts(repository, inApp),
+)
+val processor = A2uiMessageProcessor(catalogs = listOf(catalog))
+</code></pre>
+<p><code>playableContracts</code> leaves out a contract this device has no template for, so the agent is offered
+only what can draw. The module's
+<a href="https://github.com/yschimke/livery/tree/main/livery-a2ui-compose/src/jvmTest/kotlin/ee/schimke/livery/a2ui/compose">tests</a>
+run the banner, poll and stepper above in a real A2UI surface.</p>
+<h2 id="check-messages-before-sending-them">Check messages before sending them<a class="headerlink" href="#check-messages-before-sending-them" title="Permanent link">#</a></h2>
+<p>An agent with <a href="../ai-workflows.html"><code>livery-mcp</code></a> has <code>a2ui_component_schema</code> for the schema and
+<code>validate_a2ui</code> for its messages. Given a 42-character headline and an <code>open</code> action the contract
+doesn't have, <code>validate_a2ui</code> answers:</p>
+<pre><code class="language-json">{
+  &quot;ok&quot;: false,
+  &quot;problems&quot;: [
+    { &quot;component&quot;: &quot;promo&quot;, &quot;property&quot;: &quot;actions.open&quot;,
+      &quot;message&quot;: &quot;promo/banner@1 declares no action open ([cta, dismiss])&quot; },
+    { &quot;component&quot;: &quot;promo&quot;, &quot;property&quot;: &quot;headline&quot;, &quot;message&quot;: &quot;42 chars, at most 40&quot; }
+  ]
+}
+</code></pre>
+<p>In a Kotlin server, <code>ee.schimke.composeai:livery-a2ui</code> does both, with no A2UI library.
+<code>componentJson</code> refuses an input or action the contract doesn't declare:</p>
+<pre><code class="language-kotlin">val promo = LiveryA2ui.componentJson(&quot;promo&quot;, promoBanner) {   // promoBanner: Contract
+  path(&quot;headline&quot;, &quot;/offer/title&quot;)
+  value(&quot;cta&quot;, &quot;Start trial&quot;)
+  event(&quot;cta&quot;, &quot;startTrial&quot;, context = mapOf(&quot;offer&quot; to &quot;premium-30&quot;))
+}
+val problems = LiveryA2uiMessages.validate(message, contracts, dataModel)
+</code></pre>
+<p>The client checks everything again whatever the agent did. Data that doesn't fit draws your
+<code>fallback</code>, and <code>onProblem</code> hears about it.</p>
+<h2 id="choosing-the-template">Choosing the template<a class="headerlink" href="#choosing-the-template" title="Permanent link">#</a></h2>
+<p>Leave <code>template</code> out and the client chooses, which suits most agents. The other forms:</p>
+<table>
+<thead>
+<tr>
+<th><code>template</code></th>
+<th>What draws</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>{"query": {"offer": "summer"}}</code></td>
+<td>what your own server decides, from those params and the device's details; the automatic design draws while it answers (<a href="https://github.com/yschimke/livery/blob/main/samples/a2ui-query/README.md">handler example</a>)</td>
+</tr>
+<tr>
+<td><code>{"sha256": "…", "url": "…", "signature": {…}}</code></td>
+<td>exactly that document, or your fallback; <code>url</code> and <code>signature</code> are only for a document your catalogs don't list</td>
+</tr>
+<tr>
+<td><code>{"inline": "&lt;base64&gt;", "signature": {…}}</code></td>
+<td>the document in the message, signed by a key the app trusts (<code>livery sign-template</code> prints this)</td>
+</tr>
+<tr>
+<td><code>{"inline": "&lt;base64&gt;"}</code></td>
+<td>refused, unless the app allows unsigned documents for that contract</td>
+</tr>
+</tbody>
+</table>
+<h2 id="know-before-you-ship">Know before you ship<a class="headerlink" href="#know-before-you-ship" title="Permanent link">#</a></h2>
+<ul>
+<li><strong>On the web, use literal values in a Livery action's <code>context</code>.</strong> A binding there
+  (<code>{"path": "/cart/id"}</code>) reaches the agent as written, not as its value. Bindings in A2UI's own
+  components, such as the <code>Button</code> above, do resolve.</li>
+<li><strong>Designs with an <a href="../concepts.html#designs-templates-and-targets">audience</a> aren't picked
+  automatically.</strong> A2UI components send no facts, so the agent has to name such a design in <code>design</code>.</li>
+<li><strong>In Compose, events don't say which component they came from, and <code>createSurface</code>'s theme isn't
+  used.</strong> A2UI's Compose runtime exposes neither. On the web, each event's <code>decisionId</code> is
+  <code>a2ui:&lt;surfaceId&gt;/&lt;componentId&gt;</code>, and the theme's <code>primaryColor</code> fills <code>theme.primary</code>.</li>
+</ul>
+<h2 id="deployment-checklist">Deployment checklist<a class="headerlink" href="#deployment-checklist" title="Permanent link">#</a></h2>
+<ul>
+<li class="task"><code>a2ui-catalog.json</code> built with the catalog and in the agent's prompt, under the same
+      <code>catalogId</code> the client registers.</li>
+<li class="task">An <code>in-app</code> template, installed by default, for every contract the agent may place.</li>
+<li class="task">For browsers, a host that sends CORS headers, which GitHub releases don't (<a href="../hosting.html">Hosting</a>).</li>
+<li class="task"><code>onProblem</code> sent back to the agent, and a <code>fallback</code> for each contract.</li>
+<li class="task"><code>appKinds</code> and <code>onAppAction</code> for the actions the agent leaves out.</li>
+</ul>
+<p>How it works inside, with the full contract-to-component mapping, is in
+<a href="https://github.com/yschimke/livery/blob/main/docs/A2UI.md"><code>docs/A2UI.md</code></a>.</p>
+    <p class="edit"><a href="https://github.com/yschimke/livery/blob/main/site/pages/use-cases/a2ui.md">Edit this page</a></p>
+  </main>
+</div>
+</body>
+</html>

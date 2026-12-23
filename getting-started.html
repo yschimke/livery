@@ -28,6 +28,7 @@
 <li><a href="use-cases/wear-widgets.html">Wear widgets</a></li>
 <li><a href="use-cases/notifications.html">Notifications</a></li>
 <li><a href="use-cases/web.html">The web</a></li>
+<li><a href="use-cases/a2ui.html">A2UI</a></li>
 <li><a href="component-previews.html">Component previews</a></li>
 </ul>
 <p class="nav-section">Running it</p><ul>
@@ -50,8 +51,7 @@
 <h1 id="getting-started">Getting started<a class="headerlink" href="#getting-started" title="Permanent link">#</a></h1>
 <p>From nothing to a signed catalog on a GitHub release, read by an app, in five steps.</p>
 <h2 id="1-get-the-tools">1. Get the tools<a class="headerlink" href="#1-get-the-tools" title="Permanent link">#</a></h2>
-<p>The libraries are published to Maven Central as <code>ee.schimke.composeai:&lt;module&gt;</code>, from the first
-release on. Each release attaches the <code>livery</code> and <code>livery-mcp</code> CLIs as zips. A release publishes
+<p>The libraries are published to Maven Central as <code>ee.schimke.composeai:&lt;module&gt;</code>. Each release attaches the <code>livery</code> and <code>livery-mcp</code> CLIs as zips. A release publishes
 only the modules that changed, so modules can sit at different versions: import <code>livery-bom</code> and
 name the modules without one, and the BOM gives each the version it is published at:</p>
 <pre><code class="language-kotlin">dependencies {
@@ -62,7 +62,7 @@ name the modules without one, and the BOM gives each the version it is published
   // Firebase Analytics, Remote Config experiments, Firestore frequency caps: livery-firebase
 }
 </code></pre>
-<p>The Swift package isn't tagged yet; use it from a checkout. To build the CLI from source:</p>
+<p>The Swift package is this repository, at the same release tags. To build the CLI from source:</p>
 <pre><code class="language-bash">git clone https://github.com/yschimke/livery
 cd livery
 ./gradlew :livery-publish:installDist
@@ -221,7 +221,7 @@ emoji sooner, or on a screen with no template, calls <code>LiveryEmoji.load(appl
 </code></pre>
 <p><strong>Swift (iOS, macOS)</strong>:</p>
 <pre><code class="language-swift">// Package.swift
-.package(url: &quot;https://github.com/yschimke/livery&quot;, branch: &quot;main&quot;)
+.package(url: &quot;https://github.com/yschimke/livery&quot;, from: &quot;0.42.0&quot;)
 </code></pre>
 <pre><code class="language-swift">let repository = TemplateRepository(
   source: GitHubReleaseSource(owner: &quot;acme&quot;, repo: &quot;app-templates&quot;),
