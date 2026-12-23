@@ -89,3 +89,8 @@ project(":livery-baselineprofile").projectDir = file("livery-baselineprofile/gen
 // Livery templates against their Compose UI twins, flung on a device or emulator.
 include(":livery-benchmark")
 project(":livery-benchmark").projectDir = file("livery-baselineprofile/benchmark")
+// The A2UI sample app on Compose (samples/a2ui). Neither module is published.
+include(":samples-a2ui-desktop")
+project(":samples-a2ui-desktop").projectDir = file("samples/a2ui/compose/desktop")
+include(":samples-a2ui-android")
+project(":samples-a2ui-android").projectDir = file("samples/a2ui/compose/android")

@@ -215,6 +215,14 @@ only what can draw. The module's
 [tests](https://github.com/yschimke/livery/tree/main/livery-a2ui-compose/src/jvmTest/kotlin/ee/schimke/livery/a2ui/compose)
 run the banner, poll and stepper above in a real A2UI surface.
 
+## 5. Run a complete sample
+
+[`samples/a2ui`](https://github.com/yschimke/livery/tree/main/samples/a2ui) is one scripted chat built for the
+web, desktop and Android from the same messages and signed catalog. Tapping a card sends the agent an event, and
+its answer changes the card on screen.
+
+![The same chat on the web, desktop and Android](../assets/a2ui/samples.png)
+
 ## Check messages before sending them
 
 An agent with [`livery-mcp`](../ai-workflows.md) has `a2ui_component_schema` for the schema and
