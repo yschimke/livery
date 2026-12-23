@@ -45,6 +45,7 @@ include(":livery-host")
 include(":livery-compose")
 include(":livery-compose-material3")
 // The AndroidX View and embedded Remote Compose players behind LiveryPlayer. Not published while they are alpha.
+include(":livery-share")
 include(":livery-androidx-players")
 include(":livery-a2ui")
 include(":livery-a2ui-compose")

@@ -9,6 +9,7 @@ order: 24
 | `livery-compose` | Android, desktop, iOS, Wasm (Compose Multiplatform) | Available |
 | `livery-bom` (a `platform(…)` with every module's version) | Gradle and Maven | Available since 0.8.0 |
 | `livery-compose-material3` (`ColorScheme.toLiveryTheme()`, and its inverse `ColorScheme.withLiveryTheme(pack)`) | Android, desktop, iOS, Wasm (Compose Multiplatform) | Available since 0.5.0; `withLiveryTheme` since 0.16.0 |
+| [`livery-share`](use-cases/sharing.md) (a card as a PNG in the share sheet) | Android, desktop, iOS, Wasm (Compose Multiplatform) | Available from the release after 0.42.0; iOS and the browser compiled, not yet device-tested |
 | `livery-instantiate` | Android, JVM, iOS, Wasm | Available |
 | [`livery-launcher-widgets`](use-cases/launcher-widgets.md) | Android 8+ | Tappable snapshots on Android 8–15, native draw instructions on supported Android 16+ launchers. Device tests pending in CI. |
 | `livery-verify` | Robolectric (Android 16, Java 21) | Available: launcher widgets on Android 16's own player |
