@@ -79,6 +79,26 @@ git checkout -q -B case v1.0.0
 sed -i 's/okio = "3.0.0"/okio = "3.1.0"/' gradle/libs.versions.toml
 git commit -qam "bump okio"
 expect "livery-c" "a catalog entry one module uses: that module"
+mkdir -p gradle/wrapper
+change gradle/wrapper/gradle-wrapper.properties "distributionUrl=gradle-9.9.4"
+expect "" "the Gradle wrapper: nothing"
+change settings.gradle.kts 'include(":livery-tool2")'
+mkdir -p livery-tool2 && echo 'dependencies { }' > livery-tool2/build.gradle.kts
+expect "" "a new unpublished project: nothing"
+git checkout -q -B case v1.0.0
+mkdir -p livery-d && echo 'dependencies { }' > livery-d/build.gradle.kts
+echo 'include(":livery-d")' >> settings.gradle.kts
+sed -i 's/^  ":livery-bom" to/  ":livery-d" to ("D" to "d"),\n&/' build.gradle.kts
+git add -A && git commit -qm "a new module"
+expect "livery-d" "a new published module: only that module"
+git checkout -q -B case v1.0.0
+sed -i 's/("C" to "c")/("C" to "reworded")/' build.gradle.kts && git commit -qam "reword c"
+expect "livery-a livery-b livery-c" "a published module's description, which its POM carries: everything"
+change settings.gradle.kts 'enableFeaturePreview("X")'
+expect "livery-a livery-b livery-c" "any other settings change: everything"
+# livery-c's directory exists at the baseline, so only the settings line shows the redirect.
+change settings.gradle.kts 'project(":livery-a").projectDir = file("livery-c")'
+expect "livery-a livery-b livery-c" "a directory given to an existing project: everything"
 # A release whose publish uploaded livery-a at 1.1.0 and then failed, run again on its tag: a shared
 # change would publish everything, but Central already has livery-a at 1.1.0.
 change build.gradle.kts "val extra = 1"

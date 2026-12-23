@@ -36,6 +36,10 @@
 #     artifact. v2.0.3 was a contracts bump and nothing else, and republished every player.
 #   - Release wiring lives in `release-tasks.gradle.kts`, outside the shared set: it decides which
 #     tasks run, not what they build.
+#   - BUILD-ONLY CHANGES ARE NOT INPUTS. The Gradle wrapper chooses what runs the build, not what
+#     goes in an artifact. A new entry in a list of modules (`settings.gradle.kts`, the root build's
+#     `published`) publishes the module it names, which Central has never seen, and no other;
+#     changing or removing an entry still publishes everything.
 #
 # Dependency scans read code, not comments: a `project(":…")` named in prose is not an edge.
 #
@@ -280,6 +284,15 @@ SIBLING_GROUP = "ee.schimke.composeai"
 
 SHARED = re.compile(r"^(build-logic/|gradle/|gradlew|settings\.gradle\.kts$|build\.gradle\.kts$|gradle\.properties$)")
 NOT_SHARED = re.compile(r"^build-logic/src/(test|testFixtures|functionalTest|integrationTest)/")
+# What runs the build rather than what is built. See "BUILD-ONLY CHANGES" in the header.
+BUILD_ONLY = re.compile(r"^(gradle/wrapper/|gradlew(\.bat)?$)")
+# Files holding a list of modules, and what one entry looks like in each.
+MODULE_TABLE_ROW = re.compile(r'^\s*"(:[^"]+)"\s+to\s+(.+?),?$', re.M)
+MODULE_LISTS = {
+    "settings.gradle.kts": re.compile(
+        r'^(?:include\("(:[^"]+)"\)|project\("(:[^"]+)"\)\.projectDir\s*=\s*file\("([^"]+)"\))$', re.M),
+    "build.gradle.kts": MODULE_TABLE_ROW,
+}
 SHARED_KOTLIN = re.compile(r"^(build-logic/.*\.kts?|settings\.gradle\.kts|build\.gradle\.kts)$")
 CATALOG = "gradle/libs.versions.toml"
 
@@ -303,6 +316,25 @@ def comment_only(tag, path):
     if old is None or new is None or '"""' in old or '"""' in new:
         return False
     return code_lines(old) == code_lines(new)
+
+def only_adds_modules(tag, path):
+    """Did `path` change between `tag` and head only by listing more modules (and in comments)?
+
+    Every entry the file had must still be there unchanged: a moved directory or a renamed artifact
+    is a real change. So is any other line.
+    """
+    entry = MODULE_LISTS.get(path)
+    old, new = show(tag, path), show(head, path)
+    if entry is None or old is None or new is None or '"""' in old or '"""' in new:
+        return False
+    old, new = "\n".join(code_lines(old)), "\n".join(code_lines(new))
+    had, has = set(entry.findall(old)), set(entry.findall(new))
+    # The project path is the first field starting with ":". A new line about a project already
+    # listed, such as a `projectDir` for one that used its default directory, is not a new module.
+    listed = lambda rows: {next(x for x in row if x.startswith(":")) for row in rows}
+    if not had <= has or listed(has - had) & listed(had):
+        return False
+    return code_lines(entry.sub("", old)) == code_lines(entry.sub("", new))
 
 def load_catalog(rev):
     raw = show(rev, CATALOG)
@@ -502,8 +534,14 @@ def shared_verdict(tag, files):
                       file=sys.stderr)
                 return True, None
             continue
+        if BUILD_ONLY.match(f):
+            print(f"  {tag}: {f} is build-only; not a shared input", file=sys.stderr)
+            continue
         if SHARED_KOTLIN.match(f) and comment_only(tag, f):
             print(f"  {tag}: {f} changed only in comments or whitespace", file=sys.stderr)
+            continue
+        if only_adds_modules(tag, f):
+            print(f"  {tag}: {f} only lists new modules; not a shared input", file=sys.stderr)
             continue
         print(f"  {tag}: shared build input {f} changed", file=sys.stderr)
         return True, None
