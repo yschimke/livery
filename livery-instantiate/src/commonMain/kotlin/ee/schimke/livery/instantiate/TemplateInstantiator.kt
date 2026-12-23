@@ -132,7 +132,7 @@ class TemplateInstantiator(
     if (missing.isNotEmpty()) throw ImageMissing("image ${missing.joinToString()} unavailable")
     // rc-widget-core's bake: embeds the images, writes the values in, collapses the state layouts
     // that became constant and optimises, exactly as rc-players' own widget hosts do.
-    return RcWidgetDocuments.bake(document, hardcoded(bindings), fetched)
+    return RcWidgetDocuments.bake(document.withImageSizes(fetched), hardcoded(bindings), fetched)
   }
 
   private class ImageMissing(message: String) : Exception(message)
