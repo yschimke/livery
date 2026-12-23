@@ -226,7 +226,7 @@ be declared by the contract, with its declared arguments of their types), then:
 
 | `actions.<name>` from the agent | What happens |
 | --- | --- |
-| `{"event": {"name", "context"}}` | an A2UI event to the agent: `name`, the agent's `context` **plus the action's declared arguments** under their own names. A context key that shadows a declared argument is reported to the agent, and the declared argument wins. On the web, a `{"path"}` binding inside `context` isn't resolved yet: the agent gets it as it wrote it |
+| `{"event": {"name", "context"}}` | an A2UI event to the agent: `name`, the agent's `context` (resolved by A2UI) **plus the action's declared arguments** under their own names. A context key that shadows a declared argument is reported to the agent, and the declared argument wins. |
 | `{"functionCall": …}` | run by the A2UI client (e.g. `openUrl`, which then obeys the A2UI host's own rules) |
 | not given | the app's Livery `ActionRouter`, as in any slot: `navigate`, `open-url` (allowlisted), `dismiss`, `track`, `app:*` |
 

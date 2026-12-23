@@ -137,7 +137,7 @@ The same session and controller power all three web renderers. Use
 `liveryReactCatalog(session, options)` from `@yschimke/livery-a2ui/react` with React's `A2uiSurface`, or
 `liveryAngularCatalog(session, options)` from `@yschimke/livery-a2ui/angular` with Angular's
 `provideA2Ui({ catalogs: [catalog] })` and `SurfaceComponent`. Install the matching optional peers:
-React 19 with `@a2ui/react` 0.15 (CI also runs React 18, which the peer range doesn't admit yet); Angular 21 with `@a2ui/angular` 0.14 (which uses web_core 0.15).
+React 18 or 19 with `@a2ui/react` 0.15; Angular 21 with `@a2ui/angular` 0.14 (which uses web_core 0.15).
 Angular applications also configure A2UI's `provideMarkdownRenderer()` for the basic components.
 The Angular entry ships partial compilation for the application's Angular linker.
 
