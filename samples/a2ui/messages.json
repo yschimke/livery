@@ -1,0 +1,305 @@
+[
+  {
+    "version": "v0.9",
+    "createSurface": {
+      "surfaceId": "chat",
+      "catalogId": "https://livery.coo.ee/samples/a2ui/catalog/v1"
+    }
+  },
+  {
+    "version": "v0.9",
+    "updateDataModel": {
+      "surfaceId": "chat",
+      "path": "/",
+      "value": {
+        "sessions": [
+          {
+            "id": "s1",
+            "title": "Agents that speak native UI",
+            "room": "Hall 1",
+            "time": "Thu 10:30 – 11:10",
+            "tag": "Agents",
+            "live": false,
+            "bookmarked": false,
+            "speakers": "Jane Doe",
+            "speakerList": [
+              {
+                "name": "Jane Doe",
+                "id": "p1"
+              }
+            ]
+          },
+          {
+            "id": "s2",
+            "title": "Remote Compose from the server up",
+            "room": "Room B",
+            "time": "Thu 14:00 – 14:40",
+            "tag": "Compose",
+            "live": false,
+            "bookmarked": false,
+            "speakers": "John Smith, Sam Rivera",
+            "speakerList": [
+              {
+                "name": "John Smith",
+                "id": "p2"
+              },
+              {
+                "name": "Sam Rivera",
+                "id": "p3"
+              }
+            ]
+          },
+          {
+            "id": "s3",
+            "title": "Designing cards an agent can fill in",
+            "room": "Room C",
+            "time": "Fri 09:30 – 10:10",
+            "tag": "Design",
+            "live": false,
+            "bookmarked": false,
+            "speakers": "Alex Martin",
+            "speakerList": [
+              {
+                "name": "Alex Martin",
+                "id": "p4"
+              }
+            ]
+          }
+        ],
+        "speaker": {
+          "id": "p1",
+          "name": "Jane Doe",
+          "tagline": "Android engineer · Acme",
+          "photo": "https://raw.githubusercontent.com/yschimke/livery/db64d95905f1d98c9b3b7da56bbddf782b60f291/samples/a2ui/speaker.jpg",
+          "sessions": "1 session"
+        }
+      }
+    }
+  },
+  {
+    "version": "v0.9",
+    "updateComponents": {
+      "surfaceId": "chat",
+      "components": [
+        {
+          "id": "root",
+          "component": "Column",
+          "children": [
+            "intro",
+            "s1",
+            "s2",
+            "s3",
+            "who",
+            "speaker"
+          ]
+        },
+        {
+          "id": "intro",
+          "component": "Text",
+          "text": "Three talks about agents and UI:"
+        },
+        {
+          "id": "s1",
+          "component": "ConfettiSession",
+          "title": {
+            "path": "/sessions/0/title"
+          },
+          "speakers": {
+            "path": "/sessions/0/speakers"
+          },
+          "speakerList": {
+            "path": "/sessions/0/speakerList"
+          },
+          "room": {
+            "path": "/sessions/0/room"
+          },
+          "time": {
+            "path": "/sessions/0/time"
+          },
+          "tag": {
+            "path": "/sessions/0/tag"
+          },
+          "live": {
+            "path": "/sessions/0/live"
+          },
+          "bookmarked": {
+            "path": "/sessions/0/bookmarked"
+          },
+          "actions": {
+            "open": {
+              "event": {
+                "name": "openSession",
+                "context": {
+                  "sessionId": {
+                    "path": "/sessions/0/id"
+                  }
+                }
+              }
+            },
+            "bookmark": {
+              "event": {
+                "name": "toggleBookmark",
+                "context": {
+                  "sessionId": {
+                    "path": "/sessions/0/id"
+                  },
+                  "path": "/sessions/0/bookmarked"
+                }
+              }
+            },
+            "openSpeaker": {
+              "event": {
+                "name": "openSpeaker"
+              }
+            }
+          }
+        },
+        {
+          "id": "s2",
+          "component": "ConfettiSession",
+          "title": {
+            "path": "/sessions/1/title"
+          },
+          "speakers": {
+            "path": "/sessions/1/speakers"
+          },
+          "speakerList": {
+            "path": "/sessions/1/speakerList"
+          },
+          "room": {
+            "path": "/sessions/1/room"
+          },
+          "time": {
+            "path": "/sessions/1/time"
+          },
+          "tag": {
+            "path": "/sessions/1/tag"
+          },
+          "live": {
+            "path": "/sessions/1/live"
+          },
+          "bookmarked": {
+            "path": "/sessions/1/bookmarked"
+          },
+          "actions": {
+            "open": {
+              "event": {
+                "name": "openSession",
+                "context": {
+                  "sessionId": {
+                    "path": "/sessions/1/id"
+                  }
+                }
+              }
+            },
+            "bookmark": {
+              "event": {
+                "name": "toggleBookmark",
+                "context": {
+                  "sessionId": {
+                    "path": "/sessions/1/id"
+                  },
+                  "path": "/sessions/1/bookmarked"
+                }
+              }
+            },
+            "openSpeaker": {
+              "event": {
+                "name": "openSpeaker"
+              }
+            }
+          }
+        },
+        {
+          "id": "s3",
+          "component": "ConfettiSession",
+          "title": {
+            "path": "/sessions/2/title"
+          },
+          "speakers": {
+            "path": "/sessions/2/speakers"
+          },
+          "speakerList": {
+            "path": "/sessions/2/speakerList"
+          },
+          "room": {
+            "path": "/sessions/2/room"
+          },
+          "time": {
+            "path": "/sessions/2/time"
+          },
+          "tag": {
+            "path": "/sessions/2/tag"
+          },
+          "live": {
+            "path": "/sessions/2/live"
+          },
+          "bookmarked": {
+            "path": "/sessions/2/bookmarked"
+          },
+          "actions": {
+            "open": {
+              "event": {
+                "name": "openSession",
+                "context": {
+                  "sessionId": {
+                    "path": "/sessions/2/id"
+                  }
+                }
+              }
+            },
+            "bookmark": {
+              "event": {
+                "name": "toggleBookmark",
+                "context": {
+                  "sessionId": {
+                    "path": "/sessions/2/id"
+                  },
+                  "path": "/sessions/2/bookmarked"
+                }
+              }
+            },
+            "openSpeaker": {
+              "event": {
+                "name": "openSpeaker"
+              }
+            }
+          }
+        },
+        {
+          "id": "who",
+          "component": "Text",
+          "text": "And who is giving the first one:"
+        },
+        {
+          "id": "speaker",
+          "component": "ConfettiSpeaker",
+          "name": {
+            "path": "/speaker/name"
+          },
+          "tagline": {
+            "path": "/speaker/tagline"
+          },
+          "photo": {
+            "path": "/speaker/photo"
+          },
+          "sessions": {
+            "path": "/speaker/sessions"
+          },
+          "actions": {
+            "open": {
+              "event": {
+                "name": "openSpeaker",
+                "context": {
+                  "id": {
+                    "path": "/speaker/id"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+]
