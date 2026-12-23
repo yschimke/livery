@@ -1,6 +1,10 @@
 # Livery in A2UI
 
-*Proposal, with a first prototype:* [`livery-a2ui-compose`](#the-prototype) (not yet published).
+*Status:* the projection (`livery-a2ui`) and the web renderer (`@yschimke/livery-a2ui`, on npm) are
+released. [`livery-a2ui-compose`](#the-prototype) is a prototype, not published. This is the design; to use
+it, start from [the A2UI guide](https://livery.coo.ee/use-cases/a2ui.html), which has the messages an
+agent sends.
+
 How a Livery template becomes one component of an
 [A2UI](https://a2ui.org) surface, on Android, Compose Multiplatform, the web and iOS, without
 Livery learning anything about A2UI and without A2UI learning anything about Remote Compose.
@@ -222,7 +226,7 @@ be declared by the contract, with its declared arguments of their types), then:
 
 | `actions.<name>` from the agent | What happens |
 | --- | --- |
-| `{"event": {"name", "context"}}` | an A2UI event to the agent: `name`, the agent's `context` (resolved by A2UI) **plus the action's declared arguments** under their own names. A context key that shadows a declared argument is refused when the component is built |
+| `{"event": {"name", "context"}}` | an A2UI event to the agent: `name`, the agent's `context` **plus the action's declared arguments** under their own names. A context key that shadows a declared argument is reported to the agent, and the declared argument wins. On the web, a `{"path"}` binding inside `context` isn't resolved yet: the agent gets it as it wrote it |
 | `{"functionCall": …}` | run by the A2UI client (e.g. `openUrl`, which then obeys the A2UI host's own rules) |
 | not given | the app's Livery `ActionRouter`, as in any slot: `navigate`, `open-url` (allowlisted), `dismiss`, `track`, `app:*` |
 
@@ -261,7 +265,7 @@ action kind (PROTOCOL.md §7.1, protocol level 7).
 
 ### What an app can do that an agent can't
 
-The app owns the surface. `LiveryA2ui.decision(placement)` can pre-populate a Livery component in a
+*Planned.* The app owns the surface. `LiveryA2ui.decision(placement)` would pre-populate a Livery component in a
 surface from a Livery decision (a promotion inside an agent's answer, for instance): the template
 is the decision's, `sha256`-exact, and the agent sees it as a component it may move but not
 re-skin. This keeps PROTOCOL.md §5.3: a decision draws only in the template it names.
@@ -274,12 +278,12 @@ action kind.
 | Module | Platforms | Does |
 | --- | --- | --- |
 | `livery-a2ui` *(built)* | KMP (JVM, Android, iOS, Wasm), no Compose | **Produces.** *Built:* `LiveryA2ui.component(contract)` (name, properties, `schema()`), `catalogSchema(catalogId, contracts)`, `dataset`, `themeValues`, `writable`, `eventPayload`, pinned by `conformance/a2ui.json`; `ProjectionMatchesA2uiTest` holds A2UI's own advertised schema to it. *Built:* `LiveryA2uiMessages.validate` (an agent's messages against the contracts: properties, actions, `template`, `design`, and values through `ContractBinder`, bindings too given the data model) and the `LiveryA2ui.componentJson(id, contract) { … }` builder. The projection: contract → A2UI component definition (JSON Schema), a whole Livery catalog → an A2UI catalog JSON; the dataset assembly from resolved properties; event mapping. The same code the clients run |
-| `livery-a2ui-compose` | Android (AndroidX `androidx.a2ui`), desktop and Wasm (`ee.schimke.a2uicmp` port) | **Renders.** `LiveryA2uiComponents(host, contracts)`: one `A2uiComponent` per contract over `LiveryTemplate`; `liveryA2uiCatalog(basic, host)` to combine with the Material basic catalog |
-| `livery publish` | CLI | writes `a2ui-catalog.json` beside `manifest.json`, so an agent in any language (A2UI's agent SDKs are Python and TypeScript) is prompted with the same schema the clients advertise |
+| `livery-a2ui-compose` | Android (AndroidX `androidx.a2ui`), desktop and Wasm (`ee.schimke.a2uicmp` port) | **Renders.** `LiveryA2uiCompose.catalog(catalogId, base, host, contracts)`: the Material basic catalog plus one `LiveryA2uiComponent` per contract over `LiveryTemplate`; `playableContracts(repository, capabilities)` for the contracts this device can draw. *Prototype* |
+| `livery build --a2ui <catalogId>` | CLI | writes `a2ui-catalog.json` beside `manifest.json`, so an agent in any language (A2UI's agent SDKs are Python and TypeScript) is prompted with the same schema the clients advertise |
 | `livery-mcp` *(built)* | any MCP host (`livery-mcp-core`) | `a2ui_component_schema(contract?)` and `validate_a2ui(message, data_model?)`, for an agent authoring an A2UI response against a catalog |
 | `livery-web` *(built)* | Wasm (browsers, Node), and the JVM for its tests | **The pipeline, for the web.** `LiveryA2uiWeb`: the playable components, `render` (catalog selection or the agent's admitted document, `ContractBinder`, then `TemplateInstantiator` writes the values in), and `action` (`ActionGate`, then the agent, a `set`, or the page's handler), exported to JavaScript as a small JSON API. `WebCrypto` in `livery-client` verifies signatures and blobs |
 | `@yschimke/livery-a2ui` *(built, `web/a2ui`)* | browsers | **Renders on the web.** `liveryCatalog(session, {catalogId})`: A2UI's basic catalog plus one component per contract for Lit, React or Angular, its Zod schema from A2UI's own dynamic types, drawing in the page with the TypeScript Remote Compose player (default) or `player: 'cmp'`, and setting named values live |
-| Swift `LiveryA2UI` | iOS, macOS | the same component over `LiveryTemplateView`, for A2UI's SwiftUI renderer once it is published |
+| Swift `LiveryA2UI` *(planned)* | iOS, macOS | the same component over `LiveryTemplateView`, for A2UI's SwiftUI renderer once it is published |
 
 ### One source, two A2UI artifacts on Compose
 
@@ -299,7 +303,9 @@ moves with it, as a2ui-catalog does.
 *Built*: [`web/a2ui`](../web/a2ui) (`@yschimke/livery-a2ui`) over [`livery-web`](../livery-web), checked in
 headless Chromium by CI (`web` job).
 
-![The sample catalog in an A2UI surface, drawn in the page by the TypeScript player](images/a2ui-web.png) There is no TypeScript port: the web runs Kotlin's own
+![The sample catalog in an A2UI surface, drawn in the page by the TypeScript player](images/a2ui-web.png)
+
+There is no TypeScript port: the web runs Kotlin's own
 selection, trust, binding, instantiation and action gate, compiled to Wasm, so it can't drift from
 the other clients and needs no fixture of its own beyond the ones Kotlin already passes.
 
@@ -370,10 +376,10 @@ player, so it is out of scope.
 
 ## Conformance
 
-A new fixture, `conformance/a2ui.json`: contracts and the A2UI component definitions they project
+The fixture is `conformance/a2ui.json`: contracts and the A2UI component definitions they project
 to (names, schemas), resolved property sets and the dataset or problems they give, and emitted
 actions with an agent's `actions` and the A2UI event (or Livery route, or refusal) each produces.
-Kotlin writes it; the TypeScript and Swift adapters must reproduce it.
+Kotlin writes it. The web runs the same Kotlin; a Swift adapter must reproduce it.
 
 ## The prototype
 
@@ -473,8 +479,8 @@ What the prototype taught, and what it doesn't do yet:
    See [the handler example](../samples/a2ui-query/README.md).
 6. `@yschimke/livery-a2ui`. *Done* without a TypeScript port: `livery-web` (Kotlin, compiled to Wasm) and
    Lit, React and Angular components per contract, drawing with the TypeScript player and live
-   named values. IndexedDB caching and Binaryen optimization are built. npm release automation
-   is prepared; publishing needs the owner's token.
+   named values. IndexedDB caching and Binaryen optimization are built, and each release is
+   published to npm.
 
 ## Open questions
 
@@ -493,68 +499,10 @@ What the prototype taught, and what it doesn't do yet:
   Measurement uses the destination bounds of layout animations, so a transient frame cannot
   clip the final card. The sample banner is 112dp high rather than its 160dp authored viewport.
 
-### npm releases
+## Using the web package
 
-`@yschimke/livery-a2ui` follows the repository version. Release-please updates its package and lockfile;
-merging the release PR builds and checks the npm tarball, then publishes it alongside Maven.
-The first publication is bootstrapped manually under the npm account owning `@yschimke`.
-Then configure npm trusted publishing for GitHub owner `yschimke`, repository `livery`,
-workflow `release.yml`, with no environment and direct publishing allowed. Subsequent releases
-use GitHub Actions OIDC; no `NPM_TOKEN` secret is required. The bundled
-`@yschimke/livery-web` dependency does not need a separate registry publication.
-See the [first-publish instructions](https://github.com/yschimke/livery/blob/main/web/a2ui/PUBLISHING.md). `npm run pack:check` checks the files and
-relative runtime imports in the actual tarball in CI. The TypeScript player remains vendored
-with its provenance until rc-players publishes a supported npm package.
-
-### React and Angular
-
-The same session and controller power all three web renderers. Use
-`liveryReactCatalog(session, options)` from `@yschimke/livery-a2ui/react` with React's `A2uiSurface`, or
-`liveryAngularCatalog(session, options)` from `@yschimke/livery-a2ui/angular` with Angular's
-`provideA2Ui({ catalogs: [catalog] })` and `SurfaceComponent`. Install the matching optional peers:
-React 18/19 with `@a2ui/react` 0.15; Angular 21 with `@a2ui/angular` 0.14 (which uses web_core 0.15).
-Angular applications also configure A2UI's `provideMarkdownRenderer()` for the basic components.
-The Angular entry ships partial compilation for the application's Angular linker.
-
-`options.base` extends the selected renderer's catalog. Actions, data-model paths, themes,
-decision ids, retry and height behavior are shared. `fallback` returns a Lit template for Lit,
-a React node for React, or a DOM node/string for Angular. `npm test` runs the same sample catalog
-and all interaction checks once per renderer; `CHROMIUM_PATH` can select a local Chromium binary.
-
-### Persistent browser cache
-
-Web sessions default to IndexedDB for blobs and small named documents. A session with playable cached templates reads
-its catalog immediately and refreshes in the background. A cached manifest without playable
-blobs first retries prefetch, so an interrupted download cannot register an empty component catalog.
-Template rendering does not
-wait for a network response. The existing repository still owns expiry, stale grace, install
-policy, blob eviction and image-cache metadata. Browser storage can be cleared or evicted by
-the browser; this is a cache, not durable application data.
-
-Set `persistentCache: false` in `LiverySession.open` for memory-only sessions (also useful in
-hosts that deny IndexedDB or Web Locks). Persistent caching requires a secure origin
-(HTTPS or localhost) and Web Locks; refreshes sharing a namespace are serialized across sessions and tabs. Cache namespaces include the catalog and trust configuration:
-switching from an unsigned development catalog to signed trust cannot reuse the old manifest.
-The browser suite reloads with all catalog requests blocked and checks that cached templates
-draw, that memory-only sessions cannot use this cache offline, and that a different trust configuration
-cannot inherit the cached unsigned catalog. Serving an application's shell offline remains the
-host application's responsibility.
-
-### Wasm distribution size
-
-`webDist` runs Kotlin's pinned Binaryen optimizer before packaging. On the 0.6.0 baseline this
-reduces raw Wasm from 4,749,595 to 1,454,082 bytes (69.4%). Ktor remains in the module to preserve
-its fetch and redirect contract. `docs/WASM-SIZE.md` records section and dependency measurements;
-`scripts/wasm-size.py` reproduces the breakdown for subsequent builds.
-
-Content height is read from the player's normal layout at the current viewport constraints.
-The size query does not run a second measure pass or alter expressions, animations or scroll
-state. Fill-height, weighted-height and scrolling layouts retain their authored-height fallback.
-
-When replacing a cached catalog, refresh keeps the previous manifest active until its required
-replacement templates and assets finish downloading. Failed downloads keep the playable cache;
-the accepted serial watermark is still persisted immediately so rollback protection survives a
-failure or interruption. Kotlin and Swift use the same activation order.
+Setup, React and Angular, caching, sizing, the Wasm size and npm releases are in the
+[package README](../web/a2ui/README.md).
 
 ## Configuring contract queries
 
@@ -564,7 +512,7 @@ configured HTTPS endpoint and refuses redirects. A2UI's inner `query` object is 
 it cannot override the device's contract, dimensions, capabilities or context.
 
 For `@yschimke/livery-a2ui`, supply `decisionEndpoint` and `decisionContext` in `LiverySession.open`.
-The Lit adapter calls `fetchPending()` after rendering a result marked `pending`. Hosts using
+The web components call `fetchPending()` after rendering a result marked `pending`. Hosts using
 `LiveryA2uiWeb` directly must do the same, then render again. `Ready.pending` means the automatic
 design can draw immediately. A pending exact document shows the app's fallback until it arrives.
 Failed named-document fetches back off for 30 seconds. A subsequent render can then queue another

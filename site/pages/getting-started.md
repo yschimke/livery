@@ -7,8 +7,7 @@ From nothing to a signed catalog on a GitHub release, read by an app, in five st
 
 ## 1. Get the tools
 
-The libraries are published to Maven Central as `ee.schimke.composeai:<module>`, from the first
-release on. Each release attaches the `livery` and `livery-mcp` CLIs as zips. A release publishes
+The libraries are published to Maven Central as `ee.schimke.composeai:<module>`. Each release attaches the `livery` and `livery-mcp` CLIs as zips. A release publishes
 only the modules that changed, so modules can sit at different versions: import `livery-bom` and
 name the modules without one, and the BOM gives each the version it is published at:
 
@@ -22,7 +21,7 @@ dependencies {
 }
 ```
 
-The Swift package isn't tagged yet; use it from a checkout. To build the CLI from source:
+The Swift package is this repository, at the same release tags. To build the CLI from source:
 
 ```bash
 git clone https://github.com/yschimke/livery
@@ -231,7 +230,7 @@ To keep the platform's initializer instead, declare it in your app's manifest:
 
 ```swift
 // Package.swift
-.package(url: "https://github.com/yschimke/livery", branch: "main")
+.package(url: "https://github.com/yschimke/livery", from: "0.42.0")
 ```
 
 ```swift

@@ -64,7 +64,8 @@ livery keygen acme
 gh secret set LIVERY_SIGNING_KEY < acme.key
 ```
 
-Then call Livery's reusable workflows, pinned to a release:
+Then call Livery's reusable workflows, pinned to a release (use the
+[latest](https://github.com/yschimke/livery/releases/latest); older ones lack some inputs below):
 
 ```yaml
 # .github/workflows/catalog.yml
@@ -75,13 +76,13 @@ on:
 jobs:
   review:
     if: github.event_name == 'pull_request'
-    uses: yschimke/livery/.github/workflows/catalog-review.yml@v0.3.0
-    with: { source: catalog, livery-version: 0.3.0 }
+    uses: yschimke/livery/.github/workflows/catalog-review.yml@v0.42.0
+    with: { source: catalog, livery-version: 0.42.0 }
     permissions: { contents: read, pull-requests: write }
   publish:
     if: github.event_name == 'push'
-    uses: yschimke/livery/.github/workflows/catalog-publish.yml@v0.3.0
-    with: { source: catalog, livery-version: 0.3.0, key-id: acme-1, tag: catalog }
+    uses: yschimke/livery/.github/workflows/catalog-publish.yml@v0.42.0
+    with: { source: catalog, livery-version: 0.42.0, key-id: acme-1, tag: catalog }
     secrets: { signing-key: '${{ secrets.LIVERY_SIGNING_KEY }}' }
     permissions: { contents: write }
 ```
@@ -102,6 +103,7 @@ jobs:
 | `checks` | review | optional checks on what each changed design draws, comma separated (`text-fit`, `curved-edge`, `missing-glyphs`, or `all`); default none. Needs `previews`. Report only, unless `fail-on` is set (see [Checks](#checks)) |
 | `locales` | review | draw and check each example's translations too (see [Translations](#translations)); default `false`. Needs `previews` |
 | `fail-on` | review | what the checks find that fails the review: `new-errors`, for an error the base doesn't have; default nothing. Needs `checks` (see [Checks](#checks)) |
+| `animate` | review | add a looping GIF for a changed design that moves: `off` (default), `auto` or `always`. Needs `previews` |
 | `channel` | review | when the pull request changes the catalog, build it, unsigned, and publish it on the preview branch so an app can draw it before it merges; default `false`. Needs `contents: write` (below) |
 | `key-id` | publish | the key id apps trust |
 | `tag` | publish | a rolling release tag (below); empty for a new `catalog-<run>` release marked latest |
@@ -290,8 +292,8 @@ own, `livery-previews/pr-<number>`, replaced on every push, and cites that commi
 
 ```yaml
   review:
-    uses: yschimke/livery/.github/workflows/catalog-review.yml@v0.3.0
-    with: { source: catalog, livery-version: 0.3.0, previews: true, animate: auto }
+    uses: yschimke/livery/.github/workflows/catalog-review.yml@v0.42.0
+    with: { source: catalog, livery-version: 0.42.0, previews: true, animate: auto }
     permissions: { contents: write, pull-requests: write }
 ```
 
@@ -307,7 +309,7 @@ picture of each error with where it is marked. Checks are optional, and report o
 `fail-on` ([below](#failing-on-new-errors)).
 
 ```yaml
-    with: { source: catalog, livery-version: 0.3.0, previews: true, checks: text-fit }
+    with: { source: catalog, livery-version: 0.42.0, previews: true, checks: text-fit }
 ```
 
 | Check | Finds |
@@ -340,7 +342,7 @@ the contract an example in each language you ship, named for the one it translat
 a BCP 47 tag: `long@ar`, `long@ja` and `default@pt-BR` beside `long` and `default`.
 
 ```yaml
-    with: { source: catalog, livery-version: <version>, previews: true, checks: all, locales: true }
+    with: { source: catalog, livery-version: 0.42.0, previews: true, checks: all, locales: true }
 ```
 
 With `locales: true` (`livery review --locales`) the review draws and checks each translation after the
@@ -379,7 +381,7 @@ part around it. Pictures are drawn for up to 60 cases, each issue's first before
 #### Failing on new errors
 
 ```yaml
-    with: { source: catalog, livery-version: <version>, previews: true, checks: all, fail-on: new-errors }
+    with: { source: catalog, livery-version: 0.42.0, previews: true, checks: all, fail-on: new-errors }
 ```
 
 `fail-on: new-errors` fails the review when the change brings an error, or a case that no longer
@@ -416,11 +418,11 @@ catalog is untouched, and goes back when the time is up:
     strategy:
       matrix:
         catalog: [one, two]
-    uses: yschimke/livery/.github/workflows/catalog-review.yml@v0.3.0
+    uses: yschimke/livery/.github/workflows/catalog-review.yml@v0.42.0
     with:
       source: catalogs/${{ matrix.catalog }}
       name: ${{ matrix.catalog }}
-      livery-version: 0.3.0
+      livery-version: 0.42.0
       previews: true
       channel: true
     permissions: { contents: write, pull-requests: write }
@@ -429,7 +431,7 @@ catalog is untouched, and goes back when the time is up:
     needs: review
     # After every review, even one that failed: the catalogs that did publish still get a link.
     if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-    uses: yschimke/livery/.github/workflows/catalog-try-link.yml@v0.3.0
+    uses: yschimke/livery/.github/workflows/catalog-try-link.yml@v0.42.0
     with:
       names: one two
       link: https://example.com/livery/pr/{pr}
@@ -459,13 +461,13 @@ review its own `name` so their comments, preview branches and artifacts stay apa
     strategy:
       matrix:
         series: [droidcon, kotlinconf]
-    uses: yschimke/livery/.github/workflows/catalog-review.yml@v0.3.0
+    uses: yschimke/livery/.github/workflows/catalog-review.yml@v0.42.0
     with:
       source: build/catalog/${{ matrix.series }}
       source-artifact: catalog-${{ matrix.series }}
       base-artifact: catalog-${{ matrix.series }}-base
       name: ${{ matrix.series }}
-      livery-version: 0.3.0
+      livery-version: 0.42.0
       previews: true
     permissions: { contents: write, pull-requests: write }
 ```
@@ -537,7 +539,6 @@ against their published SHA-1, into `LIVERY_CACHE` (default `~/.cache/livery`).
 
 ## Planned
 
-- Preview channels per pull request, for a debug build to play before merging.
 - Which Livery release each app release ships, recorded by the Gradle plugin, so a review can play
   every changed template as the app releases still in use play it (`livery play` from each
   release, for the app's last six months or each minor version).
