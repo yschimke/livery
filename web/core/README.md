@@ -81,7 +81,8 @@ facade delegates shared work to `livery-web-core`. Build the core package before
 installing/building the local A2UI package. A2UI bundles its player dependency so
 installed tarball consumers do not need a sibling checkout. After changing the
 core package locally, rerun `npm ci` in `web/a2ui` to refresh its installed copy. Its existing component API remains intact.
-The checked-in vendor player and provenance now live in `web/core/vendor/`.
+The player's provenance and types live in `web/core/vendor/`. The player itself isn't checked in:
+`npm run build` makes it from the rc-players artifact that `:livery-web-core:webDist` fetches.
 
 ## Distribute a publication viewer
 

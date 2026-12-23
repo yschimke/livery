@@ -7,7 +7,7 @@ compiled to Wasm (`player: 'cmp'`). A data change sets named values on the
 playing document; it never reloads it. Actions in the template become A2UI events, or are written
 back to the data model.
 
-The player is vendored from the commit recorded in `../core/vendor/PROVENANCE.md`, with the fixes this package needs
+The player comes from rc-players' Maven artifact (`../core/vendor/PROVENANCE.md`), with the fixes this package needs
 ([yschimke/rc-players#829](https://github.com/yschimke/rc-players/pull/829)): without them, these
 templates lay out at `NaN` and their buttons don't fire.
 

@@ -71,6 +71,8 @@ cmp-ui-test = { module = "org.jetbrains.compose.ui:ui-test", version.ref = "comp
 # later lines are alphas). An app on a newer Material 3 resolves to its own.
 cmp-material3 = { module = "org.jetbrains.compose.material3:material3", version = "1.13.0" }
 rc-players-bom = { module = "ee.schimke.composeai:rc-players-bom", version.ref = "rc-players" }
+# The TypeScript player's browser bundle, which web/core wraps as a module (web/core/vendor/PROVENANCE.md).
+rc-player-js-dist = { module = "ee.schimke.composeai:remote-compose-player-js-dist" }
 rc-player-compose = { module = "ee.schimke.composeai:rc-player-compose" }
 rc-player-runtime = { module = "ee.schimke.composeai:rc-player-runtime" }
 rc-player-edit = { module = "ee.schimke.composeai:rc-player-edit" }
