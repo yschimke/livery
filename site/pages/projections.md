@@ -29,8 +29,8 @@ already support, and ask Livery only about the rest:
 3. Your own generic card, when there is none (`ProjectionResult.None`).
 4. A plain link, if all else fails.
 
-Clients that don't run projections yet (the Swift and TypeScript ones) ignore them and go straight
-to your generic card. Letting a catalog restyle data your app already draws is up to you, per kind,
+The Swift client doesn't run projections yet: it ignores them and goes straight to your generic
+card. Letting a catalog restyle data your app already draws is up to you, per kind,
 and off unless you call `project` for it first.
 
 ## In a catalog
@@ -85,5 +85,4 @@ conversions and the common string functions, plus `truncate(n)` for a contract's
 full list, and why CEL rather than jq, is in
 [`docs/PROJECTIONS.md`](https://github.com/yschimke/livery/blob/main/docs/PROJECTIONS.md).
 
-*Planned:* projections in the Swift and TypeScript clients (they ignore them today and draw your
-fallback), and an agent tool to try a projection against a pasted value.
+*Planned:* projections in the Swift client, and an agent tool to try a projection against a pasted value.

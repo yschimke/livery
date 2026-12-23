@@ -158,7 +158,7 @@ livery build catalog build/release \
     </div>
     <div role="tabpanel" id="tab-swift">
 <pre><code>// Package.swift
-.package(url: "https://github.com/yschimke/livery", branch: "main")</code></pre>
+.package(url: "https://github.com/yschimke/livery", from: "0.42.0")</code></pre>
       <p><code>Livery</code> and <code>LiveryUI</code> for iOS and macOS, held to the Kotlin client by shared conformance fixtures. <a href="platforms.html#swift">Swift details →</a></p>
     </div>
     <div role="tabpanel" id="tab-cli">
@@ -193,7 +193,8 @@ claude mcp add livery -- /abs/path/livery-mcp path/to/catalog \
     <a class="card" href="use-cases/launcher-widgets.html"><span class="tag">launcher</span><h3>Launcher widgets</h3><p>Subclass one provider; Livery instantiates the template for each widget's size and routes taps back.</p></a>
     <a class="card" href="use-cases/wear-widgets.html"><span class="tag">wear</span><h3>Wear widgets</h3><p>Subclass one Glance Wear widget; Livery frames the template in each watch's container.</p></a>
     <a class="card" href="use-cases/notifications.html"><span class="tag">notifications</span><h3>Notifications</h3><p>Render a template for a notification's expanded body; taps come back to your receiver.</p></a>
-    <a class="card" href="use-cases/web.html"><span class="tag">web · built</span><h3>The web</h3><p>A2UI components for Lit, React and Angular, over the TypeScript player.</p></a>
+    <a class="card" href="use-cases/web.html"><span class="tag">web</span><h3>The web</h3><p>Templates in Lit, React and Angular pages, cached in the browser.</p></a>
+    <a class="card" href="use-cases/a2ui.html"><span class="tag">agents</span><h3>A2UI</h3><p>An agent places your contracts as components and sends data; taps go back to it as events.</p></a>
   </div>
 </section>
 
@@ -217,10 +218,11 @@ claude mcp add livery -- /abs/path/livery-mcp path/to/catalog \
     <li><span class="dot ok"></span>Kotlin Multiplatform client (Android, JVM, iOS, Wasm)</li>
     <li><span class="dot ok"></span>Compose Multiplatform (<code>LiveryTemplate</code>, <code>LiverySlot</code>)</li>
     <li><span class="dot ok"></span>Swift package (<code>Livery</code>, <code>LiveryUI</code>)</li>
-    <li><span class="dot ok"></span>Launcher widgets (Android 16+)</li>
+    <li><span class="dot ok"></span>Launcher widgets (Android 8+; native drawing on Android 16+)</li>
     <li><span class="dot ok"></span>Wear widgets (Glance Wear)</li>
+    <li><span class="dot ok"></span>A2UI components in browsers (Lit, React, Angular)</li>
     <li><span class="dot ok"></span>Agent tools (<code>livery-mcp</code>) and headless previews</li>
-    <li><span class="dot planned"></span>Phone-to-watch sync, web element, reference server <em>Planned</em></li>
+    <li><span class="dot planned"></span>Phone-to-watch sync, web element <em>Planned</em></li>
   </ul>
   <p><a href="platforms.html">Platform details →</a></p>
 </section>

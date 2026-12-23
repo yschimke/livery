@@ -1,6 +1,7 @@
 # @yschimke/livery-a2ui
 
-Livery contracts as [A2UI](https://a2ui.org) components on the web, for A2UI's Lit, React and Angular renderers. An agent places a component per contract and sends its data. The page then picks a
+Livery contracts as [A2UI](https://a2ui.org) components on the web, for A2UI's Lit, React and Angular renderers.
+The [A2UI guide](https://livery.coo.ee/use-cases/a2ui.html) has the messages an agent sends. An agent places a component per contract and sends its data. The page then picks a
 reviewed, signed template for it, binds the data through the contract, and plays the template on a
 canvas in the page with the TypeScript Remote Compose player (the default), or Compose Multiplatform
 compiled to Wasm (`player: 'cmp'`). A data change sets named values on the
@@ -16,6 +17,10 @@ ships in `dist/livery-web/`. That covers selection, trust, binding, instantiatio
 gate, so the web behaves like every other Livery client. See [docs/A2UI.md](../../docs/A2UI.md).
 
 ## Use
+
+```sh
+npm install @yschimke/livery-a2ui
+```
 
 ```ts
 import '@a2ui/lit/v0_9';
@@ -105,7 +110,7 @@ npm test                                                    # headless Chromium 
 `npm test` serves the sample catalog to a page that runs A2UI's own engine with each of the Lit, React and Angular renderers, then
 checks rendering, interactions and offline behavior for both players:
 
-- both templates draw on a canvas in the page, with no iframe;
+- the templates draw on a canvas in the page, with no iframe;
 - an action reaches the agent with only its declared arguments, and a `set` writes the data model;
 - a data change sets values on the playing document without reloading it, and redraws it;
 - Livery's events carry the A2UI decision id, `a2ui:<surfaceId>/<componentId>`;
@@ -119,12 +124,10 @@ checks rendering, interactions and offline behavior for both players:
 
 `@yschimke/livery-a2ui` follows the repository version. Release-please updates its package and lockfile;
 merging the release PR builds and checks the npm tarball, then publishes it alongside Maven.
-The first publication is bootstrapped manually under the npm account owning `@yschimke`.
-Then configure npm trusted publishing for GitHub owner `yschimke`, repository `livery`,
-workflow `release.yml`, with no environment and direct publishing allowed. Subsequent releases
-use GitHub Actions OIDC; no `NPM_TOKEN` secret is required. The bundled
+It publishes through npm trusted publishing (GitHub Actions OIDC), so no `NPM_TOKEN` secret is
+required. The bundled
 `@yschimke/livery-web` dependency does not need a separate registry publication.
-See the [first-publish instructions](https://github.com/yschimke/livery/blob/main/web/a2ui/PUBLISHING.md). `npm run pack:check` checks the files and
+See [how publishing is set up](https://github.com/yschimke/livery/blob/main/web/a2ui/PUBLISHING.md). `npm run pack:check` checks the files and
 relative runtime imports in the actual tarball in CI. The TypeScript player remains vendored
 with its provenance until rc-players publishes a supported npm package.
 
@@ -134,7 +137,7 @@ The same session and controller power all three web renderers. Use
 `liveryReactCatalog(session, options)` from `@yschimke/livery-a2ui/react` with React's `A2uiSurface`, or
 `liveryAngularCatalog(session, options)` from `@yschimke/livery-a2ui/angular` with Angular's
 `provideA2Ui({ catalogs: [catalog] })` and `SurfaceComponent`. Install the matching optional peers:
-React 18/19 with `@a2ui/react` 0.15; Angular 21 with `@a2ui/angular` 0.14 (which uses web_core 0.15).
+React 19 with `@a2ui/react` 0.15 (CI also runs React 18, which the peer range doesn't admit yet); Angular 21 with `@a2ui/angular` 0.14 (which uses web_core 0.15).
 Angular applications also configure A2UI's `provideMarkdownRenderer()` for the basic components.
 The Angular entry ships partial compilation for the application's Angular linker.
 

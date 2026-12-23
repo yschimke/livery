@@ -11,8 +11,8 @@ The preview descriptor is experimental, not an AT Protocol standard.
 
 ## Install in a Ktor application
 
-Use `ee.schimke.composeai:livery-server:<version>` from a release that includes this
-module. A source checkout or staged local publication is not a released dependency.
+Use `ee.schimke.composeai:livery-server:<version>` from Maven Central, or import
+`livery-bom` and leave the version out.
 The application chooses its Ktor engine; this library uses Ktor 3.6.1 and JVM 17.
 
 ```kotlin
