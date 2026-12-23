@@ -26,14 +26,9 @@ a few lines in each app answer the bookmark. The people and talks are invented.
 
 ## Notes
 
-- The web sample needs a `@yschimke/livery-a2ui` newer than 0.42.0, which sends an event's data paths
-  unresolved and crops JPEG photos. Until one is released, build the package from this checkout (its
-  [README](../../web/a2ui/README.md#develop) says how), run `npm pack` in `web/a2ui`, and after
-  `npm install` here run `npm install --no-save` with the `.tgz` it wrote.
+- The web sample needs `@yschimke/livery-a2ui` 0.43.0 or later.
 - The Compose samples use `livery-a2ui-compose`, a prototype that isn't published, so they run only
   in this checkout. A2UI's desktop port and its AndroidX library are different releases;
   `A2uiLibrary.kt` in each app holds what differs.
-- The SwiftUI sample can't draw the speaker card yet, and a tap on a star or a speaker's name also
-  opens the session: both wait for fixes in the player ([details](swift/README.md#known-problems)).
 - Compose gives each card the height its template was authored at, so a short card has space under it.
   The web measures the card.

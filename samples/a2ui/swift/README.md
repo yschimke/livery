@@ -38,11 +38,6 @@ repository's folder, so add it by path from a checkout.
   to send its events.
 - Use Catalyst on the Mac. Livery's native player needs UIKit, so an AppKit app has to give
   `LiveryA2UIHost` a `player` of its own.
-
-## Known problems
-
-Both are in rc-swift 4.21.1, the player:
-
-- The speaker card shows `Image 46 declares 1x1 but decodes as 400x400` in place of the card. An
-  image drawn by URL has to have the size of its template's placeholder.
-- Tapping the star or a speaker's name also sends the card's `openSession`.
+- Use rc-swift 4.21.2 or later, the player. Before it, a photo loaded by URL didn't draw, and tapping
+  a button inside a card also tapped the card. If Xcode keeps an older one, choose *File > Packages >
+  Update to Latest Package Versions*.

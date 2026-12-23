@@ -220,7 +220,7 @@ run the banner, poll and stepper above in a real A2UI surface.
 [`samples/a2ui`](https://github.com/yschimke/livery/tree/main/samples/a2ui) is one scripted chat built for the
 web, desktop and Android from the same messages and signed catalog. Tapping a card sends the agent an event, and
 its answer changes the card on screen. There is a
-SwiftUI one too, a prototype that can't draw the speaker card yet.
+SwiftUI one too.
 
 ![The same chat on the web, desktop and Android](../assets/a2ui/samples.png)
 
