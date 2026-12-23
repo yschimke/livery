@@ -184,23 +184,32 @@ at a fixed size:</p>
   &quot;size&quot;: { &quot;minWidthDp&quot;: 600, &quot;maxWidthDp&quot;: 600, &quot;minHeightDp&quot;: 315, &quot;maxHeightDp&quot;: 315 } }
 </code></pre>
 <ul>
-<li>Set <code>install</code> to <code>OnDemand</code>, so no app downloads it.</li>
-<li>Pick it with <code>TemplateSelector</code>, as an app does, so tags and audiences work: ask with
-  <code>PlayerCapabilities("snapshot", …, themes = setOf("baked:light"))</code>.</li>
+<li>Set <code>install</code> to <code>Always</code>, or automatic selection never picks it. It costs the apps nothing: each
+  downloads only what the surfaces in its own <code>targets</code> draw.</li>
+<li>Pick it as an app does, so tags and audiences work: a <code>TemplateRepository</code> on the server, over the
+  same channel and with the same trusted key, whose target is
+  <code>PlayerCapabilities("snapshot", …, themes = setOf("baked:light"))</code>. A new design then reaches link
+  previews without a deploy.</li>
 <li>Use large type and few words: a chat draws it as narrow as 300 px. Don't animate it.</li>
 <li>Load the photos first and return them from your <code>RcImageLoader</code>'s <code>cached</code>, so they are drawn. Ship
   the fonts, or install them where you render: a server's default face is not a phone's.</li>
 </ul>
-<p><strong>Draw it ahead, or on request.</strong> <code>livery-render</code> needs Skia's native library and, on Linux, the
-system graphics and font libraries it links to, which a slim Java image may not have. If your data
-changes slowly, a scheduled job can draw every picture and publish them as static files instead, with
-an index from each card's id to its picture:</p>
+<p><strong>Draw it on request,</strong> so what changes in your data is in the next picture:</p>
 <ul>
-<li>Name each file by a hash of the template and its data. Unchanged cards aren't drawn again, and a
-  changed one gets a new address, which is what makes a preview service fetch it again.</li>
-<li>Keep the previous pictures for one more run: pages already served still name them.</li>
-<li>Until a card has its picture, let the page fall back to another image.</li>
+<li>Put a version in the picture's address, a hash of the template's <code>sha256</code> and the data. The answer
+  can then be cached for good, and a change gets a new address, which is what makes a preview service
+  fetch it again.</li>
+<li>Draw one at a time and keep the last few. The first picture after a start loads the player and takes
+  a few seconds on a small server; the ones after it take a fraction of one.</li>
+<li>When there is no design yet, or drawing fails, answer with another image.</li>
+<li>Limit the size of any photo you didn't make, in bytes and in pixels, before decoding it.</li>
 </ul>
+<p>On Linux, Skia's library links to <code>libGL</code>, <code>libX11</code> and <code>libfontconfig</code>, which a Java image may not
+have: on Debian or Ubuntu, install <code>libgl1</code> and <code>libfontconfig1</code>, and the fonts your text needs.
+If you copy the jars into one folder, keep them apart: Compose has jars of the same name in different
+groups, and one would overwrite another.</p>
+<p>If the server can't draw, a scheduled job can draw every picture and publish them as static files, as
+current as its last run.</p>
 <p><strong>Say what it is in the page:</strong> <code>og:image</code> with <code>og:image:width</code>, <code>og:image:height</code> and
 <code>og:image:alt</code>, and <code>twitter:card</code> set to <code>summary_large_image</code>, without which X draws a thumbnail.</p>
     <p class="edit"><a href="https://github.com/yschimke/livery/blob/main/site/pages/use-cases/sharing.md">Edit this page</a></p>
