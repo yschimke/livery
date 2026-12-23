@@ -92,7 +92,7 @@ it, and asks the `Projector` only about kinds it has no code for. In order:
 4. **A plain link**, if the app can't draw even that.
 
 A client that doesn't run projections skips step 2 and loses nothing else: the manifest's
-`projections` are ignored where they aren't understood, so the Swift and TypeScript ports, and
+`projections` are ignored where they aren't understood, so the Swift port, and
 Kotlin clients older than `livery-projection`, land on step 3. That is why adding projections
 needed no `minClient` bump.
 
@@ -120,7 +120,7 @@ language for an author reshaping one big document once.
 
 There is no CEL for Kotlin Multiplatform: `cel-java` is JVM-only. So `livery-projection` has its own
 interpreter of a subset, in pure Kotlin with no dependencies, held to
-[`conformance/cel.json`](../conformance/cel.json) so the Swift and TypeScript ports can follow it
+[`conformance/cel.json`](../conformance/cel.json) so the Swift port can follow it
 case by case.
 
 ## The subset
@@ -173,6 +173,6 @@ checked when the expression runs, as CEL does with `dyn` values.
 
 - *Done:* `livery-projection` (the interpreter, `Projector`), the `projections` manifest field,
   publisher checks with examples, and `conformance/cel.json`.
-- *Planned:* the Swift and TypeScript ports (the manifest field is ignored there today, so they
-  draw their fallback); a `livery-mcp` tool to try a projection against a pasted value; and
+- *Planned:* the Swift port (the manifest field is ignored there today, so it
+  draws its fallback); a `livery-mcp` tool to try a projection against a pasted value; and
   `livery-compose` helpers that take a `Projected` straight to a slot.

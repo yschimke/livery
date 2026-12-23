@@ -32,8 +32,8 @@ workflow on pull requests (see [Repository mode](repository-mode.md)):
 ```yaml
 jobs:
   publish:
-    uses: yschimke/livery/.github/workflows/catalog-publish.yml@v0.3.0
-    with: { source: catalog, livery-version: 0.3.0, key-id: acme-1 }
+    uses: yschimke/livery/.github/workflows/catalog-publish.yml@v0.42.0
+    with: { source: catalog, livery-version: 0.42.0, key-id: acme-1 }
     secrets: { signing-key: '${{ secrets.LIVERY_SIGNING_KEY }}' }
     permissions: { contents: write }
 ```
@@ -52,8 +52,8 @@ whole catalog), or build with `--default-animations` (everything, as the tree ha
 `livery { defaultAnimations.set(true) }`).
 
 `--a2ui <catalogId>` also writes `a2ui-catalog.json`: the catalog's contracts as
-[A2UI](https://a2ui.org) components (one per contract major, at its newest minor), the same schema
-an app's `livery-a2ui-compose` advertises, for prompting an agent that answers in A2UI.
+[A2UI](use-cases/a2ui.md) components (one per contract major, at its newest minor), the same schema
+the clients advertise, for prompting an agent that answers in A2UI.
 
 ## Checking a change
 

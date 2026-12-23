@@ -41,15 +41,13 @@ configuration. Follow `web/core/HOSTING.md`; the server does not need a Livery s
 checkout or an A2UI runtime. The optional JVM `livery-server` library supplies a
 filesystem publication store and Ktor routes for metadata, fallback pages, embeds and
 artifacts. The application supplies configuration, public storage and its security
-policy; see `livery-server/README.md`. Consume a release that includes the module;
-staged local artifacts are development verification only.
+policy; see `livery-server/README.md`. `livery-host` packages it as a standalone server.
 
 The full page offers Bluesky's normal compose intent, system sharing when available,
 and copy-link with a manual fallback. These share the canonical revision, not local
 control edits, and never post automatically. Embed mode retains theme/reset and an
 open-page link. `npm run test:viewer` exercises the extracted ZIP with the actual RC
-player. Successfully published future releases attach the versioned viewer ZIP;
-a local build or draft release is not a public dependency.
+player. Each GitHub release attaches the viewer as `livery-preview-viewer-<version>.zip`.
 
 The operator installer and optional `samples/dokka-preview` example provide immutable
 publication and real documentation embeds. The server library makes the read-only

@@ -6,6 +6,9 @@ publication. These npm names do not change Kotlin modules or Maven coordinates.
 
 ## First publication
 
+*Done: the package has been on npm since its first publication, and releases publish themselves. Kept for
+reference.*
+
 The npm account must own or have publish access to the `@yschimke` scope. Sign in with
 `npm login` and check `npm whoami`. Use Node 24 and npm 11.5.1 or later.
 
@@ -27,8 +30,7 @@ publishes this artifact to npm.
 
 A source build also needs JDK 17 and an Android SDK with platform 37.1 (`ANDROID_HOME`).
 
-Use a checkout containing the scope change, not the older `v0.8.0` tag, which still names
-`@livery/a2ui`. From the repository root:
+From the repository root:
 
 ```sh
 npm --prefix web/a2ui ci
@@ -74,11 +76,8 @@ GitHub OIDC. No token environment variable or generated authentication `.npmrc` 
 
 ## Subsequent releases
 
-Release-please updates the A2UI package version. A release from a commit containing these
-changes builds and validates the tarball, then publishes through the configured trust.
-Use a version newer than the manually bootstrapped version. Re-running an older failed
-workflow does not pick up this change; recovering an old tag also checks out its old
-package name. Prefer the next normal release containing the rename.
+Release-please updates the A2UI package version. Merging its release pull request builds and validates
+the tarball, then publishes it through the configured trust.
 
 The standalone viewer ZIP is still a GitHub release asset. Maven publishing is independent
 of npm authentication; the overall GitHub release remains draft until all release jobs pass.
