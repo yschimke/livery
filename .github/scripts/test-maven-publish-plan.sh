@@ -96,6 +96,9 @@ sed -i 's/("C" to "c")/("C" to "reworded")/' build.gradle.kts && git commit -qam
 expect "livery-a livery-b livery-c" "a published module's description, which its POM carries: everything"
 change settings.gradle.kts 'enableFeaturePreview("X")'
 expect "livery-a livery-b livery-c" "any other settings change: everything"
+# livery-c's directory exists at the baseline, so only the settings line shows the redirect.
+change settings.gradle.kts 'project(":livery-a").projectDir = file("livery-c")'
+expect "livery-a livery-b livery-c" "a directory given to an existing project: everything"
 # A release whose publish uploaded livery-a at 1.1.0 and then failed, run again on its tag: a shared
 # change would publish everything, but Central already has livery-a at 1.1.0.
 change build.gradle.kts "val extra = 1"

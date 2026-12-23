@@ -328,7 +328,11 @@ def only_adds_modules(tag, path):
     if entry is None or old is None or new is None or '"""' in old or '"""' in new:
         return False
     old, new = "\n".join(code_lines(old)), "\n".join(code_lines(new))
-    if not set(entry.findall(old)) <= set(entry.findall(new)):
+    had, has = set(entry.findall(old)), set(entry.findall(new))
+    # The project path is the first field starting with ":". A new line about a project already
+    # listed, such as a `projectDir` for one that used its default directory, is not a new module.
+    listed = lambda rows: {next(x for x in row if x.startswith(":")) for row in rows}
+    if not had <= has or listed(has - had) & listed(had):
         return False
     return code_lines(entry.sub("", old)) == code_lines(entry.sub("", new))
 
