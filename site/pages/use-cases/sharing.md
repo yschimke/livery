@@ -98,5 +98,34 @@ same template without a device:
 val png = TemplateRenderer.png(template, bindings, RenderSpec(widthDp = 600, heightDp = 315, density = 2f), images, typefaces)
 ```
 
-Render it once per card and cache it: a preview service gives a page a few seconds, and many cache
+Render it once per card and keep it: a preview service gives a page a few seconds, and many cache
 what they got for days.
+
+**Give it a design of its own.** A card made for a phone is the wrong shape, and has buttons nobody
+can press. Make a contract for the picture with no actions, and a design with the `snapshot` surface
+at a fixed size:
+
+```json
+{ "surface": "snapshot", "rcApiLevel": 7, "profiles": ["androidx"], "theme": "baked:light",
+  "size": { "minWidthDp": 600, "maxWidthDp": 600, "minHeightDp": 315, "maxHeightDp": 315 } }
+```
+
+- Set `install` to `OnDemand`, so no app downloads it.
+- Pick it with `TemplateSelector`, as an app does, so tags and audiences work: ask with
+  `PlayerCapabilities("snapshot", …, themes = setOf("baked:light"))`.
+- Use large type and few words: a chat draws it as narrow as 300 px. Don't animate it.
+- Load the photos first and return them from your `RcImageLoader`'s `cached`, so they are drawn. Ship
+  the fonts, or install them where you render: a server's default face is not a phone's.
+
+**Draw it ahead, or on request.** `livery-render` needs Skia's native library and, on Linux, the
+system graphics and font libraries it links to, which a slim Java image may not have. If your data
+changes slowly, a scheduled job can draw every picture and publish them as static files instead, with
+an index from each card's id to its picture:
+
+- Name each file by a hash of the template and its data. Unchanged cards aren't drawn again, and a
+  changed one gets a new address, which is what makes a preview service fetch it again.
+- Keep the previous pictures for one more run: pages already served still name them.
+- Until a card has its picture, let the page fall back to another image.
+
+**Say what it is in the page:** `og:image` with `og:image:width`, `og:image:height` and
+`og:image:alt`, and `twitter:card` set to `summary_large_image`, without which X draws a thumbnail.
