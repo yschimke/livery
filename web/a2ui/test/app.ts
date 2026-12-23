@@ -25,7 +25,7 @@ const processor = await adapter.processor(catalog, (a: unknown) => { actions.pus
 const catalogPreparedAt = performance.now();
 processor.processMessages([
   { version: 'v0.9', createSurface: { surfaceId: 'chat-1', catalogId: CATALOG_ID, theme: { primaryColor: '#00897B' } } },
-  { version: 'v0.9', updateDataModel: { surfaceId: 'chat-1', path: '/', value: { offer: { title: 'Spring sale' }, cart: { quantity: 1 } } } },
+  { version: 'v0.9', updateDataModel: { surfaceId: 'chat-1', path: '/', value: { offer: { title: 'Spring sale', code: 'SPRING' }, cart: { quantity: 1 } } } },
   {
     version: 'v0.9',
     updateComponents: {
@@ -33,7 +33,7 @@ processor.processMessages([
       components: [
         { id: 'root', component: 'Column', children: ['intro', 'promo', 'qty'] },
         { id: 'intro', component: 'Text', text: 'Livery components in an A2UI surface' },
-        { id: 'promo', component: 'PromoBanner', headline: { path: '/offer/title' }, cta: 'Shop now', actions: { cta: { event: { name: 'startTrial', context: { from: 'chat' } } } } },
+        { id: 'promo', component: 'PromoBanner', headline: { path: '/offer/title' }, cta: 'Shop now', actions: { cta: { event: { name: 'startTrial', context: { from: 'chat', code: { path: '/offer/code' } } } } } },
         { id: 'qty', component: 'ShopQuantity', name: 'Socks', price: '£4', quantity: { path: '/cart/quantity' } },
       ],
     },

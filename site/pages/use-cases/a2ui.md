@@ -23,7 +23,7 @@ to the agent as events.
 | --- | --- | --- |
 | Browsers: Lit, React, Angular | `@yschimke/livery-a2ui` on npm | Available |
 | Android, desktop, Wasm in Compose | `livery-a2ui-compose` | Prototype: build it from a checkout, not on Maven Central |
-| iOS and macOS | | *Planned*, once A2UI's SwiftUI renderer is published |
+| iOS 17, macOS 14 | | *Planned*, for A2UI's SwiftUI renderer |
 
 ## 1. Give the agent the schema
 
@@ -260,9 +260,9 @@ Leave `template` out and the client chooses, which suits most agents. The other 
 
 ## Know before you ship
 
-- **On the web, use literal values in a Livery action's `context`.** A binding there
-  (`{"path": "/cart/id"}`) reaches the agent as written, not as its value. Bindings in A2UI's own
-  components, such as the `Button` above, do resolve.
+- **Use a web package newer than 0.42.0.** Up to that version, a binding in a Livery action's `context`
+  (`{"path": "/cart/id"}`) reached the agent as written rather than as its value, a `functionCall` action
+  did nothing, and the default player drew JPEG and WebP images as a flat colour.
 - **Designs with an [audience](../concepts.md#designs-templates-and-targets) aren't picked
   automatically.** A2UI components send no facts, so the agent has to name such a design in `design`.
 - **In Compose, events don't say which component they came from, and `createSurface`'s theme isn't

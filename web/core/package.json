@@ -21,7 +21,7 @@
   ],
   "scripts": {
     "check": "tsc -p tsconfig.json --noEmit",
-    "build": "tsc -p tsconfig.json && node scripts/copy-wasm.mjs",
+    "build": "tsc -p tsconfig.json && node scripts/copy-player.mjs && node scripts/copy-wasm.mjs",
     "test": "node test/e2e.mjs",
     "demo": "node test/e2e.mjs --serve",
     "bundle": "node scripts/build-viewer.mjs --zip",
