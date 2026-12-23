@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.43.0](https://github.com/yschimke/livery/compare/v0.42.0...v0.43.0) (2026-12-23)
+
+
+### Features
+
+* **share:** share any card as a picture or a link ([#303](https://github.com/yschimke/livery/issues/303)) ([c1e6501](https://github.com/yschimke/livery/commit/c1e6501dbfdff6f7b5f35436ea6803dde9b75eeb))
+
+
+### Bug Fixes
+
+* **a2ui:** send resolved action values, draw JPEG photos and accept React 18 and 19 ([#302](https://github.com/yschimke/livery/issues/302)) ([3c2cb4d](https://github.com/yschimke/livery/commit/3c2cb4d6192d75878b770e798c1d099bdc2328e0))
+* **web:** build the TypeScript player from rc-players' Maven artifact ([#304](https://github.com/yschimke/livery/issues/304)) ([ed7abbc](https://github.com/yschimke/livery/commit/ed7abbc4c71a69fa4cda28d7bcc74f96164c97c9))
+
 ## [0.42.0](https://github.com/yschimke/livery/compare/v0.41.0...v0.42.0) (2026-12-22)
 
 
