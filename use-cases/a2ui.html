@@ -261,6 +261,11 @@ val processor = A2uiMessageProcessor(catalogs = listOf(catalog))
 only what can draw. The module's
 <a href="https://github.com/yschimke/livery/tree/main/livery-a2ui-compose/src/jvmTest/kotlin/ee/schimke/livery/a2ui/compose">tests</a>
 run the banner, poll and stepper above in a real A2UI surface.</p>
+<h2 id="5-run-a-complete-sample">5. Run a complete sample<a class="headerlink" href="#5-run-a-complete-sample" title="Permanent link">#</a></h2>
+<p><a href="https://github.com/yschimke/livery/tree/main/samples/a2ui"><code>samples/a2ui</code></a> is one scripted chat built for the
+web, desktop and Android from the same messages and signed catalog. Tapping a card sends the agent an event, and
+its answer changes the card on screen.</p>
+<p><img alt="The same chat on the web, desktop and Android" src="../assets/a2ui/samples.png" /></p>
 <h2 id="check-messages-before-sending-them">Check messages before sending them<a class="headerlink" href="#check-messages-before-sending-them" title="Permanent link">#</a></h2>
 <p>An agent with <a href="../ai-workflows.html"><code>livery-mcp</code></a> has <code>a2ui_component_schema</code> for the schema and
 <code>validate_a2ui</code> for its messages. Given a 42-character headline and an <code>open</code> action the contract

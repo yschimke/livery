@@ -91,7 +91,8 @@ const session = await LiverySession.open({
 });
 const { catalog } = await liveryCatalog(session, { catalogId: 'https://example.com/a2ui/catalog/v1' });
 </code></pre>
-<p><a href="a2ui.html">A2UI</a> goes on from here: the messages an agent sends, events, and a complete Lit example.</p>
+<p><a href="a2ui.html">A2UI</a> goes on from here: the messages an agent sends, events, and a complete Lit example.
+<a href="https://github.com/yschimke/livery/tree/main/samples/a2ui"><code>samples/a2ui/web</code></a> is a page you can run.</p>
 <p>The page also serves the package's <code>dist/livery-web/</code> directory, with <code>.wasm</code> as <code>application/wasm</code>. When
 you bundle, copy that directory beside the bundle. The
 <a href="https://github.com/yschimke/livery/blob/main/web/a2ui/README.md#serving">package README</a> has the details.</p>
