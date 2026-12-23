@@ -110,22 +110,33 @@ at a fixed size:
   "size": { "minWidthDp": 600, "maxWidthDp": 600, "minHeightDp": 315, "maxHeightDp": 315 } }
 ```
 
-- Set `install` to `OnDemand`, so no app downloads it.
-- Pick it with `TemplateSelector`, as an app does, so tags and audiences work: ask with
-  `PlayerCapabilities("snapshot", …, themes = setOf("baked:light"))`.
+- Set `install` to `Always`, or automatic selection never picks it. It costs the apps nothing: each
+  downloads only what the surfaces in its own `targets` draw.
+- Pick it as an app does, so tags and audiences work: a `TemplateRepository` on the server, over the
+  same channel and with the same trusted key, whose target is
+  `PlayerCapabilities("snapshot", …, themes = setOf("baked:light"))`. A new design then reaches link
+  previews without a deploy.
 - Use large type and few words: a chat draws it as narrow as 300 px. Don't animate it.
 - Load the photos first and return them from your `RcImageLoader`'s `cached`, so they are drawn. Ship
   the fonts, or install them where you render: a server's default face is not a phone's.
 
-**Draw it ahead, or on request.** `livery-render` needs Skia's native library and, on Linux, the
-system graphics and font libraries it links to, which a slim Java image may not have. If your data
-changes slowly, a scheduled job can draw every picture and publish them as static files instead, with
-an index from each card's id to its picture:
+**Draw it on request,** so what changes in your data is in the next picture:
 
-- Name each file by a hash of the template and its data. Unchanged cards aren't drawn again, and a
-  changed one gets a new address, which is what makes a preview service fetch it again.
-- Keep the previous pictures for one more run: pages already served still name them.
-- Until a card has its picture, let the page fall back to another image.
+- Put a version in the picture's address, a hash of the template's `sha256` and the data. The answer
+  can then be cached for good, and a change gets a new address, which is what makes a preview service
+  fetch it again.
+- Draw one at a time and keep the last few. The first picture after a start loads the player and takes
+  a few seconds on a small server; the ones after it take a fraction of one.
+- When there is no design yet, or drawing fails, answer with another image.
+- Limit the size of any photo you didn't make, in bytes and in pixels, before decoding it.
+
+On Linux, Skia's library links to `libGL`, `libX11` and `libfontconfig`, which a Java image may not
+have: on Debian or Ubuntu, install `libgl1` and `libfontconfig1`, and the fonts your text needs.
+If you copy the jars into one folder, keep them apart: Compose has jars of the same name in different
+groups, and one would overwrite another.
+
+If the server can't draw, a scheduled job can draw every picture and publish them as static files, as
+current as its last run.
 
 **Say what it is in the page:** `og:image` with `og:image:width`, `og:image:height` and
 `og:image:alt`, and `twitter:card` set to `summary_large_image`, without which X draws a thumbnail.
