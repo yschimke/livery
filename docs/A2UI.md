@@ -283,7 +283,7 @@ action kind.
 | `livery-mcp` *(built)* | any MCP host (`livery-mcp-core`) | `a2ui_component_schema(contract?)` and `validate_a2ui(message, data_model?)`, for an agent authoring an A2UI response against a catalog |
 | `livery-web` *(built)* | Wasm (browsers, Node), and the JVM for its tests | **The pipeline, for the web.** `LiveryA2uiWeb`: the playable components, `render` (catalog selection or the agent's admitted document, `ContractBinder`, then `TemplateInstantiator` writes the values in), and `action` (`ActionGate`, then the agent, a `set`, or the page's handler), exported to JavaScript as a small JSON API. `WebCrypto` in `livery-client` verifies signatures and blobs |
 | `@yschimke/livery-a2ui` *(built, `web/a2ui`)* | browsers | **Renders on the web.** `liveryCatalog(session, {catalogId})`: A2UI's basic catalog plus one component per contract for Lit, React or Angular, its Zod schema from A2UI's own dynamic types, drawing in the page with the TypeScript Remote Compose player (default) or `player: 'cmp'`, and setting named values live |
-| Swift `LiveryA2UI` *(planned)* | iOS, macOS | the same component over `LiveryTemplateView`, for A2UI's SwiftUI renderer (iOS 17, macOS 14) |
+| Swift `LiveryA2UI` (`swift/LiveryA2UI`) | iOS 17, Mac Catalyst; macOS 14 with a player of the app's own | **Renders.** `LiveryA2UIHost.catalog(id:base:contracts:)`: A2UI's basic catalog plus the same component over `LiveryTemplateView` for A2UI's SwiftUI renderer, drawn with `LiverySurface`; `playableContracts()`. A component whose `template` names a document, inline or by `sha256`, falls back; a `query` draws the automatic design. *Prototype* |
 
 ### One source, two A2UI artifacts on Compose
 
@@ -369,16 +369,18 @@ action's declared arguments inside `context`.
 ### Apple and Flutter
 
 A2UI's SwiftUI renderer (`A2UISwiftUI`) is released as a Swift package from the A2UI repository, for
-iOS 17 and macOS 14. *Planned:* `LiveryA2UI`, the same projection in Swift over `LiveryTemplateView`
-and rc-players' native player. Livery's own package supports iOS 15, so `LiveryA2UI` has to be a
-separate one. Flutter has no Remote Compose player, so A2UI's Flutter renderer is out of scope.
+iOS 17 and macOS 14. `LiveryA2UI` (`swift/LiveryA2UI`) is the same projection in Swift over
+`LiveryTemplateView` and rc-swift's native player. Livery's own package supports iOS 15, so
+`LiveryA2UI` is a separate one, used by path from a checkout. The player's live values need UIKit, so
+on the Mac it runs under Catalyst. *Planned:* an agent's named and inline documents, server queries
+and the message validator, which are in Kotlin only. Flutter has no Remote Compose player, so A2UI's Flutter renderer is out of scope.
 
 ## Conformance
 
 The fixture is `conformance/a2ui.json`: contracts and the A2UI component definitions they project
 to (names, schemas), resolved property sets and the dataset or problems they give, and emitted
 actions with an agent's `actions` and the A2UI event (or Livery route, or refusal) each produces.
-Kotlin writes it. The web runs the same Kotlin; a Swift adapter must reproduce it.
+Kotlin writes it. The web runs the same Kotlin; Swift reproduces it (`ConformanceTests` in `swift/LiveryA2UI`).
 
 ## The prototype
 

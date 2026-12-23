@@ -1,4 +1,4 @@
-# One A2UI chat, on the web and in Compose
+# One A2UI chat, on the web, in Compose and in SwiftUI
 
 The same agent messages and the same signed catalog, drawn by A2UI's own renderer on each platform.
 The cards are [Confetti](https://github.com/joreilly/Confetti)'s conference cards: no sample has any
@@ -11,6 +11,7 @@ code for them.
 | Web, in Lit | in `web/`: `npm install && npm start`, then open <http://localhost:8080/> | [`app.js`](web/app.js) |
 | Desktop | `./gradlew :samples-a2ui-desktop:run` | [`ConferenceAgentApp.kt`](compose/shared/kotlin/ee/schimke/livery/samples/a2ui/ConferenceAgentApp.kt) |
 | Android 13 or later | `./gradlew :samples-a2ui-android:installDebug` | the same file |
+| iOS 17 or later, and Mac Catalyst | open `swift/LiveryA2UISample.xcodeproj` in Xcode and press Run ([more](swift/README.md)) | [`SampleApp.swift`](swift/LiveryA2UISample/SampleApp.swift) |
 
 The first start needs a network, to download the catalog.
 
@@ -25,10 +26,7 @@ a few lines in each app answer the bookmark. The people and talks are invented.
 
 ## Notes
 
-- The web sample needs a `@yschimke/livery-a2ui` newer than 0.42.0, which sends an event's data paths
-  unresolved and crops JPEG photos. Until one is released, build the package from this checkout (its
-  [README](../../web/a2ui/README.md#develop) says how), run `npm pack` in `web/a2ui`, and after
-  `npm install` here run `npm install --no-save` with the `.tgz` it wrote.
+- The web sample needs `@yschimke/livery-a2ui` 0.43.0 or later.
 - The Compose samples use `livery-a2ui-compose`, a prototype that isn't published, so they run only
   in this checkout. A2UI's desktop port and its AndroidX library are different releases;
   `A2uiLibrary.kt` in each app holds what differs.

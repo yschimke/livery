@@ -23,6 +23,7 @@ order: 24
 | [`@yschimke/livery-a2ui`](use-cases/a2ui.md): Livery components in A2UI's Lit, React and Angular renderers, over `livery-web` (Wasm) | Browsers | Available on npm |
 | [`livery-a2ui`](use-cases/a2ui.md) (contracts as A2UI components: schema, validator, builder) | Android, JVM, iOS, Wasm | Available since 0.5.0 |
 | `livery-a2ui-compose` (Livery components in A2UI's Compose renderer) | Android, desktop, Wasm | Prototype, not published |
+| [`LiveryA2UI`](use-cases/a2ui.md) (Livery components in A2UI's SwiftUI renderer, its own Swift package in `swift/LiveryA2UI`) | iOS 17, Mac Catalyst | Prototype, used from a checkout |
 | [`livery-projection`](projections.md) (data the app was released without) | Android, JVM, iOS, Wasm | Available since 0.30.0 |
 | `@yschimke/livery-web` ([component previews](component-previews.md), outside A2UI) | Browsers | Experimental, built from source; a `<livery-template>` element is *Planned* |
 | `livery-render` | JVM (Linux, macOS, Windows) | Available |
