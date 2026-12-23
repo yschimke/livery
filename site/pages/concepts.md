@@ -31,7 +31,7 @@ keeps working (see [Versions within a major](#versions-within-a-major)).
 ### Declaring a contract in Kotlin
 
 An app that owns its contracts can declare them once in Kotlin with `ContractDef`
-(`livery-protocol`, from the release after 0.4.0) and generate the JSON from it. Each input and
+(`livery-protocol`) and generate the JSON from it. Each input and
 action is a typed handle, so the app that fills a contract and the Compose code that draws it
 share one declaration, and a rename breaks both at compile time:
 

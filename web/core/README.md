@@ -6,8 +6,7 @@ The first fixture is the quantity stepper in `samples/two-way`; Confetti integra
 is deferred. This includes an experimental viewer distribution for a host to serve; it does not
 deploy a hosting service.
 The standalone npm package is currently built from source, not published independently.
-A successful future release also attaches a `livery-preview-viewer-<version>.zip`.
-A draft or failed release does not establish public artifact availability.
+Each GitHub release attaches the viewer as `livery-preview-viewer-<version>.zip`.
 
 ## Run
 

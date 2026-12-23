@@ -39,7 +39,7 @@ is the same template to Livery.
 | Livery package | `ee.schimke.livery.capture.cmp` | `ee.schimke.livery.capture` |
 | Capture | `LiveryCapture.capture(target, widthDp, heightDp, profile = …) { … }` | `LiveryCapture.capture(context, target, widthDp, heightDp, profile = …) { … }` |
 | A `widgets` target | captured under `RcCaptureProfiles.launcherWidgets` (`rc-widget-creation`) | captured under `rc-widget-launcher`'s `widgetsProfile`, the same operations and header |
-| Available | from the release after 0.9.0 | since 0.2.0 |
+| Available | since 0.10.0 | since 0.2.0 |
 
 **Use `livery-capture-cmp`** unless something forces the other: it needs no Android SDK, no
 Robolectric and no AndroidX alpha, so templates build wherever Kotlin does. **Use
