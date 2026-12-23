@@ -253,7 +253,11 @@ export class LiveryController {
     private dispatch(agent: { action: Record<string, unknown>; shadowed: string[] }) {
       const api = this.livery;
       if (api && agent.shadowed.length > 0) api.options.onProblem?.(api.spec.name, `the event context names the template's own arguments ${JSON.stringify(agent.shadowed)}`);
-      void this.context!.dispatchAction(agent.action as any);
+      // As A2UI's own components do: a context's paths and function calls become their values now, and
+      // a functionCall action runs in the page, with nothing to send.
+      const { dataContext } = this.context!;
+      const resolved = dataContext.resolveAction(agent.action as any, { userActivation: true });
+      if ('event' in agent.action && resolved !== undefined) void this.context!.dispatchAction(resolved as any);
     }
 }
 

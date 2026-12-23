@@ -51,7 +51,7 @@ All three renderers share one session and behave the same.
 | Renderer | Catalog | Peers to install |
 | --- | --- | --- |
 | Lit | `liveryCatalog` from `@yschimke/livery-a2ui` | none |
-| React 19 | `liveryReactCatalog` from `@yschimke/livery-a2ui/react`, drawn with `A2uiSurface` | `@a2ui/react` 0.15 |
+| React 18 or 19 | `liveryReactCatalog` from `@yschimke/livery-a2ui/react`, drawn with `A2uiSurface` | `@a2ui/react` 0.15 |
 | Angular 21 | `liveryAngularCatalog` from `@yschimke/livery-a2ui/angular`, with `provideA2Ui({ catalogs: [catalog] })` and `SurfaceComponent` | `@a2ui/angular` 0.14 |
 
 An Angular app also sets up A2UI's `provideMarkdownRenderer()` for the basic components.

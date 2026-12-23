@@ -187,8 +187,8 @@ try {
   await tap('#app [data-livery-component="PromoBanner"]');
   await page.waitForFunction(() => window.__livery.actions.length > 0, null, { timeout: 10_000 }).catch(() => {});
   const action = await page.evaluate(() => window.__livery.actions[0]);
-  check(action?.name === 'startTrial' && action?.sourceComponentId === 'promo' && action?.context?.from === 'chat' && typeof action?.context?.route === 'string',
-    `tapping the CTA sends the agent its event, with the agent's context and the template's declared route: ${JSON.stringify(action)}`);
+  check(action?.name === 'startTrial' && action?.sourceComponentId === 'promo' && action?.context?.from === 'chat' && action?.context?.code === 'SPRING' && typeof action?.context?.route === 'string',
+    `tapping the CTA sends the agent its event, with the agent's context (its data path resolved) and the template's declared route: ${JSON.stringify(action)}`);
   // An argument the contract doesn't declare never reaches the agent (delivered as the player would).
   await hostAction('#app [data-livery-component="PromoBanner"]', { name: 'cta', valueType: 'string', value: '{"route":"/premium","extra":"x"}' });
   await page.waitForFunction(() => window.__livery.actions.length > 1, null, { timeout: 10_000 }).catch(() => {});
@@ -328,6 +328,20 @@ try {
   const repeatedEvents = await page.evaluate(() => window.__livery.events());
   check(!repeatedEvents.some((e) => e.type === 'Impression' && e.placement === 'assistant-offer') && (await statsOf('#app [data-livery-component="PromoBanner"]')).loads === decided.loads,
     'updating the cached decision neither repeats its impression nor reloads its document');
+
+  // An action the agent wired to one of A2UI's functions runs in the page, with its paths resolved, and sends no event.
+  const sentBefore = await page.evaluate(() => { window.__opened = []; window.open = (url) => { window.__opened.push(String(url)); return null; }; return window.__livery.actions.length; });
+  await page.evaluate(() => window.__livery.send([
+    { version: 'v0.9', updateDataModel: { surfaceId: 'chat-1', path: '/offer/url', value: 'https://shop.example/sale' } },
+    { version: 'v0.9', updateComponents: { surfaceId: 'chat-1', components: [
+      { id: 'promo', component: 'PromoBanner', headline: 'Open the shop', cta: 'Open', actions: { cta: { functionCall: { call: 'openUrl', args: { url: { path: '/offer/url' } } } } } },
+    ] } },
+  ]));
+  await page.waitForTimeout(300);
+  await hostAction('#app [data-livery-component="PromoBanner"]', { name: 'cta', valueType: 'string', value: '{"route":"/sale"}' });
+  await page.waitForFunction(() => window.__opened.length > 0, null, { timeout: 10_000 }).catch(() => {});
+  const opened = await page.evaluate(() => ({ urls: window.__opened, sent: window.__livery.actions.length }));
+  check(opened.urls.length === 1 && opened.urls[0].startsWith('https://shop.example/sale') && opened.sent === sentBefore, `a functionCall action runs in the page: ${JSON.stringify(opened)}`);
 
   const problems = await page.evaluate(() => window.__livery.problems);
   check(problems.length === 0, `no problems reported: ${JSON.stringify(problems)}`);
