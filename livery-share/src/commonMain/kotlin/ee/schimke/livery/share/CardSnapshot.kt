@@ -2,7 +2,10 @@ package ee.schimke.livery.share
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -30,8 +33,9 @@ const val DEFAULT_SNAPSHOT_WIDTH_PX: Int = 1200
  */
 @Stable
 class CardSnapshot internal constructor(internal val layer: GraphicsLayer, private val context: GraphicsContext) {
-  /** Whether the composable has drawn, so there is something to [capture]. */
-  val isReady: Boolean get() = layer.size != IntSize.Zero
+  /** Whether the composable has drawn, so there is something to [capture]. Compose state: a button may be enabled by it. */
+  var isReady: Boolean by mutableStateOf(false)
+    internal set
 
   /**
    * The composable as a picture [widthPx] wide and as tall as its shape makes it. Its drawing is
@@ -73,6 +77,8 @@ fun rememberCardSnapshot(): CardSnapshot {
 /** Keeps what this composable draws in [snapshot], and draws it as it would without. */
 fun Modifier.cardSnapshot(snapshot: CardSnapshot): Modifier = drawWithContent {
   snapshot.layer.record { this@drawWithContent.drawContent() }
+  // The layer's own size isn't state, so what reads isReady is told here.
+  if (snapshot.layer.size != IntSize.Zero) snapshot.isReady = true
   drawLayer(snapshot.layer)
 }
 

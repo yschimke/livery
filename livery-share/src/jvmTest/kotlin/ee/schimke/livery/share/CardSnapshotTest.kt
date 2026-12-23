@@ -65,6 +65,17 @@ class CardSnapshotTest {
     assertEquals(0xFFFFFFFF.toInt(), captured(background = Color.White).getRGB(2, 2))
   }
 
+  @Test fun whatReadsIsReadyIsToldOfTheFirstDraw() = runComposeUiTest {
+    val seen = mutableListOf<Boolean>()
+    setContent {
+      val snapshot = rememberCardSnapshot()
+      seen += snapshot.isReady
+      Box(Modifier.cardSnapshot(snapshot).size(10.dp).background(Color.Red))
+    }
+    waitForIdle()
+    assertEquals(listOf(false, true), seen)
+  }
+
   @Test fun aCaptureHasWhatTheCardShowsNow() = runComposeUiTest {
     var color by mutableStateOf(Color.Red)
     lateinit var snapshot: CardSnapshot
