@@ -132,7 +132,7 @@ jobs:
           if [ -z "$BASE" ] || [ -z "${BASE//0/}" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             echo "swift=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          if git diff --name-only "$BASE" HEAD | grep -qE '^(swift/|Package\.swift$|conformance/)'; then
+          if git diff --name-only "$BASE" HEAD | grep -qE '^(swift/|samples/a2ui/(swift/|messages\.json$)|Package\.swift$|conformance/)'; then
             echo "swift=true" >> "$GITHUB_OUTPUT"
           else
             echo "swift=false" >> "$GITHUB_OUTPUT"
@@ -153,6 +153,13 @@ jobs:
         run: swift test
       - name: Build for iOS
         run: xcodebuild -scheme Livery-Package -destination 'generic/platform=iOS Simulator' -skipPackagePluginValidation build -quiet
+      - name: LiveryA2UI, swift test (macOS)
+        working-directory: swift/LiveryA2UI
+        run: swift test
+      # The sample builds LiveryA2UI for iOS, whose player the macOS tests can't compile.
+      - name: A2UI sample for iOS
+        working-directory: samples/a2ui/swift
+        run: xcodebuild -project LiveryA2UISample.xcodeproj -scheme LiveryA2UISample -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -skipPackagePluginValidation build -quiet
 
   # The reusable workflows catalog repositories call (repository mode), run on the sample catalog
   # with the CLI this run built: a review without the pull request comment, and a publish with a
