@@ -10,9 +10,9 @@ import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.annotation.Config
+import org.robolectric.junit.jupiter.RobolectricExtension
 
 @OptIn(ExperimentalLiveryCar::class)
 internal object CarSamples {
@@ -28,7 +28,7 @@ internal object CarSamples {
 }
 
 @OptIn(ExperimentalLiveryCar::class)
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Config(sdk = [35])
 class CarBinderTest {
   @Test fun oneDatasetInTwoLayouts() {

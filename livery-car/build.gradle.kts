@@ -29,8 +29,9 @@ dependencies {
   implementation(project(":livery-projection"))
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.serialization.json)
-  testImplementation(kotlin("test-junit"))
-  testImplementation(libs.robolectric)
+  testImplementation(kotlin("test-junit5"))
+  testImplementation(libs.robolectric.tests)
+  testImplementation(libs.robolectric.junit.platform)
   testImplementation(libs.androidx.car.app.testing)
 }
 
