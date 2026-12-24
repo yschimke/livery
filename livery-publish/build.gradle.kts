@@ -105,8 +105,9 @@ val androidStubJar by tasks.registering(Jar::class) {
   destinationDirectory.set(layout.buildDirectory.dir("android-stub"))
 }
 
-val DOWNLOADED = setOf("org.robolectric:nativeruntime-dist-compat")
 val collectAndroidPlay by tasks.registering {
+  // Local, so the action holds no reference to this script (the configuration cache refuses one).
+  val downloaded = setOf("org.robolectric:nativeruntime-dist-compat")
   val out = layout.buildDirectory.dir("android-play")
   val classes = androidPlayClasses.resolvedArtifacts
   val jars = androidPlayJars.resolvedArtifacts
@@ -121,7 +122,7 @@ val collectAndroidPlay by tasks.registering {
       val id = a.id.componentIdentifier
       // Robolectric's native graphics, for every desktop platform, is most of the size: `livery
       // play` downloads it from Maven Central on first use instead.
-      if (id is ModuleComponentIdentifier && "${id.group}:${id.module}" in DOWNLOADED) {
+      if (id is ModuleComponentIdentifier && "${id.group}:${id.module}" in downloaded) {
         downloads.setProperty("${id.group}:${id.module}", id.version)
         continue
       }
