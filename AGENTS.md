@@ -49,6 +49,10 @@ Livery is a general toolkit for server-driven Remote Compose templates. Read
 - **Rendering never waits on the network** past that budget, and a chosen design that can't play falls back to the
   automatic one, never to nothing. Automatic selection never picks an `OnRequest` design that
   isn't installed.
+- **Tests run on JUnit 6** (set for every module in the root `build.gradle.kts`): write them with
+  `kotlin.test`, and Robolectric ones as `@ExtendWith(RobolectricExtension::class)` classes with no
+  JUnit 4 rules. Only instrumented tests and benchmarks (AndroidX's runner) and `livery play` use
+  JUnit 4.
 - Git history attributes work only to the human committer: never an AI `Co-authored-by:` trailer
   or an agent author/committer identity. Session links and "Generated with" footers are fine.
   Install the hooks once per clone: `scripts/install-git-hooks.sh`.

@@ -12,14 +12,14 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
-import org.junit.Before
-import org.junit.runner.RunWith
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.Robolectric
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.junit.jupiter.RobolectricExtension
 
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Config(sdk = [35], application = Application::class)
 class ShareIntentTest {
   private val context: Context get() = RuntimeEnvironment.getApplication()
@@ -27,7 +27,7 @@ class ShareIntentTest {
   private val card = SharedCard("A talk", "A talk\nRoom 1", "https://example.com/1", png, "a talk")
 
   /** FileProvider keeps each authority's folders for the process, and Robolectric gives each test its own. */
-  @Before fun forgetFolders() {
+  @BeforeEach fun forgetFolders() {
     val cache = FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }.get(null) as MutableMap<*, *>
     cache.clear()
   }

@@ -25,8 +25,9 @@ dependencies {
   implementation(platform(libs.rc.players.bom))
   implementation(libs.rc.widget.launcher.core)
   implementation(libs.kotlinx.coroutines.android)
-  testImplementation(kotlin("test-junit"))
-  testImplementation(libs.robolectric)
+  testImplementation(kotlin("test-junit5"))
+  testImplementation(libs.robolectric.tests)
+  testImplementation(libs.robolectric.junit.platform)
 }
 
 // Resolve the pre-draw-instructions launcher SDK with Gradle, as in livery-capture.

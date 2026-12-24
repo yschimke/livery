@@ -24,5 +24,5 @@ dependencies {
   api(project(":livery-client"))
   compileOnly(libs.datadog.rum)
   testImplementation(libs.datadog.rum)
-  testImplementation(kotlin("test-junit"))
+  testImplementation(kotlin("test-junit5"))
 }

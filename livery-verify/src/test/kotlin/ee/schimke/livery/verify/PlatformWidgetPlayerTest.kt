@@ -9,11 +9,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
-import org.junit.runner.RunWith
+import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.Robolectric
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.junit.jupiter.RobolectricExtension
 
 /**
  * Templates from a real app (Cadence's headphone widget): one that Android 16's player shows as a
@@ -21,7 +21,7 @@ import org.robolectric.annotation.GraphicsMode
  * unmeasured), and its fix. Published through rc-players (2.31.1 and later), as a widget provider
  * publishes, the first is recovered and plays too.
  */
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36])
 class PlatformWidgetPlayerTest {
