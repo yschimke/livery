@@ -25,6 +25,9 @@ kotlin {
     compileSdk { version = release(37) { minorApiLevel = 1 } }
     minSdk = 26
     aarMetadata { minCompileSdk = 36 }
+    // Lint must run on at least the Java version it checks. The build runs on 17, and the
+    // configuration cache fails to store lint's tasks without a 21 launcher.
+    lint { toolchain { languageVersion.set(JavaLanguageVersion.of(21)) } }
   }
   jvm()
   // The browser, against the port's Wasm build. Its tests are the JVM ones (no headless browser in

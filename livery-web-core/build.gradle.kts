@@ -37,9 +37,16 @@ dependencies {
   rcPlayerJs(variantOf(libs.rc.player.js.dist) { classifier("dist"); artifactType("zip") })
 }
 
+// Injected because the script's own zipTree would tie the task to the script, which the configuration
+// cache refuses.
+interface Archives {
+  @get:Inject val operations: ArchiveOperations
+}
+
 val playerDist by tasks.registering(Sync::class) {
   val archives = objects.fileCollection().from(rcPlayerJsZip)
-  from(archives.elements.map { files -> files.map { zipTree(it) } })
+  val operations = objects.newInstance<Archives>().operations
+  from(archives.elements.map { files -> files.map { operations.zipTree(it) } })
   into(layout.buildDirectory.dir("player-dist"))
   // The archive's name carries the version, which the shipped module's first line repeats.
   doLast { destinationDir.resolve("source.txt").writeText(archives.singleFile.name.removeSuffix("-dist.zip") + "\n") }
