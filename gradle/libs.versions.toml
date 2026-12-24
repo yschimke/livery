@@ -37,6 +37,9 @@ robolectric-sdk35 = "15-robolectric-14663667-2-i7"
 # Android 16 (API 36): the first launcher that plays RemoteViews draw instructions.
 robolectric-sdk36 = "16-robolectric-13921718-2-i7"
 
+# Car App Library (livery-car, experimental): the newest stable line.
+androidx-car-app = "1.8.0"
+
 [libraries]
 okio = { module = "com.squareup.okio:okio", version.ref = "okio" }
 okio-fakefilesystem = { module = "com.squareup.okio:okio-fakefilesystem", version.ref = "okio" }
@@ -91,6 +94,9 @@ compose-remote-player-core = { module = "androidx.compose.remote:remote-player-c
 compose-remote-player-view = { module = "androidx.compose.remote:remote-player-view", version.ref = "compose-remote" }
 compose-remote-player-compose = { module = "androidx.compose.remote:remote-player-compose", version.ref = "compose-remote" }
 compose-remote-creation-compose = { module = "androidx.compose.remote:remote-creation-compose", version.ref = "compose-remote" }
+androidx-car-app = { module = "androidx.car.app:app", version.ref = "androidx-car-app" }
+androidx-car-app-testing = { module = "androidx.car.app:app-testing", version.ref = "androidx-car-app" }
+androidx-car-app-projected = { module = "androidx.car.app:app-projected", version.ref = "androidx-car-app" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 robolectric-sdk35 = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectric-sdk35" }
 robolectric-sdk36 = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectric-sdk36" }

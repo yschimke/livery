@@ -1,0 +1,17 @@
+{
+  "id": "controls-list",
+  "contract": "home/controls@1",
+  "title": "value.title",
+  "sections": [
+    {
+      "style": "list",
+      "each": "value.controls",
+      "item": {
+        "title": "item.name",
+        "text": "item.state",
+        "image": "item.kind",
+        "tap": { "action": "toggle", "args": { "id": "item.id" } }
+      }
+    }
+  ]
+}

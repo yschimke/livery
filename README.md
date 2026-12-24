@@ -43,6 +43,7 @@ Early. In this repository today:
 | `Livery`, `LiveryUI` (Swift) | native SwiftPM package (`Package.swift` at the root): `URLSession`, CryptoKit, SwiftUI views over any player; an adapter for rc-players' native Swift player |
 | `livery-instantiate` | writes a slot's values, images and numeric taps into a template for hosts that only play bytes (launcher and Wear widgets, snapshots), on rc-players' `rc-widget-core` |
 | `livery-launcher-widgets` | `LiveryLauncherWidgetProvider`: launcher AppWidgets from Livery templates, drawn natively on Android 16+ and as tappable snapshots on Android 8–15, on rc-players' `rc-widget-launcher-core` |
+| `livery-car` | experimental, not published: car screens (Car App Library) from a JSON layout over a contract's data ([cars](site/pages/use-cases/cars.md)) |
 | `livery-wear-widgets` | `LiveryWearWidget`: Glance Wear widgets from Livery templates, framed per container on rc-players' `rc-widget-core`. `smoke/` is the widget `scripts/wear-smoke.py` pins on a watch or emulator |
 | `livery-firebase` | Firebase for analytics (`FirebaseAnalyticsSink`), A/B test arms (`RemoteConfigAssigner`) and frequency caps across devices (`FirestoreFrequencyBackend`); any other pipeline plugs into the same interfaces in `livery-client` |
 | `livery-datadog` | `DatadogRumEventSink`: template taps as Datadog RUM `TAP` actions, failures as RUM errors |
