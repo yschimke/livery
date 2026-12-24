@@ -31,5 +31,5 @@ dependencies {
   compileOnly(libs.firebase.firestore)
   implementation(libs.kotlinx.coroutines.play.services)
 
-  testImplementation(kotlin("test-junit"))
+  testImplementation(kotlin("test-junit5"))
 }

@@ -206,9 +206,11 @@ class DeferredDecision : ee.schimke.livery.client.Decider {
   }
 }
 
+/** Holds the decision the test answers: a JUnit Jupiter class has a single constructor, so the test itself can't take it. */
+abstract class QuerySurfaceTest(protected val remote: DeferredDecision) : InlineSurfaceTest(null, remote)
+
 @OptIn(ExperimentalTestApi::class)
-class QueryDocumentsA2uiTest private constructor(private val remote: DeferredDecision) : InlineSurfaceTest(null, remote) {
-  constructor() : this(DeferredDecision())
+class QueryDocumentsA2uiTest : QuerySurfaceTest(DeferredDecision()) {
   @Test fun automaticDrawsWhileTheDecisionWaitsThenTheServerDataArrives() = runComposeUiTest {
     send(create, components("""{"query":{"offer":"sale"}}"""))
     show()

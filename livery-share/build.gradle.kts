@@ -49,8 +49,9 @@ kotlin {
       implementation(libs.cmp.ui.test)
     }
     getByName("androidHostTest").dependencies {
-      implementation(kotlin("test-junit"))
-      implementation(libs.robolectric)
+      implementation(kotlin("test-junit5"))
+      implementation(libs.robolectric.tests)
+      implementation(libs.robolectric.junit.platform)
     }
   }
 }

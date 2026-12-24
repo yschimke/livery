@@ -80,15 +80,15 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
-import org.junit.runner.RunWith
+import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.Robolectric
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.junit.jupiter.RobolectricExtension
 
 /** `samples/wear`'s rows as a watch asks a [LiveryWearWidget] for them: planned, captured, and drawn once by AndroidX's Compose player. */
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Config(sdk = [35], qualifiers = "w240dp-h240dp-round-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @OptIn(ExperimentalRemotePlayerApi::class)

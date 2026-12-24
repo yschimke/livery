@@ -38,8 +38,9 @@ dependencies {
   compileOnly(libs.robolectric)
   compileOnly("junit:junit:4.13.2")
 
-  testImplementation(kotlin("test-junit"))
-  testImplementation(libs.robolectric)
+  testImplementation(kotlin("test-junit5"))
+  testImplementation(libs.robolectric.tests)
+  testImplementation(libs.robolectric.junit.platform)
   // CapturedWidgetTest: a launcher widget captured through each binding, on the platform's player.
   testImplementation(project(":livery-capture-cmp"))
   testImplementation(project(":livery-capture"))

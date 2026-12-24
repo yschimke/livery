@@ -120,8 +120,9 @@ dependencies {
   implementation(libs.rc.widget.launcher)
 
   testImplementation(project(":livery-instantiate"))
-  testImplementation(kotlin("test-junit"))
-  testImplementation(libs.robolectric)
+  testImplementation(kotlin("test-junit5"))
+  testImplementation(libs.robolectric.tests)
+  testImplementation(libs.robolectric.junit.platform)
   testImplementation(libs.kotlinx.coroutines.core)
 }
 
