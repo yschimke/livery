@@ -67,7 +67,7 @@ object CarBinder {
     if (layout.contract != contract.ref) throw Unusable("is for ${layout.contract}, not ${contract.ref}")
     if (layout.sections.isEmpty()) throw Unusable("has no sections")
     val scope = mapOf("value" to data, "context" to context)
-    val title = screen.text("title", layout.title, scope) ?: throw Unusable("title: no value")
+    val title = screen.text("title", layout.title, scope)?.ifEmpty { null } ?: throw Unusable("title: no value")
     val sections = layout.sections.mapIndexed { n, section ->
       val at = "sections[$n]"
       val entries = when (val each = section.each) {
@@ -79,7 +79,7 @@ object CarBinder {
       val items = entries.mapIndexedNotNull { index, item ->
         item(at, section, contract, scope + mapOf("item" to item, "index" to JsonPrimitive(index)))
       }
-      CarContent.Section(section.style, section.heading?.let { screen.text("$at.heading", it, scope) }, items)
+      CarContent.Section(section.style, section.heading?.let { screen.text("$at.heading", it, scope) }?.ifEmpty { null }, items)
     }
     return CarContent(layout.id, title, sections)
   }
@@ -98,7 +98,7 @@ object CarBinder {
       CarTap(tap.action, check.args)
     }
     return CarContent.Item(
-      title = entry.text("$at.item.title", spec.title, scope) ?: throw Unusable("$at.item.title: no value"),
+      title = entry.text("$at.item.title", spec.title, scope)?.ifEmpty { null } ?: throw Unusable("$at.item.title: no value"),
       text = spec.text?.let { entry.text("$at.item.text", it, scope) }?.ifEmpty { null },
       image = spec.image?.let { entry.text("$at.item.image", it, scope) }?.ifEmpty { null },
       tap = tap,

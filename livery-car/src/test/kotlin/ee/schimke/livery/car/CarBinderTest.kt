@@ -38,7 +38,7 @@ class CarBinderTest {
     assertEquals(CarContent.Item("Garage door", "Closed", "door", CarTap("toggle", mapOf("id" to "garage"))), list.sections.single().items.first())
 
     val arriving = CarSamples.content(CarSamples.arriving)
-    assertEquals("Home · 1 on", arriving.title)
+    assertEquals("Home", arriving.title)
     assertEquals(listOf(CarSection.Style.Grid to 2, CarSection.Style.List to 3), arriving.sections.map { it.style to it.items.size })
   }
 
@@ -59,6 +59,8 @@ class CarBinderTest {
       "sections[0].item.title" to item { copy(title = "item.nope") },
       "sections[0].item.text: not a string" to item { copy(text = "index") },
       "is for other/thing@1" to CarSamples.list.copy(id = "new", contract = "other/thing@1"),
+      "title: no value" to CarSamples.list.copy(id = "new", title = "''"),
+      "sections[0].item.title: no value" to item { copy(title = "''") },
       "title:" to CarSamples.list.copy(id = "new", title = "value."),
     )
     for ((why, layout) in bad) {

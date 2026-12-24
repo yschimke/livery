@@ -63,6 +63,15 @@ class CarTemplatesTest {
     assertEquals(listOf(CarTap("toggle", mapOf("id" to "gate"))), taps)
   }
 
+  @Test fun anEmptyHeadingOrNothingToShowIsStillAScreen() {
+    val headless = CarSamples.arriving.copy(sections = CarSamples.arriving.sections.map { it.copy(heading = "''") })
+    val empty = CarSamples.arriving.copy(sections = CarSamples.arriving.sections.map { it.copy(`when` = "false") })
+    assertEquals(2, (template(headless, 7) as ListTemplate).sectionedLists.size)
+    assertEquals(2, (template(headless, 8) as SectionedItemTemplate).sections.size)
+    assertIs<ListTemplate>(template(empty, 7))
+    template(empty, 8)
+  }
+
   @Test fun rowsPastTheHostsLimitAreLeftOut() {
     val limited = assertIs<ListTemplate>(template(CarSamples.list, apiLevel = 7, rows = 3))
     assertEquals(listOf("Garage door", "Gate", "Porch light"), titles(assertNotNull(limited.singleList)))

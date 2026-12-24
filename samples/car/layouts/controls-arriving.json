@@ -1,7 +1,7 @@
 {
   "id": "controls-arriving",
   "contract": "home/controls@1",
-  "title": "value.title + ' · ' + string(value.controls.filter(c, c.?is_on.orValue(false)).size()) + ' on'",
+  "title": "value.title",
   "sections": [
     {
       "style": "grid",

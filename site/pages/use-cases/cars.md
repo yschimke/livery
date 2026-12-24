@@ -27,7 +27,7 @@ and gate first, in a grid. This is its grid:
 {
   "id": "controls-arriving",
   "contract": "home/controls@1",
-  "title": "value.title + ' · ' + string(value.controls.filter(c, c.?is_on.orValue(false)).size()) + ' on'",
+  "title": "value.title",
   "sections": [
     {
       "style": "grid",
@@ -76,6 +76,9 @@ class ControlsScreen(carContext: CarContext) : LiveryCarScreen(carContext) {
   none fits, the screen shows `fallback`.
 - **The host's limits win.** Items past the number the car allows are left out, so put what matters
   first.
+- **Change texts, not titles.** A car limits how many steps a task takes, and an older host counts
+  a list whose title, headings or item titles changed as a new step. So put what changes, such as
+  "On" or a count, in an item's `text`.
 - **Older hosts get less.** Lists and grids mix from car API level 8. Below it, a layout that is one
   grid stays a grid, and anything else becomes lists.
 - **Fetching is yours for now.** `CarLayout.parse` throws on JSON that isn't a layout, unknown fields
