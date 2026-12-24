@@ -92,7 +92,10 @@ subprojects {
 val junitBom = libs.junit.bom
 val jvmTestConfigurations = setOf("testImplementation", "jvmTestImplementation", "androidHostTestImplementation")
 subprojects {
-  tasks.withType<Test>().configureEach { useJUnitPlatform() }
+  // Not compose-preview's own render tasks (`composePreviewRender`, ...), which are JUnit 4.
+  tasks.withType<Test>().configureEach {
+    if (!name.startsWith("composePreview")) useJUnitPlatform()
+  }
   configurations.matching { it.name in jvmTestConfigurations }.configureEach {
     project.dependencies.add(name, project.dependencies.platform(junitBom))
   }
