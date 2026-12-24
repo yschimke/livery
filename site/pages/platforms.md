@@ -12,6 +12,7 @@ order: 24
 | [`livery-share`](use-cases/sharing.md) (a card as a PNG in the share sheet) | Android, desktop, iOS, Wasm (Compose Multiplatform) | Available from the release after 0.42.0; iOS and the browser compiled, not yet device-tested |
 | `livery-instantiate` | Android, JVM, iOS, Wasm | Available |
 | [`livery-launcher-widgets`](use-cases/launcher-widgets.md) | Android 8+ | Tappable snapshots on Android 8–15, native draw instructions on supported Android 16+ launchers. Device tests pending in CI. |
+| [`livery-car`](use-cases/cars.md) (car screens from a layout file) | Android 8+, Android Auto and Android Automotive OS | Experimental, not published; not yet run on a real host |
 | `livery-verify` | Robolectric (Android 16, Java 21) | Available: launcher widgets on Android 16's own player |
 | `Livery`, `LiveryUI` (Swift package) | iOS 15, macOS 12, watchOS 8, tvOS 15 | Available; CI on macOS |
 | `livery-catalog` (catalog build and check, on any Okio file system) | JVM, iOS, Wasm | Available since 0.5.0 |

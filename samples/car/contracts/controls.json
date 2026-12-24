@@ -1,0 +1,34 @@
+{
+  "id": "home/controls", "major": 1, "title": "Home controls", "dataSource": "App",
+  "inputs": {
+    "title": { "type": "string", "required": true, "maxLength": 40 }
+  },
+  "lists": {
+    "controls": {
+      "item": {
+        "id": { "type": "string", "required": true },
+        "kind": { "type": "string", "required": true, "description": "light, door or climate: picks the icon" },
+        "name": { "type": "string", "required": true, "maxLength": 30 },
+        "state": { "type": "string", "required": true, "maxLength": 30, "description": "formatted for display" },
+        "is_on": { "type": "bool", "default": false },
+        "arriving": { "type": "bool", "default": false, "description": "wanted when the driver is nearly home" }
+      },
+      "max": 12
+    }
+  },
+  "actions": {
+    "toggle": { "kind": "app:toggle", "args": { "id": { "type": "string", "required": true } } }
+  },
+  "examples": {
+    "evening": {
+      "title": "Home",
+      "controls": [
+        { "id": "garage", "kind": "door", "name": "Garage door", "state": "Closed", "arriving": true },
+        { "id": "gate", "kind": "door", "name": "Gate", "state": "Closed", "arriving": true },
+        { "id": "porch", "kind": "light", "name": "Porch light", "state": "Off" },
+        { "id": "kitchen", "kind": "light", "name": "Kitchen", "state": "On", "is_on": true },
+        { "id": "heating", "kind": "climate", "name": "Heating", "state": "Off" }
+      ]
+    }
+  }
+}

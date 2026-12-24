@@ -1,0 +1,31 @@
+{
+  "id": "controls-arriving",
+  "contract": "home/controls@1",
+  "title": "value.title",
+  "sections": [
+    {
+      "style": "grid",
+      "heading": "'Arriving'",
+      "each": "value.controls",
+      "when": "item.?arriving.orValue(false)",
+      "item": {
+        "title": "item.name",
+        "text": "item.state",
+        "image": "item.kind",
+        "tap": { "action": "toggle", "args": { "id": "item.id" } }
+      }
+    },
+    {
+      "style": "list",
+      "heading": "'Everything else'",
+      "each": "value.controls",
+      "when": "!item.?arriving.orValue(false)",
+      "item": {
+        "title": "item.name",
+        "text": "item.state",
+        "image": "item.kind",
+        "tap": { "action": "toggle", "args": { "id": "item.id" } }
+      }
+    }
+  ]
+}
