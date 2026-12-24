@@ -133,7 +133,8 @@ internal class Parser(src: String, private val limits: CelLimits) {
           val after = tokens[p + 1].type
           if (after != T.DOT && after != T.DOT_QUESTION && after != T.LBRACKET && after != T.LBRACKET_QUESTION) {
             p++
-            @Suppress("UNCHECKED_CAST") val (digits, radix) = t.value as Pair<String, Int>
+            @Suppress("UNCHECKED_CAST") val literal = t.value as Pair<String, Int>
+            val (digits, radix) = literal
             val v = "-$digits".toLongOrNull(radix) ?: fail("int literal out of range", t.pos)
             return@nested node(Lit(Value.Int(v), pos))
           }
@@ -201,7 +202,8 @@ internal class Parser(src: String, private val limits: CelLimits) {
     val t = advance()
     when (t.type) {
       T.INT -> {
-        @Suppress("UNCHECKED_CAST") val (digits, radix) = t.value as Pair<String, Int>
+        @Suppress("UNCHECKED_CAST") val literal = t.value as Pair<String, Int>
+        val (digits, radix) = literal
         node(Lit(Value.Int(digits.toLongOrNull(radix) ?: fail("int literal out of range", t.pos)), t.pos))
       }
       T.UINT -> node(Lit(Value.Uint(t.value as ULong), t.pos))

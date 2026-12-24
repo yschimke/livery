@@ -1,4 +1,6 @@
+import com.gradleup.tapmoc.configureKotlinCompatibility
 import com.vanniktech.maven.publish.MavenPublishBaseExtension
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask
 
 plugins {
   alias(libs.plugins.kotlin.multiplatform) apply false
@@ -12,6 +14,7 @@ plugins {
   alias(libs.plugins.android.test) apply false
   alias(libs.plugins.androidx.baselineprofile) apply false
   alias(libs.plugins.maven.publish) apply false
+  alias(libs.plugins.tapmoc) apply false
 }
 
 // A release sets -Plivery.version (the tag without its v); everything else builds a snapshot.
@@ -81,6 +84,20 @@ subprojects {
       inputs.files(rootProject.fileTree(dir) { exclude("**/build/**", "**/.gradle/**", "**/local.properties") })
         .withPathSensitivity(PathSensitivity.RELATIVE)
         .withPropertyName(property)
+    }
+  }
+}
+
+// Every published library is built for the catalog's `kotlinCoreLibraries`. afterEvaluate, because the
+// modules apply their Kotlin plugins in their own build files, which run after this one.
+val kotlinFloor = libs.versions.kotlinCoreLibraries.get()
+subprojects {
+  if (path !in published || path == ":livery-bom") return@subprojects
+  afterEvaluate {
+    configureKotlinCompatibility(kotlinFloor)
+    tasks.withType<KotlinCompilationTask<*>>().configureEach {
+      // Kotlin warns that the floor's language version is deprecated; targeting it is deliberate.
+      compilerOptions.freeCompilerArgs.add("-Xsuppress-version-warnings")
     }
   }
 }
