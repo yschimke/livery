@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cars · Livery</title>
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">Livery</a>
+  <span class="tagline">Server-driven Remote Compose templates</span>
+  <a class="gh" href="https://github.com/yschimke/livery">GitHub</a>
+</header>
+<div class="layout">
+  <nav class="side"><p class="nav-section">Start</p><ul>
+<li><a href="../index.html">Livery</a></li>
+<li><a href="../getting-started.html">Getting started</a></li>
+<li><a href="../concepts.html">Concepts</a></li>
+</ul>
+<p class="nav-section">Use cases</p><ul>
+<li><a href="../use-cases/ads.html">Interactive ads</a></li>
+<li><a href="../use-cases/promotions.html">Promotions and growth</a></li>
+<li><a href="../use-cases/screens.html">Interstitials, dialogs and full screens</a></li>
+<li><a href="../use-cases/feeds.html">Feeds</a></li>
+<li><a href="../use-cases/live-content.html">Live content</a></li>
+<li><a href="../use-cases/launcher-widgets.html">Launcher widgets</a></li>
+<li><a href="../use-cases/wear-widgets.html">Wear widgets</a></li>
+<li><a class="current" href="../use-cases/cars.html">Cars</a></li>
+<li><a href="../use-cases/notifications.html">Notifications</a></li>
+<li><a href="../use-cases/sharing.html">Sharing cards</a></li>
+<li><a href="../use-cases/web.html">The web</a></li>
+<li><a href="../use-cases/a2ui.html">A2UI</a></li>
+<li><a href="../component-previews.html">Component previews</a></li>
+</ul>
+<p class="nav-section">Running it</p><ul>
+<li><a href="../repository-mode.html">Repository mode</a></li>
+<li><a href="../authoring.html">Authoring templates</a></li>
+<li><a href="../hosting.html">Hosting</a></li>
+<li><a href="../signing.html">Signing</a></li>
+<li><a href="../images-and-fonts.html">Images and fonts</a></li>
+<li><a href="../projections.html">Projections</a></li>
+<li><a href="../analytics-and-experiments.html">Analytics and experiments</a></li>
+<li><a href="../interaction-tracking.html">Interaction tracking</a></li>
+<li><a href="../ai-workflows.html">AI workflows</a></li>
+<li><a href="../platforms.html">Platforms</a></li>
+</ul>
+<p class="nav-section">Reference</p><ul>
+<li><a href="../protocol.html">Protocol</a></li>
+<li><a href="../benchmarks.html">Benchmarks</a></li>
+</ul></nav>
+  <main class="content">
+<h1 id="cars">Cars<a class="headerlink" href="#cars" title="Permanent link">#</a></h1>
+<blockquote>
+<p><strong>Experimental, and not published.</strong> <code>livery-car</code> is something to try ideas with and will change as
+we learn what cars allow. Use it from a checkout. It has run in unit tests and on a simulated car
+only, never on Android Auto, its Desktop Head Unit or a car.</p>
+</blockquote>
+<p><strong>In one line:</strong> a small JSON layout says which rows and grid items a contract's data becomes, the
+car draws them itself, and a new layout needs no app release.</p>
+<p>A car app can't draw what it likes: outside maps, Google's
+<a href="https://developer.android.com/training/cars/apps">Car App Library</a> takes titles, texts, icons and
+taps, and the car's host lays them out to its own rules. So there is no Remote Compose document here.
+What Livery keeps is the rest: the contract your data is checked against, the declared actions, and
+a presentation you can change after the app has shipped.</p>
+<figure style="margin:0"><img src="../assets/cars/two-layouts.png" alt="Three car screens with the same five controls: in sections, the same after a tap opened the garage door, and in one plain list" width="100%"><figcaption>The sample on the simulated car: one layout, the same after tapping "Garage door", and the other layout. A real car draws them its own way.</figcaption></figure>
+
+<h2 id="a-layout">A layout<a class="headerlink" href="#a-layout" title="Permanent link">#</a></h2>
+<p><code>samples/car/layouts/controls-arriving.json</code>, for the contract <code>home/controls@1</code>, puts the garage
+and gate first, in a grid. This is its grid:</p>
+<pre><code class="language-json">{
+  &quot;id&quot;: &quot;controls-arriving&quot;,
+  &quot;contract&quot;: &quot;home/controls@1&quot;,
+  &quot;title&quot;: &quot;value.title&quot;,
+  &quot;sections&quot;: [
+    {
+      &quot;style&quot;: &quot;grid&quot;,
+      &quot;heading&quot;: &quot;'Arriving'&quot;,
+      &quot;each&quot;: &quot;value.controls&quot;,
+      &quot;when&quot;: &quot;item.?arriving.orValue(false)&quot;,
+      &quot;item&quot;: {
+        &quot;title&quot;: &quot;item.name&quot;,
+        &quot;text&quot;: &quot;item.state&quot;,
+        &quot;image&quot;: &quot;item.kind&quot;,
+        &quot;tap&quot;: { &quot;action&quot;: &quot;toggle&quot;, &quot;args&quot;: { &quot;id&quot;: &quot;item.id&quot; } }
+      }
+    }
+  ]
+}
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>title</code>, <code>heading</code></td>
+<td>the screen's and a section's title</td>
+</tr>
+<tr>
+<td><code>style</code></td>
+<td><code>list</code> (rows, the default) or <code>grid</code></td>
+</tr>
+<tr>
+<td><code>each</code>, <code>when</code></td>
+<td>a list to repeat the item over, and which entries to keep</td>
+</tr>
+<tr>
+<td><code>item</code></td>
+<td><code>title</code>, and optionally <code>text</code>, <code>image</code> (a name your app turns into an icon) and <code>tap</code> (a contract action with its arguments)</td>
+</tr>
+</tbody>
+</table>
+<p>Every value but <code>id</code>, <code>contract</code>, <code>style</code> and <code>action</code> is an expression in the
+<a href="../projections.html">CEL subset projections use</a>, over <code>value</code> (the data), <code>context</code> (what the app
+adds) and, for an item, <code>item</code> and <code>index</code>. Text is quoted inside the string: <code>"'Arriving'"</code>.</p>
+<h2 id="a-screen">A screen<a class="headerlink" href="#a-screen" title="Permanent link">#</a></h2>
+<pre><code class="language-kotlin">@OptIn(ExperimentalLiveryCar::class)
+class ControlsScreen(carContext: CarContext) : LiveryCarScreen(carContext) {
+  // Best first: anything you fetched, then the layout the app ships.
+  override suspend fun load() = CarScreenData(listOfNotNull(fetched, bundled), contract, data)
+
+  // Already checked against the contract. The screen loads again when this returns.
+  override suspend fun onTap(tap: CarTap) = home.toggle(tap.args.getValue(&quot;id&quot;))
+
+  override fun icon(ref: String): CarIcon? = icons[ref]
+}
+</code></pre>
+<ul>
+<li><strong>A bad layout is passed over whole.</strong> One for another contract, that doesn't compile, fails on
+  this data or uses an action the contract doesn't declare gives way to the next in the list. If
+  none fits, the screen shows <code>fallback</code>.</li>
+<li><strong>The host's limits win.</strong> Items past the number the car allows are left out, so put what matters
+  first.</li>
+<li><strong>Change texts, not titles.</strong> A car limits how many steps a task takes, and an older host counts
+  a list whose title, headings or item titles changed as a new step. So put what changes, such as
+  "On" or a count, in an item's <code>text</code>.</li>
+<li><strong>Older hosts get less.</strong> Lists and grids mix from car API level 8. Below it, a layout that is one
+  grid stays a grid, and anything else becomes lists.</li>
+<li><strong>Fetching is yours for now.</strong> <code>CarLayout.parse</code> throws on JSON that isn't a layout, unknown fields
+  included, so leave that one out of the list. Layouts aren't in Livery catalogs or signed. <em>Planned</em>, if the
+  experiment holds up.</li>
+</ul>
+<h2 id="try-it">Try it<a class="headerlink" href="#try-it" title="Permanent link">#</a></h2>
+<p><code>samples/car</code> has the contract, two layouts and a small car app whose <strong>Layout</strong> button moves to the
+next file in <code>layouts/</code>. Add a file there and it joins in, with no code. See its
+<a href="https://github.com/yschimke/livery/tree/main/samples/car">README</a>.</p>
+<h2 id="not-known-yet">Not known yet<a class="headerlink" href="#not-known-yet" title="Permanent link">#</a></h2>
+<ul>
+<li>How it looks and behaves on a real host.</li>
+<li>Whether an app whose layout changes after review meets Google's
+  <a href="https://developer.android.com/docs/quality-guidelines/car-app-quality">car app quality rules</a>.</li>
+<li>Whether the <a href="launcher-widgets.html">launcher widgets</a> you already have will show in cars. Nothing
+  here depends on it.</li>
+</ul>
+    <p class="edit"><a href="https://github.com/yschimke/livery/blob/main/site/pages/use-cases/cars.md">Edit this page</a></p>
+  </main>
+</div>
+</body>
+</html>
