@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalJsExport::class, kotlin.js.ExperimentalWasmJsInterop::class)
+@file:OptIn(ExperimentalJsExport::class, kotlin.time.ExperimentalTime::class, kotlin.js.ExperimentalWasmJsInterop::class)
 
 package ee.schimke.livery.web.core
 

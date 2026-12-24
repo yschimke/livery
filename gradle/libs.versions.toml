@@ -1,5 +1,9 @@
 [versions]
 kotlin = "2.5.0"
+# The Kotlin version the published libraries are built for, so apps aren't made to upgrade with us.
+# It follows AndroidX (Compose 1.13 targets 2.2); Kotlin 2.5 can't target anything older.
+kotlinCoreLibraries = "2.2.21"
+tapmoc = "0.5.0"
 kotlinx-serialization = "1.13.0"
 kotlinx-coroutines = "1.11.0"
 # The *stable* Compose Multiplatform line: an app's Compose version is at least the one Livery is
@@ -117,6 +121,7 @@ androidx-test-runner = { module = "androidx.test:runner", version = "1.7.0" }
 androidx-test-uiautomator = { module = "androidx.test.uiautomator:uiautomator", version = "2.4.1" }
 
 [plugins]
+tapmoc = { id = "com.gradleup.tapmoc", version.ref = "tapmoc" }
 kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }

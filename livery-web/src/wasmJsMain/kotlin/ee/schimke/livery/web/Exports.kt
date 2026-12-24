@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalJsExport::class, kotlinx.coroutines.DelicateCoroutinesApi::class)
+@file:OptIn(ExperimentalJsExport::class, kotlin.time.ExperimentalTime::class, kotlinx.coroutines.DelicateCoroutinesApi::class)
 
 package ee.schimke.livery.web
 
