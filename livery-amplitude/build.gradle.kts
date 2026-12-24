@@ -23,5 +23,5 @@ kotlin { jvmToolchain(17) }
 dependencies {
   api(project(":livery-client"))
   compileOnly(libs.amplitude.android)
-  testImplementation(kotlin("test-junit"))
+  testImplementation(kotlin("test-junit5"))
 }

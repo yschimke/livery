@@ -34,8 +34,9 @@ dependencies {
   // The prompt to update an old renderer is written on the watch.
   implementation(libs.compose.remote.creation.compose)
 
-  testImplementation(kotlin("test-junit"))
-  testImplementation(libs.robolectric)
+  testImplementation(kotlin("test-junit5"))
+  testImplementation(libs.robolectric.tests)
+  testImplementation(libs.robolectric.junit.platform)
   // The app's own text rasterizer, and AndroidX's player, which draws what was captured.
   testImplementation(libs.rc.player.compose)
   testImplementation(libs.compose.remote.core)
