@@ -27,5 +27,5 @@ dependencies {
   compileOnly(libs.sentry.compose)
   compileOnly(libs.cmp.ui)
   testImplementation(libs.sentry)
-  testImplementation(kotlin("test-junit"))
+  testImplementation(kotlin("test-junit5"))
 }

@@ -15,11 +15,11 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertTrue
-import org.junit.runner.RunWith
+import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.Robolectric
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.junit.jupiter.RobolectricExtension
 
 /**
  * Hindi in a catalog's own font on Android, against the system's. A desktop preview showed boxes for
@@ -27,7 +27,7 @@ import org.robolectric.annotation.GraphicsMode
  * the same kind of font falls back to the system's Devanagari, letter for letter: the boxes were
  * what the desktop had to fall back to, not the font, the player or the design.
  */
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Config(sdk = [35], qualifiers = "w240dp-h240dp-round-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class HindiFallbackTest {

@@ -102,6 +102,22 @@ subprojects {
   }
 }
 
+// Every test task runs on JUnit 6 (JUnit Platform), which `kotlin.test` maps to. The BOM lifts the
+// JUnit 5 that kotlin-test-junit5 asks for. Robolectric tests are Jupiter classes too, with
+// `@ExtendWith(RobolectricExtension::class)`. Instrumented tests stay on JUnit 4, as AndroidX's
+// runner does.
+val junitBom = libs.junit.bom
+val jvmTestConfigurations = setOf("testImplementation", "jvmTestImplementation", "androidHostTestImplementation")
+subprojects {
+  // Not compose-preview's own render tasks (`composePreviewRender`, ...), which are JUnit 4.
+  tasks.withType<Test>().configureEach {
+    if (!name.startsWith("composePreview")) useJUnitPlatform()
+  }
+  configurations.matching { it.name in jvmTestConfigurations }.configureEach {
+    project.dependencies.add(name, project.dependencies.platform(junitBom))
+  }
+}
+
 subprojects {
   val (title, about) = published[path] ?: return@subprojects
   apply(plugin = "com.vanniktech.maven.publish")

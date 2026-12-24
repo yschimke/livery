@@ -63,11 +63,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
-import org.junit.runner.RunWith
+import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.Robolectric
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.junit.jupiter.RobolectricExtension
 
 /**
  * A launcher widget template captured through each binding, played on Android 16's own widget
@@ -75,7 +75,7 @@ import org.robolectric.annotation.GraphicsMode
  * `livery-capture-cmp`, which has no AndroidX `Profile` to capture with, a document the launcher
  * accepts. The same tile is written twice, once per creation API; an app can hold both.
  */
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36])
 class CapturedWidgetTest {
