@@ -14,6 +14,5 @@ android-simulator start --form-factor car samples/car/app/build/outputs/apk/debu
 - **Tap Layout** to move to the next file in `layouts/`.
 - **To try an idea**, add a layout there and build again. No code changes.
 
-Android Simulator 1.28.0 and older show section headings without their items
-([fix](https://github.com/yschimke/android-simulator/pull/803)). It draws grid items as rows and
-leaves icons out. Nobody has yet run this on Android Auto, its Desktop Head Unit or a car.
+Android Simulator 1.28.0 and older show section headings without their items; use a later one
+([fix](https://github.com/yschimke/android-simulator/pull/791)). Nobody has yet run this on Android Auto, its Desktop Head Unit or a car.

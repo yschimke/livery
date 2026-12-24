@@ -16,7 +16,7 @@ taps, and the car's host lays them out to its own rules. So there is no Remote C
 What Livery keeps is the rest: the contract your data is checked against, the declared actions, and
 a presentation you can change after the app has shipped.
 
-<figure style="margin:0"><img src="../assets/cars/two-layouts.png" alt="Three car screens with the same five controls: in sections, the same after a tap opened the garage door, and in one plain list" width="100%"><figcaption>The sample on the simulated car: one layout, the same after tapping "Garage door", and the other layout. This simulator draws grid items as rows and leaves icons out.</figcaption></figure>
+<figure style="margin:0"><img src="../assets/cars/two-layouts.png" alt="Three car screens with the same five controls: in sections, the same after a tap opened the garage door, and in one plain list" width="100%"><figcaption>The sample on the simulated car: one layout, the same after tapping "Garage door", and the other layout. A real car draws them its own way.</figcaption></figure>
 
 ## A layout
 
@@ -93,7 +93,7 @@ next file in `layouts/`. Add a file there and it joins in, with no code. See its
 
 ## Not known yet
 
-- How it looks and behaves on a real host, icons included.
+- How it looks and behaves on a real host.
 - Whether an app whose layout changes after review meets Google's
   [car app quality rules](https://developer.android.com/docs/quality-guidelines/car-app-quality).
 - Whether the [launcher widgets](launcher-widgets.md) you already have will show in cars. Nothing
