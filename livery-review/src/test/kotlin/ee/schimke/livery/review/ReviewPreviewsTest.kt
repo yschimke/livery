@@ -207,6 +207,80 @@ class ReviewPreviewsTest {
     assertTrue(tile.shots.all { it.before!!.endsWith(".before.png") }, tile.toString())
   }
 
+  /** The samples, tile-default with a second in-app template that only apps with the experimental profile are given. */
+  private fun withRicherTile(edit: (File) -> Unit = {}): File = temp("richer").also { tree ->
+    sample.copyRecursively(tree)
+    val design = File(tree, "designs/tile-default")
+    javaClass.getResourceAsStream("/demo-tile.rc")!!.use { File(design, "in-app-rich.rc").writeBytes(it.readBytes()) }
+    File(design, "in-app-rich.json").writeText(
+      File(design, "in-app.json").readText().replace("\"profiles\": [\"androidx\"]", "\"profiles\": [\"androidx\", \"experimental\"], \"size\": { \"minWidthDp\": 1 }"),
+    )
+    edit(design)
+  }
+
+  @Test fun olderAppsAreDrawnOnceUnderTheNewest() {
+    val c = CompatibilityCheck.compareTrees(withRicherTile(), sample, "main")
+    val out = keep?.resolve("older") ?: temp("previews")
+    val tile = ReviewPreviews(out).render(c).single { it.design == "tile-default" }
+    assertNull(tile.failure, tile.toString())
+    // The newest: every example, before (what those apps got until now) and after.
+    assertEquals(listOf("on", "off", "unavailable"), tile.shots.map { it.example })
+    assertTrue(tile.shots.all { it.before != null && it.after != null }, tile.toString())
+    assertEquals("experimental", tile.needs)
+    // The older draws what everyone had until now: the before says so, with no picture of its own.
+    val older = tile.older.single()
+    assertEquals("without experimental", older.needs)
+    assertTrue(older.unchanged && older.asBefore && older.after == null, older.toString())
+    val drawn = tile.shots.flatMap { listOf(it.before, it.after) }.toSet()
+    assertEquals(drawn, out.list()!!.filter { it.startsWith("tile-default.") }.toSet<String?>())
+    val md = CompatibilityCheck.markdown(c.report, listOf(tile))
+    assertTrue("| before<br>still in older apps (without experimental) | <img" in md, md)
+    assertTrue("| after<br>newest apps (experimental) | <img" in md, md)
+    assertTrue("| unchanged" !in md, md)
+  }
+
+  @Test fun anOlderTemplateTheChangeTouchesIsDrawnBeforeAndAfter() {
+    val base = withRicherTile()
+    val tree = withRicherTile { File(it, "in-app-rich.rc").copyTo(File(it, "in-app.rc"), overwrite = true) }
+    val tile = ReviewPreviews(temp("previews")).render(CompatibilityCheck.compareTrees(tree, base, "main")).single { it.design == "tile-default" }
+    assertTrue(tile.shots.all { it.unchanged }, tile.toString())
+    val older = tile.older.single()
+    assertTrue(!older.unchanged && older.before != null && older.after != null && older.before != older.after, older.toString())
+    // One example wide, under the newest's every one.
+    val md = CompatibilityCheck.markdown(CompatibilityCheck.compareTrees(tree, base, "main").report, listOf(tile))
+    assertTrue(md.lines().any { it.startsWith("| after<br>older apps (without experimental) | <img") && it.endsWith(" |  |  |") }, md)
+  }
+
+  @Test fun anOlderTemplateChangedFromTheSameBeforeHasOnlyAnAfter() {
+    // Both kinds of app had the sample's template: one before is enough for the two.
+    val tree = withRicherTile { File(it, "in-app-rich.rc").copyTo(File(it, "in-app.rc"), overwrite = true) }
+    val c = CompatibilityCheck.compareTrees(tree, sample, "main")
+    val tile = ReviewPreviews(temp("previews")).render(c).single { it.design == "tile-default" }
+    val older = tile.older.single()
+    assertTrue(older.asBefore && older.before == null && older.after != null && !older.unchanged, older.toString())
+    val md = CompatibilityCheck.markdown(c.report, listOf(tile))
+    assertTrue("| after<br>older apps (without experimental) | <img" in md && "still in older apps" !in md, md)
+  }
+
+  @Test fun aTemplateNoAppIsGivenIsNoOlderVersion() {
+    // The same target twice over, one with a tighter size: every app that plays the other is given it.
+    val tree = withRicherTile { d -> File(d, "in-app-rich.json").let { it.writeText(it.readText().replace(", \"experimental\"", "")) } }
+    val tile = ReviewPreviews(temp("previews")).render(CompatibilityCheck.compareTrees(tree, sample, "main")).single { it.design == "tile-default" }
+    assertTrue(tile.older.isEmpty() && tile.needs == null, tile.toString())
+  }
+
+  @Test fun aDesignOnlyItsContractTouchedIsNamedNotShown() {
+    val tree = temp("tree").also { sample.copyRecursively(it) }
+    File(tree, "contracts/status-tile.json").let { f ->
+      f.writeText(f.readText().replaceFirst("\"available\": {", "\"extra\": { \"type\": \"bool\", \"default\": false }, \"available\": {"))
+    }
+    val c = CompatibilityCheck.compareTrees(tree, sample, "main")
+    val previews = ReviewPreviews(temp("previews")).render(c)
+    assertTrue(previews.single { it.design == "tile-default" }.drawsTheSame, previews.toString())
+    val md = CompatibilityCheck.markdown(c.report, previews)
+    assertTrue("_Drawn and the same as before: " in md && "`tile-default`" in md && "<img" !in md, md)
+  }
+
   @Test fun keptPreviewDataIsDrawnToo() {
     val tree = temp("tree").also { sample.copyRecursively(it) }
     File(tree, "designs/tile-default/launcher.rc").writeText("changed placeholder")

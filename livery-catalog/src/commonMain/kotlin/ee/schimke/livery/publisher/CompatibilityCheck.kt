@@ -647,8 +647,34 @@ object CompatibilityCheck {
     /** Optional animated GIF URL/path for [animatedExample], when animation capture was enabled and motion was found. */
     val animated: String? = null,
     val animatedExample: String? = null,
+    /** What the app that draws [shots] needs that those of [older] don't have (`minor 3, experimental`); null when every app gets this template. */
+    val needs: String? = null,
+    /** What older apps are given at the same place, one picture each. */
+    val older: List<Older> = emptyList(),
+    /** How many more kinds of older app there are, none of them drawn. */
+    val olderNotDrawn: Int = 0,
+    /** Nothing of the design's own changed, only something it reads (a contract): its pictures are shown only if they differ. */
+    val indirect: Boolean = false,
   ) {
     data class Shot(val example: String, val before: String?, val after: String?, val unchanged: Boolean = false)
+
+    /**
+     * The template an app that has only [needs] is given, drawn with one [example]; [before] only
+     * when it drew differently. [asBefore]: it drew what the `before` picture of that example shows,
+     * so it has none of its own for that; with no [after] either, it still does.
+     */
+    data class Older(
+      val needs: String,
+      val example: String,
+      val before: String? = null,
+      val after: String? = null,
+      val unchanged: Boolean = false,
+      val asBefore: Boolean = false,
+      val failure: String? = null,
+    )
+
+    /** Whether there is nothing to look at: [indirect], and every picture is the same. */
+    val drawsTheSame: Boolean get() = indirect && failure == null && shots.isNotEmpty() && shots.all { it.unchanged } && older.all { it.unchanged }
   }
 
   /**
@@ -714,7 +740,11 @@ object CompatibilityCheck {
     if (previews.isNotEmpty()) {
       appendLine("**Previews** (the contract's examples)")
       appendLine()
-      for (p in previews) {
+      if (previews.any { it.older.isNotEmpty() }) {
+        appendLine("_Drawn as the newest apps show it. What older apps are given instead has one picture, or is the `before`._")
+        appendLine()
+      }
+      for (p in previews.filterNot { it.drawsTheSame }) {
         val avail = p.availability ?: r.availability[p.design]
         val heading = buildList {
           add("`${p.design}`")
@@ -729,17 +759,44 @@ object CompatibilityCheck {
         appendLine("| | " + p.shots.joinToString(" | ") { it.example } + " |")
         appendLine("|---|" + p.shots.joinToString("") { "---|" })
         fun img(src: String?) = src?.let { "<img src=\"$it\" width=\"${(p.widthDp * PREVIEW_SCALE).coerceAtMost(PREVIEW_MAX)}\">" } ?: "–"
+        // Said only when apps differ in what they get: `after<br>newest apps (minor 3)`.
+        val newest = p.needs?.let { "<br>newest apps ($it)" }.orEmpty()
         if (same) {
-          appendLine("| unchanged | " + p.shots.joinToString(" | ") { img(it.after) } + " |")
+          appendLine("| unchanged$newest | " + p.shots.joinToString(" | ") { img(it.after) } + " |")
         } else {
           val beforeLabel = p.baseDesign?.let { "base (`$it`)" } ?: "before"
-          if (p.shots.any { it.before != null }) appendLine("| $beforeLabel | " + p.shots.joinToString(" | ") { img(it.before) } + " |")
-          appendLine("| after | " + p.shots.joinToString(" | ") { img(it.after) } + " |")
+          if (p.shots.any { it.before != null }) {
+            // Most often an older app keeps what everyone had: said here, not drawn again.
+            val still = p.older.filter { it.asBefore && it.after == null }.takeIf { it.isNotEmpty() }?.let { o -> "<br>still in older apps (${o.joinToString("; ") { it.needs }})" }.orEmpty()
+            appendLine("| $beforeLabel$still | " + p.shots.joinToString(" | ") { img(it.before) } + " |")
+          }
+          appendLine("| after$newest | " + p.shots.joinToString(" | ") { img(it.after) } + " |")
+        }
+        // One picture each, under the example it shows, to compare with the newest above it.
+        for (o in p.older.filterNot { it.asBefore && it.after == null }) {
+          fun row(label: String, cell: String) =
+            appendLine("| $label<br>older apps (${o.needs}) | " + p.shots.joinToString(" | ") { if (it.example == o.example) cell else "" } + " |")
+          when {
+            o.failure != null -> row("not drawn", "_${o.failure.replace("|", "\\|").replace("\n", " ")}_")
+            o.unchanged -> row("unchanged", img(o.after))
+            else -> {
+              if (o.before != null) row("before", img(o.before))
+              row(if (o.before != null || o.asBefore) "after" else "new", img(o.after))
+            }
+          }
+        }
+        if (p.olderNotDrawn > 0) {
+          appendLine()
+          appendLine("_${plural(p.olderNotDrawn, "more template")} for older apps, not drawn._")
         }
         if (p.animated != null) {
           appendLine()
           appendLine("**Animated** (`${p.animatedExample ?: p.shots.first().example}`): ${img(p.animated)}")
         }
+        appendLine()
+      }
+      previews.filter { it.drawsTheSame }.takeIf { it.isNotEmpty() }?.let { same ->
+        appendLine("_Drawn and the same as before: ${same.joinToString { "`${it.design}`" }}._")
         appendLine()
       }
     }

@@ -270,7 +270,8 @@ For a contract with several designs narrowed by `audience` (one per brand or con
 with the examples its `design.json` names in `examples` (the data it was made for, such as one
 conference's for a design with that conference's audience), or else the first four of its
 contract, and the contract's `long` example whenever it has one, before and after: the template covering
-`preview-size` drawn at that size, or else the one with the largest smallest size, drawn at the size
+`preview-size` drawn at that size, or else, of the templates the change touches (or all of them, when it
+touches none), the one with the largest smallest size, drawn at the size
 it was authored at inside its target's range (as the catalog's previews are). A template that grows
 to fit (no maximum height, on a surface whose host sizes it by its content, such as a card in an
 app's list or a page's header) is drawn at that width and as tall as each example's content, as its
@@ -278,8 +279,20 @@ slot lays it out, so a long example shows all it has room for in the app; a widg
 Wear host's container is drawn at the height its host gives it. The data is the
 contract's own examples, so the same picture means the same pixels: a design whose templates
 changed but draw the same (an optimisation) shows one row marked unchanged, and a design whose
-`examples` alone changed is drawn too. Placeholders and
+`examples` alone changed is drawn too. A design that only reads something that changed (its contract
+gained an input, say) and still draws the same is named in one line, without pictures. Placeholders and
 documents that don't decode are listed as not drawn.
+
+A design may have several templates for the same place, each for apps the richer ones ask too much
+of: a newer contract minor, a level, a profile, a feature. The table is T-shaped, so the pictures
+don't multiply. The top is what the newest apps draw, with every example. Below it, each older kind
+of app has a single picture under the example it shows: one marked unchanged, or, when the change
+touches its template, before and after with the first example that differs (without the before when
+it is the one already above). Usually an older app just
+keeps what everyone had, and then the `before` row says so (`still in older apps (minor 1)`) and
+nothing more is drawn. At most three are shown, the changed ones first. The label says what tells the
+apps apart, such as `minor 3, experimental`; which template each is given is what the client's own
+selection answers.
 
 For animated templates (snowfall, pulsing accents, shaders), set `animate: auto` (or `always`) on
 `catalog-review.yml` (or `--animate auto` on `livery review`): Livery probes each changed design's
