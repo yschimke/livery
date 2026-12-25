@@ -8,8 +8,11 @@ import ee.schimke.composeai.rcplayer.compose.RcTypefaceLoader
 import ee.schimke.livery.client.BindResult
 import ee.schimke.livery.client.Bindings
 import ee.schimke.livery.client.ContractBinder
+import ee.schimke.livery.client.TemplateQuery
+import ee.schimke.livery.client.TemplateSelector
 import ee.schimke.livery.instantiate.TemplateInspector
 import ee.schimke.livery.protocol.Contract
+import ee.schimke.livery.protocol.PlayerCapabilities
 import ee.schimke.livery.protocol.Surfaces
 import ee.schimke.livery.protocol.Target
 import ee.schimke.livery.protocol.TemplateEntry
@@ -34,10 +37,16 @@ import java.io.File
  * so the same picture means the same pixels: an unchanged render is said so, and a change in a
  * template's bytes that draws the same (an optimisation) reads as one.
  *
- * One template per design: the one covering [size] when given (both before and after), else the
- * one with the largest smallest size, drawn at the size it was authored at inside its target's range
- * (as the catalog previews draw it): a document whose target only sets a width is drawn as tall as
- * it was made, not cut at a default height.
+ * One size per design: the one covering [size] when given (both before and after), else, of the
+ * templates the change touches (or all, when it touches none), the one with the largest smallest
+ * size, drawn at the size it was authored at inside its target's range (as the catalog previews draw
+ * it): a document whose target only sets a width is drawn as tall as it was made, not cut at a
+ * default height.
+ *
+ * At that size a design may have several templates, each for apps the richer ones ask too much of (a
+ * contract minor, a level, a profile, a feature). The pictures are T-shaped, so they don't multiply:
+ * what the newest apps play is drawn with every example, and what each older kind of app plays with
+ * one ([DesignPreview.older]).
  *
  * With [checks], every template a changed design has for a Wear widget is also played, with the
  * same examples, in each container a watch may give it and at each text size
@@ -98,6 +107,7 @@ class ReviewPreviews(
     val touched = c.report.templates.filter { it.status != "unchanged" }.map { it.design }.distinct()
     return (touched + drawnDifferently(c.before, c.after).filter { it !in touched }).map { design ->
       preview(design, c.before, c.after, c.kept, c.report.availability[design])
+        .copy(indirect = design !in touched && examplesOf(c.before, design) == examplesOf(c.after, design))
     }.also { drawErrors() }
   }
 
@@ -171,6 +181,9 @@ class ReviewPreviews(
     }.map { it.designId }.distinct().sorted()
   }
 
+  private fun examplesOf(output: CatalogBuilder.Output?, design: String): List<String> =
+    output?.manifest?.designs?.firstOrNull { it.id == design }?.examples.orEmpty()
+
   private fun preview(
     design: String,
     before: CatalogBuilder.Output?,
@@ -199,17 +212,23 @@ class ReviewPreviews(
     val brokenBefore = before?.manifest?.templates.orEmpty().filter { it.designId == design && !it.revoked && broken(before!!, it) }.map { it.target }.toSet()
     if (checks.isNotEmpty()) checkInContainers(design, now.map { it to after!! }, was.map { it to before!! }, brokenBefore, kept, baseline = before != null)
     // A size only the old tree covers (a variant this change removes) still draws its before.
-    val chosen = pick(now) ?: pick(was) ?: return DesignPreview(design, "", 0, 0, emptyList(),
+    // What the change touches is what to look at: a widget it leaves alone says nothing about a new card.
+    val touched = now.filter { t -> was.none { it.target == t.target && it.sha256 == t.sha256 } }
+    val sized = pick(touched) ?: pick(now) ?: pick(was) ?: return DesignPreview(design, "", 0, 0, emptyList(),
       if (size != null) "no template covers ${size.first}×${size.second} dp" else "no template is a Remote Compose document",
       baseDesign = baseDesign, availability = availability)
     // As authored, inside its target's range; for a document that can't say, at its smallest size,
     // or, with no minimum, the default within its maximum.
-    val r = chosen.target.size
-    val authored = (if (chosen in now) after else before)?.files?.get("blobs/${chosen.sha256}.rc")
-      ?.let { CatalogPreviews.drawSize(it.toByteArray(), chosen.target) }
+    val r = sized.target.size
+    val authored = (if (sized in now) after else before)?.files?.get("blobs/${sized.sha256}.rc")
+      ?.let { CatalogPreviews.drawSize(it.toByteArray(), sized.target) }
     val (w, h) = size ?: authored ?: ((r.minWidthDp?.takeIf { it > 0 } ?: minOf(DEFAULT_W, r.maxWidthDp ?: DEFAULT_W)) to
       (r.minHeightDp?.takeIf { it > 0 } ?: minOf(DEFAULT_H, r.maxHeightDp ?: DEFAULT_H)))
-    fun same(list: List<TemplateEntry>) = list.firstOrNull { it.target == chosen.target } ?: list.firstOrNull { it.target.size.covers(w, h) && it.target.surface == chosen.target.surface }
+    val versions = if (sized in now) versions(Side(after!!, now), before?.let { Side(it, was) }, sized, w, h) else null
+    val chosen = versions?.newest ?: sized
+    // Before, at the same place: what the same newest apps got there, else the same target.
+    fun same(list: List<TemplateEntry>) = (if (list === was) versions?.newestBefore else null)
+      ?: list.firstOrNull { it.target == chosen.target } ?: list.firstOrNull { it.target.size.covers(w, h) && it.target.surface == chosen.target.surface }
     val a = same(now)?.let { it to after!! }
     val b = same(was)?.let { it to before!! }
     val contract = (a ?: b)!!.let { (t, output) -> contract(output, t) }
@@ -225,29 +244,15 @@ class ReviewPreviews(
       // An example that fails doesn't keep the rest from being checked: the first failure is thrown
       // once every one has been.
       var failed: Throwable? = null
+      val drawnBefore = mutableMapOf<String, ByteString>()
       val shots = examples.mapIndexedNotNull { index, (name, data) ->
         val spec = ltr.copy(rtl = CatalogPreviews.localeOf(name)?.let(CatalogPreviews::isRtl) == true)
-        // Each side binds the example with its own tree's contract: a changed default draws as it was.
-        // An example only the new tree has may set inputs the old contract doesn't declare yet: the
-        // before side leaves those out, as an app on the old minor would never send them.
-        fun bindings(c: Contract?): Bindings? = when (val r = c?.let {
-          val example = it.examples[name] ?: if (it === beforeContract && it !== afterContract) data.knownTo(it) else data
-          ContractBinder.bind(it, example)
-        }) {
-          null -> null
-          is BindResult.Ok -> r.bindings
-          is BindResult.Invalid -> throw NotBound("example '$name' doesn't bind to ${c.ref}: ${r.problems.map { it.name }}")
-        }
+        fun bindings(c: Contract?): Bindings? = c?.let { bind(it, name, data, old = it === beforeContract && it !== afterContract) }
         val seen = mutableMapOf<String, List<Finding>>()
         fun draw(pair: Pair<TemplateEntry, CatalogBuilder.Output>?, c: Contract?, side: String): ByteString? {
           val (t, output) = pair ?: return null
           val bound = bindings(c) ?: return null
-          val rc = output.files["blobs/${t.sha256}.rc"]?.let { CatalogPreviews.onCanvas(it, t.target, spec) } ?: return null
-          val images = CatalogImages(output, bound)
-          val fonts = CatalogFonts.forTemplate(output, t)
-          // As its host lays it out: a template that grows to fit is as tall as its content
-          // (RenderSpec.inSlot), and checked as drawn, in the same frame.
-          val drawn = render(rc, bound, spec.inSlot(t.target), images, fonts, checks.isNotEmpty())
+          val drawn = drawn(t, output, bound, spec, checks.isNotEmpty()) ?: return null
           drawn.played?.let { seen[side] = TemplateChecks.run(checks, it) }
           return drawn.png.also { File(out, file(design, name, side)).writeBytes(it.toByteArray()) }
         }
@@ -276,6 +281,7 @@ class ReviewPreviews(
           sameResources(a, b) && spec.inSlot(a.first.target) == spec.inSlot(b.first.target)
         val beforeDrawn = if (same) afterDrawn else runCatching { draw(b, beforeContract, "before") }
         val beforeImg = beforeDrawn.getOrNull()
+        if (beforeImg != null && beforeImg != afterImg) drawnBefore[name] = beforeImg
         if (checks.isNotEmpty()) {
           val template = identity(chosen)
           val case = ReviewCase(listOf(design, template, name).joinToString("/"), design, template, name, w, h)
@@ -295,6 +301,16 @@ class ReviewPreviews(
         )
       }
       failed?.let { throw it }
+      // The changed ones first, so that none of those is the one left out.
+      val older = versions?.older.orEmpty()
+        .map { version ->
+          // One that now gets what the newest get has only a before: the after is the newest's.
+          val drawn = older(design, version, after!!, before, examples, ltr)
+          if (version.template != chosen) drawn else drawn.copy(after = null).also { _ -> drawn.after?.let { File(out, it.removePrefix(imageBase)).delete() } }
+        }
+        .filterNot { it.unchanged && it.after == null }
+        .map { o -> sharingBefore(o, drawnBefore[o.example]) }
+        .sortedBy { it.unchanged }
       DesignPreview(
         design = design,
         target = describe(chosen),
@@ -306,10 +322,167 @@ class ReviewPreviews(
         availability = availability,
         animated = animatedUrl,
         animatedExample = animatedExample,
+        needs = versions?.needs?.takeIf { versions.older.isNotEmpty() },
+        older = older.take(MAX_OLDER),
+        olderNotDrawn = (older.size - MAX_OLDER).coerceAtLeast(0),
       )
     } catch (e: Throwable) {
       DesignPreview(design, describe(chosen), w, h, emptyList(), reason(e), baseDesign = baseDesign, availability = availability)
     }
+  }
+
+  /**
+   * [data], the example [name], bound to [c]. Each side binds with its own tree's contract: a changed
+   * default draws as it was. An example only the new tree has may set inputs the old contract doesn't
+   * declare yet: the before side ([old]) leaves those out, as an app on the old minor would never
+   * send them.
+   */
+  private fun bind(c: Contract, name: String, data: JsonObject, old: Boolean): Bindings =
+    when (val r = ContractBinder.bind(c, c.examples[name] ?: if (old) data.knownTo(c) else data)) {
+      is BindResult.Ok -> r.bindings
+      is BindResult.Invalid -> throw NotBound("example '$name' doesn't bind to ${c.ref}: ${r.problems.map { it.name }}")
+    }
+
+  /**
+   * [t] as its host lays it out: a template that grows to fit is as tall as its content
+   * (RenderSpec.inSlot), and [played] as drawn, in the same frame.
+   */
+  private fun drawn(t: TemplateEntry, output: CatalogBuilder.Output, bound: Bindings, spec: RenderSpec, played: Boolean): TemplateRenderer.Rendered? {
+    val rc = output.files["blobs/${t.sha256}.rc"]?.let { CatalogPreviews.onCanvas(it, t.target, spec) } ?: return null
+    return render(rc, bound, spec.inSlot(t.target), CatalogImages(output, bound), CatalogFonts.forTemplate(output, t), played)
+  }
+
+  /** A catalog, and the templates of one design in it that decode. */
+  private class Side(val output: CatalogBuilder.Output, val templates: List<TemplateEntry>)
+
+  /** An app, by what decides which of a design's templates it is given. */
+  private data class App(val minor: Int, val level: Int, val profiles: Set<String>, val features: Set<String>) {
+    val extras get() = profiles + features
+  }
+
+  /** The apps that are given [template] now, by what they were given [before] (null: nothing), each with what they have. */
+  private class OlderVersion(val template: TemplateEntry, val before: Map<TemplateEntry?, String>)
+
+  private class Versions(val newest: TemplateEntry, val newestBefore: TemplateEntry?, val needs: String, val older: List<OlderVersion>)
+
+  /**
+   * What each kind of app is given where [like] is drawn, [w]x[h] dp, and was given before. The
+   * kinds are every combination of what the templates there ask for, on either side, each asked of
+   * [TemplateSelector] as an app would: a template that a better one always beats is no version of
+   * anything, and an app the change moves from one template to another is compared with the one it had.
+   */
+  private fun versions(now: Side, was: Side?, like: TemplateEntry, w: Int, h: Int): Versions? {
+    fun peers(side: Side?) = side?.templates.orEmpty().filter {
+      it.contract == like.contract && it.target.surface == like.target.surface && it.target.container == like.target.container &&
+        it.target.theme == like.target.theme && it.target.size.covers(w, h)
+    }
+    val here = peers(now)
+    val there = peers(was)
+    fun given(app: App, output: CatalogBuilder.Output, among: List<TemplateEntry>): TemplateEntry? = TemplateSelector.select(
+      output.manifest,
+      TemplateQuery(
+        contract = like.contract,
+        caps = PlayerCapabilities(
+          surface = like.target.surface,
+          maxRcApiLevel = app.level,
+          profiles = app.profiles,
+          themes = setOf(like.target.theme),
+          container = like.target.container,
+          features = app.features,
+        ),
+        widthDp = w,
+        heightDp = h,
+        designId = among.firstOrNull()?.designId ?: return null,
+        minor = app.minor,
+      ),
+    )?.takeIf { it in among }
+    fun before(app: App) = was?.let { given(app, it.output, there) }
+
+    val all = here + there
+    // Every union of what the templates ask for: an app may have any of them together.
+    fun kinds(of: (TemplateEntry) -> Collection<String>): Set<Set<String>> =
+      all.map { of(it).toSet() }.distinct().fold(setOf(emptySet())) { sets, more -> sets + sets.map { it + more } }
+    val apps = all.map { it.requiresMinor }.distinct().flatMap { minor ->
+      all.map { it.target.rcApiLevel }.distinct().flatMap { level ->
+        kinds { it.target.profiles }.flatMap { profiles -> kinds { it.features }.map { App(minor, level, profiles, it) } }
+      }
+    }
+    val most = App(all.maxOfOrNull { it.requiresMinor } ?: return null, all.maxOf { it.target.rcApiLevel }, all.flatMap { it.target.profiles }.toSet(), all.flatMap { it.features }.toSet())
+    val newest = given(most, now.output, here) ?: return null
+    // Of the apps that are given the same, the one with the least: what that takes.
+    val least = compareBy<App>({ it.extras.size }, { it.minor }, { it.level })
+    val older = apps.groupBy { given(it, now.output, here) }.filterKeys { it != null && it != newest }
+      .map { (t, given) -> t!! to given.groupBy(::before).mapValues { (_, alike) -> alike.minWith(least) } }
+      .sortedWith(compareByDescending<Pair<TemplateEntry, *>> { it.first.requiresMinor }.thenByDescending { it.first.target.rcApiLevel }.thenByDescending { it.first.target.profiles.size + it.first.features.size })
+    // Named by what tells these apps apart, and nothing they all have.
+    val newestApp = App(newest.requiresMinor, newest.target.rcApiLevel, newest.target.profiles.toSet(), newest.features.toSet())
+    val told = listOf(newestApp) + older.flatMap { it.second.values }
+    val shared = told.map { it.extras }.reduce { a, b -> a intersect b }
+    fun name(app: App): String = listOfNotNull(
+      "minor ${app.minor}".takeIf { told.distinctBy { it.minor }.size > 1 },
+      "level ${app.level}".takeIf { told.distinctBy { it.level }.size > 1 },
+    ).plus((app.extras - shared).sorted()).joinToString(", ")
+      .ifEmpty { "without ${(newestApp.extras - shared).sorted().joinToString(", ")}" }
+    // Apps the change moves up to the newest, from something the newest apps didn't have: named by
+    // what kept them from it.
+    val newestBefore = before(most)
+    fun lacked(app: App): String = newestBefore?.let { t ->
+      listOfNotNull("below minor ${t.requiresMinor}".takeIf { app.minor < t.requiresMinor }, "below level ${t.target.rcApiLevel}".takeIf { app.level < t.target.rcApiLevel }) +
+        (t.target.profiles + t.features - app.extras).distinct().sorted().map { "without $it" }
+    }.orEmpty().joinToString(", ").ifEmpty { name(app) }
+    val movedUp = apps.filter { given(it, now.output, here) == newest }.groupBy(::before).filterKeys { it != null && it != newestBefore }
+      .mapValues { (_, alike) -> lacked(alike.minWith(least)) }
+    return Versions(newest, newestBefore, name(newestApp), older.map { (t, before) -> OlderVersion(t, before.mapValues { name(it.value) }) } + listOf(OlderVersion(newest, movedUp)).filter { movedUp.isNotEmpty() })
+  }
+
+  /** [o] without a picture of its own for what [before], already in the table for its example, shows. */
+  private fun sharingBefore(o: DesignPreview.Older, before: ByteString?): DesignPreview.Older {
+    val shared = (if (o.unchanged) o.after else o.before.takeIf { o.after != null }) ?: return o
+    val file = File(out, shared.removePrefix(imageBase))
+    if (before == null || file.readBytes().toByteString() != before) return o
+    file.delete()
+    return if (o.unchanged) o.copy(after = null, asBefore = true) else o.copy(before = null, asBefore = true)
+  }
+
+  /**
+   * What an older kind of app draws: [version]'s template, with one example. The apps given it may
+   * have had different templates before: shown are the first whose picture the change makes differ,
+   * and the first of [examples] that shows it; when none does, the first of each.
+   */
+  private fun older(
+    design: String,
+    version: OlderVersion,
+    after: CatalogBuilder.Output,
+    before: CatalogBuilder.Output?,
+    examples: List<Map.Entry<String, JsonObject>>,
+    ltr: RenderSpec,
+  ): DesignPreview.Older = try {
+    val t = version.template
+    fun draw(entry: TemplateEntry, output: CatalogBuilder.Output, example: Map.Entry<String, JsonObject>): ByteString {
+      val (name, data) = example
+      val spec = ltr.copy(rtl = CatalogPreviews.localeOf(name)?.let(CatalogPreviews::isRtl) == true)
+      val c = contract(output, entry) ?: throw NotBound("no contract ${entry.contract}")
+      return drawn(entry, output, bind(c, name, data, old = output === before), spec, played = false)?.png ?: throw NotBound("no document")
+    }
+    // A template of its own before the same target's, which most often is this one unchanged.
+    val had = version.before.keys.filterNotNull().sortedBy { it.target == t.target }
+    val now = mutableMapOf<String, ByteString>()
+    fun now(e: Map.Entry<String, JsonObject>) = now.getOrPut(e.key) { draw(t, after, e) }
+    class Drawn(val needs: String, val name: String, val now: ByteString, val then: ByteString?)
+    val differs = had.asSequence().filterNot { old ->
+      old.sha256 == t.sha256 && contract(before!!, old) == contract(after, t) && sameResources(t to after, old to before) &&
+        ltr.inSlot(old.target) == ltr.inSlot(t.target)
+    }.flatMap { old -> examples.asSequence().map { e -> Drawn(version.before.getValue(old), e.key, now(e), draw(old, before!!, e)) } }
+      .firstOrNull { it.now != it.then }
+    val shown = differs ?: examples.first().let { e -> Drawn(version.before.getValue(had.lastOrNull()), e.key, now(e), now(e).takeIf { had.isNotEmpty() }) }
+    fun write(png: ByteString, side: String): String {
+      val file = file(design, shown.name, side, key = listOf(design, shown.name, identity(t), t.requiresMinor).joinToString("\u0000"))
+      File(out, file).writeBytes(png.toByteArray())
+      return imageBase + file
+    }
+    DesignPreview.Older(shown.needs, shown.name, before = shown.then?.takeIf { it != shown.now }?.let { write(it, "before") }, after = write(shown.now, "after"), unchanged = shown.then == shown.now)
+  } catch (e: Throwable) {
+    DesignPreview.Older(version.before.values.first(), examples.first().key, failure = reason(e))
   }
 
   /** Why something couldn't be drawn, for a reader. */
@@ -421,6 +594,9 @@ class ReviewPreviews(
   internal companion object {
     private const val DEFAULT_W = 360
     private const val DEFAULT_H = 200
+
+    /** The most older versions of a design drawn, one picture each (two when it changed). */
+    private const val MAX_OLDER = 3
 
     /** The most cases drawn for their errors: a design that breaks everywhere is seen in far fewer. */
     private const val MAX_DRAWN = 60
