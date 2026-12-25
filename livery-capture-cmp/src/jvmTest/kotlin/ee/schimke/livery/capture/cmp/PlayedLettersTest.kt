@@ -25,8 +25,8 @@ import kotlinx.coroutines.runBlocking
 
 /** Where a played text says its letters are (`PlayedNode.letters`) is where its pixels are, however it is aligned. */
 val PlayedLettersTest by testSuite {
-  test("letters are where the ink is") {
-    for (align in listOf(RemoteTextAlign.Start, RemoteTextAlign.Center, RemoteTextAlign.End)) for (text in listOf("HEH", "HEEEEEEH HEH")) for (pad in listOf(0, 20)) {
+  for ((name, align) in listOf("start" to RemoteTextAlign.Start, "center" to RemoteTextAlign.Center, "end" to RemoteTextAlign.End)) for (text in listOf("HEH", "HEEEEEEH HEH")) for (pad in listOf(0, 20)) {
+    test("letters are where the ink is: $text aligned $name padded $pad") {
       val template = runBlocking {
         LiveryCapture.capture(Target(Surfaces.IN_APP, 7, listOf("androidx")), 100, 60) {
           RemoteColumn(RemoteModifier.fillMaxSize()) {
@@ -37,12 +37,11 @@ val PlayedLettersTest by testSuite {
       val drawn = TemplateRenderer.render(template.bytes, Bindings.EMPTY, RenderSpec(100, 60, background = 0xFFFFFFFF))
       val image = ImageIO.read(drawn.png.toByteArray().inputStream())
       val letters = drawn.played!!.texts.single().letters
-      val case = "$align '$text' padded $pad: $letters"
       for (line in letters) {
         val rows = (line.top * 2).toInt()..(line.bottom * 2).toInt()
         val ink = (0 until image.width).filter { x -> rows.any { y -> image.getRGB(x, y) and 0xFF < 128 } }
-        assertTrue(ink.isNotEmpty(), "$case: no ink")
-        assertTrue(abs(ink.first() / 2f - line.left) <= 2f && abs((ink.last() + 1) / 2f - line.right) <= 2f, "$case: ink ${ink.first() / 2f}..${(ink.last() + 1) / 2f}")
+        assertTrue(ink.isNotEmpty(), "$letters: no ink")
+        assertTrue(abs(ink.first() / 2f - line.left) <= 2f && abs((ink.last() + 1) / 2f - line.right) <= 2f, "$letters: ink ${ink.first() / 2f}..${(ink.last() + 1) / 2f}")
       }
     }
   }
