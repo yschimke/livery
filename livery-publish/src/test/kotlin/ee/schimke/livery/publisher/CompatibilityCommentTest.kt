@@ -1,32 +1,18 @@
 package ee.schimke.livery.publisher
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.livery.publisher.CompatibilityCheck.ContractReport
 import ee.schimke.livery.publisher.CompatibilityCheck.Report
 import ee.schimke.livery.publisher.CompatibilityCheck.TemplateReport
 import java.io.File
 import java.nio.file.Files
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** The pull request comment: what a reviewer reads in ten seconds. */
-class CompatibilityCommentTest {
-  private val sample = File(requireNotNull(System.getProperty("livery.samples")) { "run through Gradle: gradle/sample-catalogs.gradle.kts" }).canonicalFile
-  private fun copy(): File = Files.createTempDirectory("comment").toFile().also { sample.copyRecursively(it) }
-  private fun File.edit(path: String, f: (String) -> String) = File(this, path).let { it.writeText(f(it.readText())) }
-
-  private val hash = "f192e328649d4c01337aa02792c3d2715b61dbb6"
-  private val optional = "`extra` is optional and its contract gives it no default: when an app leaves it out, the template draws its own built-in fallback"
-
-  private fun template(design: String, width: String, status: String, bytes: Long, was: Long?, notes: List<String> = emptyList()) = TemplateReport(
-    design, "launcher-widget [widgets] $width-maxx190-maxdp L7", status, bytes = bytes, previousBytes = was, notes = notes,
-  )
-
-  /** The visible part: what is not inside a `<details>`. */
-  private fun visible(md: String) = md.substringBefore("<details>").trimEnd().lines()
-
-  @Test fun noChangesSaysSoInOneLine() {
+val CompatibilityCommentTest by testSuite {
+  test("no changes says so in one line") {
     val md = CompatibilityCheck.markdown(CompatibilityCheck.compare(sample, copy(), against = hash))
     assertEquals(
       """
@@ -38,7 +24,7 @@ class CompatibilityCommentTest {
     )
   }
 
-  @Test fun aRepeatedNoteOverManyTemplatesIsOneLinePerMessage() {
+  test("a repeated note over many templates is one line per message") {
     val designs = listOf("headphone-christmas", "headphone-halloween", "headphone-new-year", "headphone-winter", "headphone-spring", "headphone-summer")
     val templates = designs.flatMap { d ->
       (0 until 9).map { template(d, "${40 + it * 10}", "changed", 30_000L + it, 34_000L + it, notes = listOf(optional)) } +
@@ -66,7 +52,7 @@ class CompatibilityCommentTest {
     assertTrue("_Templates = one per screen size or surface" in md, md)
   }
 
-  @Test fun aBreakingContractChangeSaysWhatToDo() {
+  test("a breaking contract change says what to do") {
     val new = copy()
     new.edit("contracts/status-tile.json") { it.replace("\"maxLength\": 40", "\"maxLength\": 20") }
     val r = CompatibilityCheck.compare(new, sample, against = hash)
@@ -81,7 +67,7 @@ class CompatibilityCommentTest {
     assertTrue("NOT compatible: 1 problem to fix" in CompatibilityCheck.text(r), CompatibilityCheck.text(r))
   }
 
-  @Test fun problemsComeFirstAndAreCapped() {
+  test("problems come first and are capped") {
     val problems = (1..9).map { "problem $it" }
     val md = CompatibilityCheck.markdown(Report(hash, emptyList(), emptyList(), problems = problems, warnings = emptyList()))
     assertEquals(
@@ -101,7 +87,7 @@ class CompatibilityCommentTest {
     )
   }
 
-  @Test fun anOptionalValueTheBaseAlreadyLackedADefaultForIsNotReportedAgain() {
+  test("an optional value the base already lacked a default for is not reported again") {
     fun File.withSubtitle() {
       edit("contracts/status-tile.json") {
         it.replace("\"major\": 1,", "\"major\": 1, \"minor\": 1,")
@@ -118,7 +104,7 @@ class CompatibilityCommentTest {
     assertFalse("Worth a look" in CompatibilityCheck.markdown(r))
   }
 
-  @Test fun removedTemplatesAreOneLinePerMessageNotOnePerTemplate() {
+  test("removed templates are one line per message not one per template") {
     fun File.addTwin(profile: String, reads: String) {
       File(this, "designs/tile-default/in-app.rc").copyTo(File(this, "designs/tile-default/in-app-$profile.rc"), overwrite = true)
       File(this, "designs/tile-default/in-app-$profile.json").writeText("""{ "target": { "surface": "in-app", "rcApiLevel": 7, "profiles": ["$profile"] }, "reads": [$reads] }""")
@@ -132,9 +118,26 @@ class CompatibilityCommentTest {
     assertFalse(md.lines().any { it.startsWith("- tile-default in-app") }, "no raw per-template warning: $md")
   }
 
-  @Test fun theComparedRevisionIsShortenedWhenItIsAHash() {
+  test("the compared revision is shortened when it is a hash") {
     val md = CompatibilityCheck.markdown(Report("a489de5cf731f0b53e20591bf3375a60bfd92bb2", listOf(ContractReport("x@1", 0, 0, emptyList(), false)), emptyList(), problems = emptyList(), warnings = emptyList()))
     assertEquals("### Compatible with `a489de5`: nothing breaks for existing apps", md.lines().first())
     assertEquals("### Compatible with `main`: nothing breaks for existing apps", CompatibilityCheck.markdown(Report("main", emptyList(), emptyList(), problems = emptyList(), warnings = emptyList())).lines().first())
   }
 }
+
+private val sample by lazy { File(requireNotNull(System.getProperty("livery.samples")) { "run through Gradle: gradle/sample-catalogs.gradle.kts" }).canonicalFile }
+
+private fun copy(): File = Files.createTempDirectory("comment").toFile().also { sample.copyRecursively(it) }
+
+private fun File.edit(path: String, f: (String) -> String) = File(this, path).let { it.writeText(f(it.readText())) }
+
+private val hash = "f192e328649d4c01337aa02792c3d2715b61dbb6"
+
+private val optional = "`extra` is optional and its contract gives it no default: when an app leaves it out, the template draws its own built-in fallback"
+
+private fun template(design: String, width: String, status: String, bytes: Long, was: Long?, notes: List<String> = emptyList()) = TemplateReport(
+  design, "launcher-widget [widgets] $width-maxx190-maxdp L7", status, bytes = bytes, previousBytes = was, notes = notes,
+)
+
+/** The visible part: what is not inside a `<details>`. */
+private fun visible(md: String) = md.substringBefore("<details>").trimEnd().lines()

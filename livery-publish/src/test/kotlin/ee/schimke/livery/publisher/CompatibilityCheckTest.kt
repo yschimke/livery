@@ -1,21 +1,15 @@
 package ee.schimke.livery.publisher
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class CompatibilityCheckTest {
-  private val sample = File(requireNotNull(System.getProperty("livery.samples")) { "run through Gradle: gradle/sample-catalogs.gradle.kts" }).canonicalFile
-
-  private fun copy(): File = Files.createTempDirectory("check").toFile().also { sample.copyRecursively(it) }
-
-  private fun File.edit(path: String, f: (String) -> String) = File(this, path).let { it.writeText(f(it.readText())) }
-
-  @Test fun themeOnlyChangesReportColoursAndContrast() {
+val CompatibilityCheckTest by testSuite {
+  test("theme only changes report colours and contrast") {
     val source = copy()
     val pack = File(source, "themes/contrast.json")
     pack.writeText("""{"id":"contrast","title":"Test","values":{
@@ -32,7 +26,7 @@ class CompatibilityCheckTest {
     assertEquals("removed", CompatibilityCheck.compare(sample, source).themes.single().status)
   }
 
-  @Test fun downloadBudgetCountsSharedBytesOnceAndOnlyNewHashesOnUpdate() {
+  test("download budget counts shared bytes once and only new hashes on update") {
     val tree = copy()
     val dir = File(tree, "designs/tile-default")
     val twin = File(dir, "twin.rc")
@@ -48,7 +42,7 @@ class CompatibilityCheckTest {
     assertEquals(base.initialBytes + twin.length(), changed.initialBytes)
   }
 
-  @Test fun zeroWeightArmCannotActivateANamedDesign() {
+  test("zero weight arm cannot activate a named design") {
     val manifest = CatalogBuilder().build(sample, Layout.Static).manifest
     val design = manifest.design("article-card")!!.copy(automatic = false)
     val off = ee.schimke.livery.protocol.Arm("off", 0, mapOf(design.contract to design.id))
@@ -57,14 +51,14 @@ class CompatibilityCheckTest {
     assertEquals("inactive", CompatibilityCheck.availabilityOf(design, catalog, nowEpochMs = 0).state)
   }
 
-  @Test fun theSameTreeIsCompatible() {
+  test("the same tree is compatible") {
     val r = CompatibilityCheck.compare(sample, copy())
     assertTrue(r.ok, r.problems.toString())
     assertTrue(r.templates.all { it.status == "unchanged" }, r.templates.toString())
     assertTrue(r.contracts.all { it.changes.isEmpty() }, r.contracts.toString())
   }
 
-  @Test fun aCompatibleMinorAndATemplateThatUsesIt() {
+  test("a compatible minor and a template that uses it") {
     val new = copy()
     new.edit("contracts/status-tile.json") {
       it.replace("\"major\": 1,", "\"major\": 1, \"minor\": 1,")
@@ -91,12 +85,12 @@ class CompatibilityCheckTest {
     assertFalse("tile-default launcher-widget" in md.substringBefore("<details>"), "no per-template warnings above the fold: $md")
   }
 
-  @Test fun aCommentNamesAShortRevision() {
+  test("a comment names a short revision") {
     val r = CompatibilityCheck.compare(sample, copy(), against = "a489de5cf731f0b53e20591bf3375a60bfd92bb2")
     assertTrue(CompatibilityCheck.markdown(r).startsWith("### Compatible with `a489de5`: nothing breaks for existing apps"))
   }
 
-  @Test fun aBreakingChangeUnderTheSameMajorFails() {
+  test("a breaking change under the same major fails") {
     val new = copy()
     new.edit("contracts/status-tile.json") { it.replace("\"maxLength\": 40", "\"maxLength\": 20") }
     val r = CompatibilityCheck.compare(new, sample)
@@ -105,7 +99,7 @@ class CompatibilityCheckTest {
     assertTrue("NOT compatible" in CompatibilityCheck.text(r))
   }
 
-  @Test fun aTreeThatDoesntBuildFails() {
+  test("a tree that doesnt build fails") {
     val new = copy()
     new.edit("designs/tile-default/launcher.json") { it.replace("\"emits\": [\"toggle\"]", "\"emits\": [\"explode\"]") }
     val r = CompatibilityCheck.compare(new, sample)
@@ -113,7 +107,7 @@ class CompatibilityCheckTest {
     assertTrue(r.problems.any { "explode" in it }, r.problems.toString())
   }
 
-  @Test fun againstAGitRevision() {
+  test("against a git revision") {
     val repo = Files.createTempDirectory("repo").toFile()
     fun git(vararg a: String) {
       val p = ProcessBuilder(listOf("git", "-C", repo.path, "-c", "user.name=t", "-c", "user.email=t@example.com") + a).redirectErrorStream(true).start()
@@ -136,7 +130,7 @@ class CompatibilityCheckTest {
     assertTrue(r2.templates.all { it.status == "added" })
   }
 
-  @Test fun targetsThatDifferOnlyInProfilesAreReportedApart() {
+  test("targets that differ only in profiles are reported apart") {
     fun File.addProfileTwin(reads: String) {
       File(this, "designs/tile-default/in-app.rc").copyTo(File(this, "designs/tile-default/in-app-compose.rc"), overwrite = true)
       File(this, "designs/tile-default/in-app-compose.json").writeText("""{ "target": { "surface": "in-app", "rcApiLevel": 7, "profiles": ["compose"] }, "reads": [$reads] }""")
@@ -150,7 +144,7 @@ class CompatibilityCheckTest {
     assertEquals("unchanged", inApp.single { "androidx" in it.target }.status)
   }
 
-  @Test fun seasonalVariantTracksBaseDesignAvailabilityAndKeepsLegacyMinClient() {
+  test("seasonal variant tracks base design availability and keeps legacy min client") {
     val new = copy()
     val winterDir = File(new, "designs/tile-winter").apply { mkdirs() }
     File(new, "designs/tile-default/in-app.rc").copyTo(File(winterDir, "in-app.rc"))
@@ -207,7 +201,7 @@ class CompatibilityCheckTest {
     assertTrue("partial (season winter_2026: 2026-12-01..2027-01-07, exclude: no-seasonal)" in md, md)
   }
 
-  @Test fun placementArmGateAffectsAvailability() {
+  test("placement arm gate affects availability") {
     val new = copy()
     val promoDir = File(new, "designs/tile-promo").apply { mkdirs() }
     File(new, "designs/tile-default/in-app.rc").copyTo(File(promoDir, "in-app.rc"))
@@ -269,7 +263,7 @@ class CompatibilityCheckTest {
     assertTrue(afterAvail.filters.any { "arm promo_exp/on" in it && "ended 2026-12-01..2026-12-15" in it }, afterAvail.toString())
   }
 
-  @Test fun seasonalThemePackBuildsWithoutBumpingMinClient() {
+  test("seasonal theme pack builds without bumping min client") {
     val new = copy()
     File(new, "themes").mkdirs()
     File(new, "themes/halloween-dark.json").writeText(
@@ -307,3 +301,9 @@ class CompatibilityCheckTest {
     assertTrue(expReport.changes.any { "theme -> halloween" in it }, expReport.toString())
   }
 }
+
+private val sample by lazy { File(requireNotNull(System.getProperty("livery.samples")) { "run through Gradle: gradle/sample-catalogs.gradle.kts" }).canonicalFile }
+
+private fun copy(): File = Files.createTempDirectory("check").toFile().also { sample.copyRecursively(it) }
+
+private fun File.edit(path: String, f: (String) -> String) = File(this, path).let { it.writeText(f(it.readText())) }

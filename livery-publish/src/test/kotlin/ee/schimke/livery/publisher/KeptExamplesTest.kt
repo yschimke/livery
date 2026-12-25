@@ -1,22 +1,14 @@
 package ee.schimke.livery.publisher
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import java.nio.file.Files
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class KeptExamplesTest {
-  private val sample = File(requireNotNull(System.getProperty("livery.samples")) { "run through Gradle: gradle/sample-catalogs.gradle.kts" }).canonicalFile
-
-  private fun copy(): File = Files.createTempDirectory("kept").toFile().also { sample.copyRecursively(it) }
-
-  private fun File.edit(path: String, f: (String) -> String) = File(this, path).let { it.writeText(f(it.readText())) }
-
-  private val onBefore = "{ \"name\": \"Kitchen\", \"state\": \"On · 80%\", \"is_on\": true, \"level\": 0.8 }"
-
-  @Test fun changedPreviewDataMustBeKept() {
+val KeptExamplesTest by testSuite {
+  test("changed preview data must be kept") {
     val tree = copy()
     tree.edit("contracts/status-tile.json") { it.replace("\"level\": 0.8", "\"level\": 0.35") }
     val r = CompatibilityCheck.compare(tree, sample, "main")
@@ -37,19 +29,19 @@ class KeptExamplesTest {
     CatalogBuilder(now = { 0 }).build(tree, Layout.Static, serial = 0)
   }
 
-  @Test fun theSameDataUnderANewNameNeedsNothingKept() {
+  test("the same data under a new name needs nothing kept") {
     val tree = copy()
     tree.edit("contracts/status-tile.json") { it.replace("\"on\": {", "\"lit\": {") }
     assertEquals(emptyList(), KeptExamples.missing(tree, sample))
   }
 
-  @Test fun theSameDataInAnotherKeyOrderIsTheSame() {
+  test("the same data in another key order is the same") {
     val tree = copy()
     tree.edit("contracts/status-tile.json") { it.replace(onBefore, "{ \"level\": 0.8, \"is_on\": true, \"state\": \"On · 80%\", \"name\": \"Kitchen\" }") }
     assertEquals(emptyList(), KeptExamples.missing(tree, sample))
   }
 
-  @Test fun keptDataCantBeDeletedLater() {
+  test("kept data cant be deleted later") {
     val base = copy()
     base.edit("contracts/status-tile.json") { it.replace("\"level\": 0.8", "\"level\": 0.35") }
     KeptExamples.keep(base, sample)
@@ -61,14 +53,14 @@ class KeptExamplesTest {
     assertTrue(CompatibilityCheck.compare(tree, base, "main").ok)
   }
 
-  @Test fun aRemovedContractTakesItsExamplesWithIt() {
+  test("a removed contract takes its examples with it") {
     val tree = copy()
     File(tree, "contracts/feed-article.json").delete()
     File(tree, "designs/article-card").deleteRecursively()
     assertEquals(emptyList(), KeptExamples.missing(tree, sample))
   }
 
-  @Test fun aKeptExampleThatNoLongerBindsFails() {
+  test("a kept example that no longer binds fails") {
     val tree = copy()
     File(tree, "contracts/examples/status-tile").mkdirs()
     File(tree, "contracts/examples/status-tile/old-00000000.json").writeText("""{ "name": "Kitchen", "state": 3 }""")
@@ -76,3 +68,11 @@ class KeptExamplesTest {
     assertTrue(r.problems.any { it.startsWith("contract live/status-tile@1: kept example 'old (kept ") && "no longer binds" in it }, r.problems.toString())
   }
 }
+
+private val sample by lazy { File(requireNotNull(System.getProperty("livery.samples")) { "run through Gradle: gradle/sample-catalogs.gradle.kts" }).canonicalFile }
+
+private fun copy(): File = Files.createTempDirectory("kept").toFile().also { sample.copyRecursively(it) }
+
+private fun File.edit(path: String, f: (String) -> String) = File(this, path).let { it.writeText(f(it.readText())) }
+
+private val onBefore = "{ \"name\": \"Kitchen\", \"state\": \"On · 80%\", \"is_on\": true, \"level\": 0.8 }"

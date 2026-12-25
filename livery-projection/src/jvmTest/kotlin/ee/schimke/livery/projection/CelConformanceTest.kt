@@ -1,10 +1,10 @@
 package ee.schimke.livery.projection
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.livery.projection.cel.CelCompileResult
 import ee.schimke.livery.projection.cel.CelEnvironment
 import ee.schimke.livery.projection.cel.CelResult
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.fail
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -17,11 +17,8 @@ import kotlinx.serialization.json.jsonPrimitive
  * conformance/cel.json: Livery's CEL subset, case by case. The file is written by hand from CEL's
  * language definition, not from this implementation's answers, so the ports have one target.
  */
-class CelConformanceTest {
-  private val file = File(System.getProperty("user.dir")).resolve("../conformance/cel.json").canonicalFile
-
-  @Test
-  fun everyCase() {
+val CelConformanceTest by testSuite {
+  test("every case") {
     val root = Json.parseToJsonElement(file.readText()).jsonObject
     val activation = mapOf("value" to root.getValue("value"), "context" to root.getValue("context"))
     val env = CelEnvironment(setOf("value", "context"))
@@ -49,6 +46,8 @@ class CelConformanceTest {
     }
     if (failures.isNotEmpty()) fail(failures.joinToString("\n", prefix = "${failures.size} case(s) failed:\n"))
   }
-
-  private fun JsonObject.flag(name: String) = this[name]?.jsonPrimitive?.boolean == true
 }
+
+private val file by lazy { File(System.getProperty("user.dir")).resolve("../conformance/cel.json").canonicalFile }
+
+private fun JsonObject.flag(name: String) = this[name]?.jsonPrimitive?.boolean == true

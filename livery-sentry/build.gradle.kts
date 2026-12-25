@@ -1,5 +1,6 @@
 plugins {
   alias(libs.plugins.android.library)
+  alias(libs.plugins.testballoon)
 }
 
 // Sentry for Livery, optional: Livery events as breadcrumbs (a tap as a user `ui.click` crumb), and

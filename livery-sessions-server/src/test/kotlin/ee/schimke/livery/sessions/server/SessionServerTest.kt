@@ -1,5 +1,8 @@
 package ee.schimke.livery.sessions.server
 
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testScope
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.livery.sessions.DraftStore
 import io.ktor.client.HttpClient
 import io.ktor.client.request.bearerAuth
@@ -14,13 +17,11 @@ import io.ktor.server.routing.routing
 import io.ktor.server.testing.testApplication
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -103,149 +104,124 @@ private class NoteKind(override val id: String = "note") : SessionKind {
   }
 }
 
-class SessionServerTest {
-  private fun server(vararg kinds: NoteKind) =
-    SessionServer(kinds.toList(), maxWaitMs = 1_000).also { s -> kinds.forEach { it.server = s } }
+val SessionServerTest by testSuite(testConfig = TestConfig.testScope(isEnabled = false)) {
+  test("a person and an agent work a draft to a decision") {
+    testApplication {
+      val notes = NoteKind()
+      val server = server(notes)
+      application { routing { sessionRoutes(server) } }
+      val note = notes.create("Buy milk")
+      val code = server.start("note", note.owner, note.agent, "Shopping")!!
 
-  private suspend fun HttpClient.mcp(tool: String, arguments: JsonObject): JsonObject {
-    val response =
-      post("/api/agent/mcp") {
-        setBody(
-          buildJsonObject {
-              put("jsonrpc", "2.0")
-              put("id", 1)
-              put("method", "tools/call")
-              putJsonObject("params") {
-                put("name", tool)
-                put("arguments", arguments)
+      // The agent joins with the code and reads the draft.
+      val joined = client.mcp("connect", buildJsonObject { put("code", code) }).data()
+      assertEquals("note", joined.getValue("kind").jsonPrimitive.content)
+      val session = joined.getValue("session").jsonPrimitive.content
+      val read = client.mcp("get_session", buildJsonObject { put("session", session) }).data()
+      assertEquals("Buy milk", read.getValue("text").jsonPrimitive.content)
+      assertEquals("submit_draft with revision and text", read.getValue("submitWith").jsonPrimitive.content)
+
+      // The kind's gate refuses a bad draft and keeps a good one.
+      val bad = client.mcp("submit_draft", buildJsonObject { put("session", session); put("revision", 0); put("text", " ") })
+      assertTrue(bad.failed())
+      val good =
+        client.mcp("submit_draft", buildJsonObject { put("session", session); put("revision", 0); put("text", "Buy oat milk"); put("summary", "Oat milk") })
+      assertFalse(good.failed())
+      assertEquals(1, good.data().getValue("revision").jsonPrimitive.long)
+      assertEquals("Oat milk", notes.lastSummary, "the kind gets the summary as well as the conversation")
+      client.mcp("report_step", buildJsonObject { put("session", session); put("tool", "find_shop"); put("output", "2 nearby") })
+
+      // The person sees the new revision, the summary and the step.
+      val owner =
+        Json.parseToJsonElement(client.get("/api/agent/session") { bearerAuth(note.owner) }.bodyAsText()).jsonObject
+      assertEquals(1, owner.getValue("revision").jsonPrimitive.long)
+      val messages = owner.getValue("messages").jsonArray.map { it.jsonObject }
+      assertEquals(listOf("summary", "tool"), messages.map { it.getValue("kind").jsonPrimitive.content })
+      assertEquals("find_shop", messages[1].getValue("tool").jsonPrimitive.content)
+
+      // A comment reaches the agent waiting for feedback; the step doesn't.
+      client.post("/api/agent/session/comment") {
+        bearerAuth(note.owner)
+        setBody("""{"text":"And bread","target":"Line 1"}""")
+      }
+      val feedback = client.mcp("await_feedback", buildJsonObject { put("session", session) }).data()
+      val said = feedback.getValue("feedback").jsonArray.map { it.jsonObject }
+      assertEquals(listOf("And bread"), said.map { it.getValue("text").jsonPrimitive.content })
+      assertEquals("Line 1", said.single().getValue("target").jsonPrimitive.content)
+
+      // The decision ends the loop.
+      client.post("/api/agent/session/decision") {
+        bearerAuth(note.owner)
+        setBody("""{"decision":"accepted"}""")
+      }
+      val cursor = feedback.getValue("cursor").jsonPrimitive.long
+      val done = client.mcp("await_feedback", buildJsonObject { put("session", session); put("since", cursor) }).data()
+      assertEquals("accepted", done.getValue("decision").jsonPrimitive.content)
+    }
+  }
+
+  test("a kinds own tool is only for its sessions") {
+    testApplication {
+      val notes = NoteKind()
+      val other = NoteKind("other")
+      val server = server(notes, other)
+      application { routing { sessionRoutes(server) } }
+      val note = notes.create("hello")
+      server.start("note", note.owner, note.agent, "Note")
+      val elsewhere = other.create("x")
+      server.start("other", elsewhere.owner, elsewhere.agent, "Other")
+      val shouted = client.mcp("shout", buildJsonObject { put("session", note.agent) })
+      assertEquals("HELLO", shouted.data().getValue("text").jsonPrimitive.content, shouted.toString())
+      // Both kinds name a tool `shout`: each session gets its own kind's.
+      assertEquals("X", client.mcp("shout", buildJsonObject { put("session", elsewhere.agent) }).data().getValue("text").jsonPrimitive.content)
+    }
+  }
+
+  test("a kind tools images reach the agent as image content") {
+    testApplication {
+      // The smallest valid PNG header is enough: the server passes the bytes through.
+      val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3)
+      val notes = NoteKind()
+      val drawing =
+        object : SessionKind by notes {
+          override val tools =
+            listOf(
+              object : SessionTool {
+                override val name = "draw"
+                override val description = "Draw the draft."
+                override val inputSchema = buildJsonObject { put("type", "object") }
+
+                override suspend fun call(agent: String, arguments: JsonObject) =
+                  SessionToolResult.Done(
+                    buildJsonObject { put("width", 1) },
+                    listOf(SessionImage(png, caption = "With sample values")),
+                  )
               }
-            }
-            .toString()
-        )
-      }
-    return Json.parseToJsonElement(response.bodyAsText()).jsonObject.getValue("result").jsonObject
-  }
-
-  private fun JsonObject.data() = getValue("structuredContent").jsonObject
-
-  private fun JsonObject.failed() = this["isError"]?.jsonPrimitive?.boolean == true
-
-  @Test
-  fun aPersonAndAnAgentWorkADraftToADecision() = testApplication {
-    val notes = NoteKind()
-    val server = server(notes)
-    application { routing { sessionRoutes(server) } }
-    val note = notes.create("Buy milk")
-    val code = server.start("note", note.owner, note.agent, "Shopping")!!
-
-    // The agent joins with the code and reads the draft.
-    val joined = client.mcp("connect", buildJsonObject { put("code", code) }).data()
-    assertEquals("note", joined.getValue("kind").jsonPrimitive.content)
-    val session = joined.getValue("session").jsonPrimitive.content
-    val read = client.mcp("get_session", buildJsonObject { put("session", session) }).data()
-    assertEquals("Buy milk", read.getValue("text").jsonPrimitive.content)
-    assertEquals("submit_draft with revision and text", read.getValue("submitWith").jsonPrimitive.content)
-
-    // The kind's gate refuses a bad draft and keeps a good one.
-    val bad = client.mcp("submit_draft", buildJsonObject { put("session", session); put("revision", 0); put("text", " ") })
-    assertTrue(bad.failed())
-    val good =
-      client.mcp("submit_draft", buildJsonObject { put("session", session); put("revision", 0); put("text", "Buy oat milk"); put("summary", "Oat milk") })
-    assertFalse(good.failed())
-    assertEquals(1, good.data().getValue("revision").jsonPrimitive.long)
-    assertEquals("Oat milk", notes.lastSummary, "the kind gets the summary as well as the conversation")
-    client.mcp("report_step", buildJsonObject { put("session", session); put("tool", "find_shop"); put("output", "2 nearby") })
-
-    // The person sees the new revision, the summary and the step.
-    val owner =
-      Json.parseToJsonElement(client.get("/api/agent/session") { bearerAuth(note.owner) }.bodyAsText()).jsonObject
-    assertEquals(1, owner.getValue("revision").jsonPrimitive.long)
-    val messages = owner.getValue("messages").jsonArray.map { it.jsonObject }
-    assertEquals(listOf("summary", "tool"), messages.map { it.getValue("kind").jsonPrimitive.content })
-    assertEquals("find_shop", messages[1].getValue("tool").jsonPrimitive.content)
-
-    // A comment reaches the agent waiting for feedback; the step doesn't.
-    client.post("/api/agent/session/comment") {
-      bearerAuth(note.owner)
-      setBody("""{"text":"And bread","target":"Line 1"}""")
+            )
+        }
+      val server = SessionServer(listOf(drawing), maxWaitMs = 1_000).also { notes.server = it }
+      application { routing { sessionRoutes(server) } }
+      val note = notes.create("hello")
+      server.start("note", note.owner, note.agent, "Note")
+      val drawn = client.mcp("draw", buildJsonObject { put("session", note.agent) })
+      val content = drawn.getValue("content").jsonArray.map { it.jsonObject }
+      assertEquals(listOf("image", "text", "text"), content.map { it.getValue("type").jsonPrimitive.content }, drawn.toString())
+      assertEquals(java.util.Base64.getEncoder().encodeToString(png), content[0].getValue("data").jsonPrimitive.content)
+      assertEquals("image/png", content[0].getValue("mimeType").jsonPrimitive.content)
+      assertEquals("With sample values", content[1].getValue("text").jsonPrimitive.content)
+      assertEquals(1, drawn.data().getValue("width").jsonPrimitive.content.toInt())
+      assertFalse(drawn.failed())
     }
-    val feedback = client.mcp("await_feedback", buildJsonObject { put("session", session) }).data()
-    val said = feedback.getValue("feedback").jsonArray.map { it.jsonObject }
-    assertEquals(listOf("And bread"), said.map { it.getValue("text").jsonPrimitive.content })
-    assertEquals("Line 1", said.single().getValue("target").jsonPrimitive.content)
-
-    // The decision ends the loop.
-    client.post("/api/agent/session/decision") {
-      bearerAuth(note.owner)
-      setBody("""{"decision":"accepted"}""")
-    }
-    val cursor = feedback.getValue("cursor").jsonPrimitive.long
-    val done = client.mcp("await_feedback", buildJsonObject { put("session", session); put("since", cursor) }).data()
-    assertEquals("accepted", done.getValue("decision").jsonPrimitive.content)
   }
 
-  @Test
-  fun aKindsOwnToolIsOnlyForItsSessions() = testApplication {
-    val notes = NoteKind()
-    val other = NoteKind("other")
-    val server = server(notes, other)
-    application { routing { sessionRoutes(server) } }
-    val note = notes.create("hello")
-    server.start("note", note.owner, note.agent, "Note")
-    val elsewhere = other.create("x")
-    server.start("other", elsewhere.owner, elsewhere.agent, "Other")
-    val shouted = client.mcp("shout", buildJsonObject { put("session", note.agent) })
-    assertEquals("HELLO", shouted.data().getValue("text").jsonPrimitive.content, shouted.toString())
-    // Both kinds name a tool `shout`: each session gets its own kind's.
-    assertEquals("X", client.mcp("shout", buildJsonObject { put("session", elsewhere.agent) }).data().getValue("text").jsonPrimitive.content)
-  }
-
-  @Test
-  fun aKindToolsImagesReachTheAgentAsImageContent() = testApplication {
-    // The smallest valid PNG header is enough: the server passes the bytes through.
-    val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3)
-    val notes = NoteKind()
-    val drawing =
-      object : SessionKind by notes {
-        override val tools =
-          listOf(
-            object : SessionTool {
-              override val name = "draw"
-              override val description = "Draw the draft."
-              override val inputSchema = buildJsonObject { put("type", "object") }
-
-              override suspend fun call(agent: String, arguments: JsonObject) =
-                SessionToolResult.Done(
-                  buildJsonObject { put("width", 1) },
-                  listOf(SessionImage(png, caption = "With sample values")),
-                )
-            }
-          )
-      }
-    val server = SessionServer(listOf(drawing), maxWaitMs = 1_000).also { notes.server = it }
-    application { routing { sessionRoutes(server) } }
-    val note = notes.create("hello")
-    server.start("note", note.owner, note.agent, "Note")
-    val drawn = client.mcp("draw", buildJsonObject { put("session", note.agent) })
-    val content = drawn.getValue("content").jsonArray.map { it.jsonObject }
-    assertEquals(listOf("image", "text", "text"), content.map { it.getValue("type").jsonPrimitive.content }, drawn.toString())
-    assertEquals(java.util.Base64.getEncoder().encodeToString(png), content[0].getValue("data").jsonPrimitive.content)
-    assertEquals("image/png", content[0].getValue("mimeType").jsonPrimitive.content)
-    assertEquals("With sample values", content[1].getValue("text").jsonPrimitive.content)
-    assertEquals(1, drawn.data().getValue("width").jsonPrimitive.content.toInt())
-    assertFalse(drawn.failed())
-  }
-
-  @Test
-  fun anImageIsPngJpegOrWebpWithinTheRenderLimit() {
+  test("an image is png jpeg or webp within the render limit") {
     assertTrue(runCatching { SessionImage(byteArrayOf(1), "image/gif") }.isFailure)
     assertTrue(runCatching { SessionImage(ByteArray(0)) }.isFailure)
     assertTrue(runCatching { SessionImage(ByteArray(SessionImage.MAX_BYTES + 1)) }.isFailure)
     assertEquals("image/webp", SessionImage(byteArrayOf(1), "image/webp").mimeType)
   }
 
-  @Test
-  fun kindsMayNotShareAToolNameWithDifferentArguments() {
+  test("kinds may not share a tool name with different arguments") {
     val different =
       object : SessionKind by NoteKind("other") {
         override val tools = listOf(
@@ -258,25 +234,25 @@ class SessionServerTest {
     assertTrue(refused is IllegalArgumentException && "shout" in refused.message.orEmpty(), refused.toString())
   }
 
-  @Test
-  fun agentsAreNeverServedToABrowserPage() = testApplication {
-    val notes = NoteKind()
-    val server = server(notes)
-    application { routing { sessionRoutes(server) } }
-    val note = notes.create("x")
-    val code = server.start("note", note.owner, note.agent, "Note")!!
-    val fromPage =
-      client.post("/api/agent/join") {
-        header(HttpHeaders.Origin, "https://example.com")
-        setBody("""{"code":"$code"}""")
-      }
-    assertEquals(HttpStatusCode.Forbidden, fromPage.status)
-    val joined = Json.parseToJsonElement(client.post("/api/agent/join") { setBody("""{"code":"$code"}""") }.bodyAsText()).jsonObject
-    assertEquals("/notes/session", joined.getValue("http").jsonPrimitive.content)
+  test("agents are never served to a browser page") {
+    testApplication {
+      val notes = NoteKind()
+      val server = server(notes)
+      application { routing { sessionRoutes(server) } }
+      val note = notes.create("x")
+      val code = server.start("note", note.owner, note.agent, "Note")!!
+      val fromPage =
+        client.post("/api/agent/join") {
+          header(HttpHeaders.Origin, "https://example.com")
+          setBody("""{"code":"$code"}""")
+        }
+      assertEquals(HttpStatusCode.Forbidden, fromPage.status)
+      val joined = Json.parseToJsonElement(client.post("/api/agent/join") { setBody("""{"code":"$code"}""") }.bodyAsText()).jsonObject
+      assertEquals("/notes/session", joined.getValue("http").jsonPrimitive.content)
+    }
   }
 
-  @Test
-  fun aRestartKeepsSessionsAndTheKindsOwnDrafts(): Unit = runBlocking {
+  test("a restart keeps sessions and the kinds own drafts") {
     val file = Files.createTempDirectory("sessions").resolve("sessions.json").toFile()
     val notes = NoteKind()
     val server = server(notes)
@@ -294,16 +270,16 @@ class SessionServerTest {
     assertNotNull(restarted.relay.join(code, null), "the code the person was shown still works")
   }
 
-  @Test
-  fun anOversizedBodyIsRefused() = testApplication {
-    val server = server(NoteKind())
-    application { routing { sessionRoutes(server) } }
-    val big = "{\"code\":\"" + "A".repeat(20_000) + "\"}"
-    assertEquals(HttpStatusCode.BadRequest, client.post("/api/agent/join") { setBody(big) }.status)
+  test("an oversized body is refused") {
+    testApplication {
+      val server = server(NoteKind())
+      application { routing { sessionRoutes(server) } }
+      val big = "{\"code\":\"" + "A".repeat(20_000) + "\"}"
+      assertEquals(HttpStatusCode.BadRequest, client.post("/api/agent/join") { setBody(big) }.status)
+    }
   }
 
-  @Test
-  fun theSaveFileIsTheServersAlone(): Unit = runBlocking {
+  test("the save file is the servers alone") {
     val file = Files.createTempDirectory("sessions").resolve("sessions.json").toFile()
     val server = server(NoteKind())
     SessionFile(file, server).save()
@@ -311,8 +287,7 @@ class SessionServerTest {
       assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(file.toPath())))
   }
 
-  @Test
-  fun anUnreadableFileStartsEmpty(): Unit = runBlocking {
+  test("an unreadable file starts empty") {
     val file = Files.createTempDirectory("sessions").resolve("sessions.json").toFile().apply { writeText("{not json") }
     val server = server(NoteKind())
     SessionFile(file, server).load()
@@ -320,3 +295,29 @@ class SessionServerTest {
     assertEquals(0, server.relay.size)
   }
 }
+
+private fun server(vararg kinds: NoteKind) =
+  SessionServer(kinds.toList(), maxWaitMs = 1_000).also { s -> kinds.forEach { it.server = s } }
+
+private suspend fun HttpClient.mcp(tool: String, arguments: JsonObject): JsonObject {
+  val response =
+    post("/api/agent/mcp") {
+      setBody(
+        buildJsonObject {
+            put("jsonrpc", "2.0")
+            put("id", 1)
+            put("method", "tools/call")
+            putJsonObject("params") {
+              put("name", tool)
+              put("arguments", arguments)
+            }
+          }
+          .toString()
+      )
+    }
+  return Json.parseToJsonElement(response.bodyAsText()).jsonObject.getValue("result").jsonObject
+}
+
+private fun JsonObject.data() = getValue("structuredContent").jsonObject
+
+private fun JsonObject.failed() = this["isError"]?.jsonPrimitive?.boolean == true

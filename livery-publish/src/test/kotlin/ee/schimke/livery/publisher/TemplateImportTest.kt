@@ -1,23 +1,17 @@
 package ee.schimke.livery.publisher
 
+import de.infix.testBalloon.framework.core.testSuite
 import okio.ByteString.Companion.toByteString
 import ee.schimke.livery.protocol.Target
 import java.io.File
 import java.nio.file.Files
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class TemplateImportTest {
-  private val sample = File(requireNotNull(System.getProperty("livery.samples")) { "run through Gradle: gradle/sample-catalogs.gradle.kts" }).canonicalFile
-  private val tile = File(sample, "designs/tile-default/in-app.rc").readBytes().toByteString()
-  private val inApp = Target(surface = "in-app", rcApiLevel = 7)
-
-  private fun tree(): File = Files.createTempDirectory("import").toFile().also { sample.copyRecursively(it) }
-
-  @Test fun writesTheDocumentAndASidecarReadFromIt() {
+val TemplateImportTest by testSuite {
+  test("writes the document and a sidecar read from it") {
     val src = tree()
     val i = TemplateImport.into(src, "tile-retro", "imported", tile, inApp, mapOf("tool" to "capture"))
     assertEquals("live/status-tile@1", i.contract)
@@ -28,7 +22,7 @@ class TemplateImportTest {
     CatalogBuilder().build(src, Layout.Static)
   }
 
-  @Test fun refusesADocumentItsContractDoesntDeclare() {
+  test("refuses a document its contract doesnt declare") {
     val src = tree()
     val problems = assertFailsWith<CatalogProblems> { TemplateImport.into(src, "banner-bold", "tile", tile, inApp) }.problems
     assertEquals(listOf(
@@ -38,7 +32,7 @@ class TemplateImportTest {
     assertFalse(File(src, "designs/banner-bold/tile.rc").exists())
   }
 
-  @Test fun refusesAnUnknownDesignOrBadName() {
+  test("refuses an unknown design or bad name") {
     val src = tree()
     assertTrue("no design nope" in assertFailsWith<CatalogProblems> { TemplateImport.into(src, "nope", "x", tile, inApp) }.problems.single())
     assertFailsWith<CatalogProblems> { TemplateImport.into(src, "tile-retro", "../x", tile, inApp) }
@@ -48,7 +42,7 @@ class TemplateImportTest {
     assertFalse(File(src, "designs/tile-retro/design.rc").exists())
   }
 
-  @Test fun undoesAnImportTheCatalogRefuses() {
+  test("undoes an import the catalog refuses") {
     val src = tree()
     val existing = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
       .decodeFromString(TemplateSpec.serializer(), File(src, "designs/tile-retro/in-app.json").readText()).target
@@ -59,3 +53,11 @@ class TemplateImportTest {
     assertFalse(File(src, "designs/tile-retro/second.json").exists())
   }
 }
+
+private val sample by lazy { File(requireNotNull(System.getProperty("livery.samples")) { "run through Gradle: gradle/sample-catalogs.gradle.kts" }).canonicalFile }
+
+private val tile by lazy { File(sample, "designs/tile-default/in-app.rc").readBytes().toByteString() }
+
+private val inApp = Target(surface = "in-app", rcApiLevel = 7)
+
+private fun tree(): File = Files.createTempDirectory("import").toFile().also { sample.copyRecursively(it) }

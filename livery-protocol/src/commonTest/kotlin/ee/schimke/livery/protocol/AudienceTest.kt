@@ -1,30 +1,24 @@
 package ee.schimke.livery.protocol
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class AudienceTest {
-  private val printer =
-    mapOf("device.integration" to "acme", "device.manufacturer" to "Acme Corp", "device.model" to "X1 Carbon")
-
-  @Test
-  fun everyNamedFactMustFitItsPatternWithoutCase() {
+val AudienceTest by testSuite {
+  test("every named fact must fit its pattern without case") {
     assertTrue(Audience(mapOf("device.integration" to "ACME")).matches(printer))
     assertTrue(Audience(mapOf("device.integration" to "acme", "device.model" to "x1*")).matches(printer))
     assertFalse(Audience(mapOf("device.integration" to "acme", "device.model" to "P1*")).matches(printer))
     assertFalse(Audience(mapOf("device.room" to "*")).matches(printer), "a fact the query lacks never fits")
   }
 
-  @Test
-  fun anEmptyAudienceMatchesNothing() {
+  test("an empty audience matches nothing") {
     assertFalse(Audience(emptyMap()).matches(printer))
   }
 
-  @Test
-  fun aStarMatchesAnyRunAndNothingElseIsSpecial() {
+  test("a star matches any run and nothing else is special") {
     fun fits(pattern: String, value: String) = globMatches(pattern, value)
     assertTrue(fits("x1*", "X1 Carbon"))
     assertTrue(fits("*carbon", "X1 Carbon"))
@@ -39,8 +33,7 @@ class AudienceTest {
     assertTrue(fits("i*", "İ"), "İ lowercases to i and a combining dot, compared one by one")
   }
 
-  @Test
-  fun aDesignRanksByItsBestMatchingAudiencePriorityThenSize() {
+  test("a design ranks by its best matching audience priority then size") {
     val design =
       Design(
         "d", "c@1", "D",
@@ -59,3 +52,6 @@ class AudienceTest {
     assertTrue(AudienceRank(2, 3) > AudienceRank(2, 2))
   }
 }
+
+private val printer =
+  mapOf("device.integration" to "acme", "device.manufacturer" to "Acme Corp", "device.model" to "X1 Carbon")

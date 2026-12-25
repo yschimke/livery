@@ -1,5 +1,8 @@
 package ee.schimke.livery.capture.cmp
 
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testScope
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.compose.capture.RemoteDensityBehavior
 import ee.schimke.composeai.rccreation.compose.layout.RemoteColumn
 import ee.schimke.composeai.rccreation.compose.layout.RemoteImage
@@ -13,11 +16,9 @@ import ee.schimke.livery.protocol.ActionKinds
 import ee.schimke.livery.protocol.ContractDef
 import ee.schimke.livery.protocol.Surfaces
 import ee.schimke.livery.protocol.Target
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
-import kotlinx.coroutines.runBlocking
 
 private object TalkContract : ContractDef("demo/talk", major = 1) {
   val title = string("title", required = true, maxLength = 40)
@@ -34,10 +35,8 @@ private object OtherContract : ContractDef("demo/other", major = 1) {
 }
 
 /** A template written against a [ContractDef]'s handles reads and emits exactly what it names. */
-class TypedValuesTest {
-  private val inApp = Target(Surfaces.IN_APP, 7, listOf("androidx"))
-
-  @Test fun handlesNameTheValuesListsImagesAndActions() = runBlocking {
+val TypedValuesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = false)) {
+  test("handles name the values lists images and actions") {
     val t = LiveryCapture.capture(inApp, 300, 120, densityBehavior = RemoteDensityBehavior.Dp, fonts = listOf("Space Mono")) {
       val v = LiveryValues(TalkContract)
       RemoteColumn(RemoteModifier.clickable(v.action(TalkContract.open))) {
@@ -62,9 +61,11 @@ class TypedValuesTest {
     assertEquals(emptyList(), TemplateInspector.typeProblems(t.bytes, TalkContract.toContract()), "the publisher's type check passes")
   }
 
-  @Test fun aHandleOfAnotherContractFailsTheCapture() {
-    assertFailsWith<IllegalArgumentException> {
-      runBlocking { LiveryCapture.capture(inApp, 300, 120) { RemoteText(LiveryValues(TalkContract).string(OtherContract.name)) } }
-    }
+  test("a handle of another contract fails the capture") {
+        assertFailsWith<IllegalArgumentException> {
+    LiveryCapture.capture(inApp, 300, 120) { RemoteText(LiveryValues(TalkContract).string(OtherContract.name)) }
+      }
   }
 }
+
+private val inApp = Target(Surfaces.IN_APP, 7, listOf("androidx"))

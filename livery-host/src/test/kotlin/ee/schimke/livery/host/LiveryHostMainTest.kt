@@ -1,24 +1,21 @@
 package ee.schimke.livery.host
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.net.HttpURLConnection
 import java.net.URI
 import java.nio.file.Files
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlinx.coroutines.runBlocking
 
-class LiveryHostMainTest {
-
-  @Test
-  fun `fromEnvironment returns null when publications dir is unset`() {
+val LiveryHostMainTest by testSuite {
+  test("fromEnvironment returns null when publications dir is unset") {
     assertNull(ServeComponentPublications.fromEnvironment(emptyMap()))
   }
 
-  @Test
-  fun `fromEnvironment requires public origin when publications dir is set`() {
+  test("fromEnvironment requires public origin when publications dir is set") {
     assertFailsWith<IllegalArgumentException> {
       ServeComponentPublications.fromEnvironment(
         mapOf("SERVE_COMPONENT_PUBLICATIONS_DIR" to "/tmp/publications")
@@ -26,8 +23,7 @@ class LiveryHostMainTest {
     }
   }
 
-  @Test
-  fun `fromEnvironment parses configured environment variables`() {
+  test("fromEnvironment parses configured environment variables") {
     val parsed =
       ServeComponentPublications.fromEnvironment(
         mapOf(
@@ -40,8 +36,7 @@ class LiveryHostMainTest {
     assertNotNull(parsed)
   }
 
-  @Test
-  fun `standalone server serves healthz, readyz and publication routes`() {
+  test("standalone server serves healthz, readyz and publication routes") {
     val dir = Files.createTempDirectory("livery-host-test")
     val publications =
       ServeComponentPublications(
@@ -69,14 +64,14 @@ class LiveryHostMainTest {
       dir.toFile().deleteRecursively()
     }
   }
+}
 
-  private fun get(url: String): Pair<Int, String> {
-    val conn = URI(url).toURL().openConnection() as HttpURLConnection
-    conn.requestMethod = "GET"
-    val status = conn.responseCode
-    val stream = if (status < 400) conn.inputStream else conn.errorStream
-    val body = stream?.bufferedReader()?.readText().orEmpty()
-    conn.disconnect()
-    return status to body
-  }
+private fun get(url: String): Pair<Int, String> {
+  val conn = URI(url).toURL().openConnection() as HttpURLConnection
+  conn.requestMethod = "GET"
+  val status = conn.responseCode
+  val stream = if (status < 400) conn.inputStream else conn.errorStream
+  val body = stream?.bufferedReader()?.readText().orEmpty()
+  conn.disconnect()
+  return status to body
 }

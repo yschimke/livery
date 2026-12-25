@@ -1,8 +1,8 @@
 package ee.schimke.livery.gradle
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import java.nio.file.Files
-import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -14,42 +14,9 @@ import org.gradle.testkit.runner.TaskOutcome
  * livery-uibuilder-capture's entry point, with no capture code in the project, then built. The
  * design uses only the UI Builder frame's own layouts, so it needs no app catalog.
  */
-class UiBuilderCaptureTest {
-  private val captureClasspath = requireNotNull(System.getProperty("livery.uiBuilderCapture")) { "run through Gradle" }
-
-  private fun project(): File = Files.createTempDirectory("uid-capture").toFile().apply {
-    val src = File(this, "catalog")
-    File(src, "contracts").mkdirs()
-    File(src, "designs/panel").mkdirs()
-    File(src, "catalog.json").writeText("""{ "catalog": "demo", "channel": "main" }""")
-    File(src, "contracts/panel.json").writeText("""{ "id": "demo/panel", "major": 1, "minor": 0, "inputs": {} }""")
-    File(src, "designs/panel/design.json").writeText("""{ "id": "panel", "contract": "demo/panel@1", "title": "Panel" }""")
-    File(src, "designs/panel/in-app.uid").writeText(
-      """
-      { "schema": "compose-ui-builder-document/v1", "id": "panel", "revision": 7,
-        "environment": { "widthDp": 120, "heightDp": 60 },
-        "roots": ["root"],
-        "nodes": {
-          "root": { "id": "root", "componentId": "layout/column", "properties": {}, "modifiers": [ { "type": "fillMaxSize" } ], "slots": { "children": ["row"] } },
-          "row": { "id": "row", "componentId": "layout/row", "properties": {}, "modifiers": [], "slots": {} } } }
-      """.trimIndent()
-    )
-    File(this, "settings.gradle.kts").writeText("rootProject.name = \"app\"")
-    val classpath = captureClasspath.split(File.pathSeparator).joinToString(", ") { "\"${it.replace("\\", "/")}\"" }
-    File(this, "build.gradle.kts").writeText(
-      """
-      plugins { id("ee.schimke.composeai.livery.catalog") }
-      dependencies { "liveryUiBuilderCapture"(files($classpath)) }
-      livery {
-        source.set(layout.projectDirectory.dir("catalog"))
-        capture { uiBuilder() }
-      }
-      """.trimIndent()
-    )
-  }
-
+val UiBuilderCaptureTest by testSuite {
   /** A source tree another task writes: the capture depends on that task and reads the tree it wrote. */
-  @Test fun capturesATreeAnotherTaskGenerates() {
+  test("captures a tree another task generates") {
     val dir = project()
     File(dir, "catalog").renameTo(File(dir, "template"))
     File(dir, "build.gradle.kts").writeText(
@@ -68,7 +35,7 @@ class UiBuilderCaptureTest {
     assertTrue(File(dir, "build/livery/captured/designs/panel/in-app.rc").isFile)
   }
 
-  @Test fun capturesTheUidTemplatesAndBuildsThem() {
+  test("captures the uid templates and builds them") {
     val dir = project()
     val result = GradleRunner.create().withProjectDir(dir).withPluginClasspath()
       .withArguments("buildLiveryCatalog", "--configuration-cache", "--stacktrace").build()
@@ -82,4 +49,37 @@ class UiBuilderCaptureTest {
       .withArguments("buildLiveryCatalog", "--configuration-cache").build()
     assertEquals(TaskOutcome.UP_TO_DATE, again.task(":captureLiveryCatalog")?.outcome)
   }
+}
+
+private val captureClasspath by lazy { requireNotNull(System.getProperty("livery.uiBuilderCapture")) { "run through Gradle" } }
+
+private fun project(): File = Files.createTempDirectory("uid-capture").toFile().apply {
+  val src = File(this, "catalog")
+  File(src, "contracts").mkdirs()
+  File(src, "designs/panel").mkdirs()
+  File(src, "catalog.json").writeText("""{ "catalog": "demo", "channel": "main" }""")
+  File(src, "contracts/panel.json").writeText("""{ "id": "demo/panel", "major": 1, "minor": 0, "inputs": {} }""")
+  File(src, "designs/panel/design.json").writeText("""{ "id": "panel", "contract": "demo/panel@1", "title": "Panel" }""")
+  File(src, "designs/panel/in-app.uid").writeText(
+    """
+      { "schema": "compose-ui-builder-document/v1", "id": "panel", "revision": 7,
+        "environment": { "widthDp": 120, "heightDp": 60 },
+        "roots": ["root"],
+        "nodes": {
+          "root": { "id": "root", "componentId": "layout/column", "properties": {}, "modifiers": [ { "type": "fillMaxSize" } ], "slots": { "children": ["row"] } },
+          "row": { "id": "row", "componentId": "layout/row", "properties": {}, "modifiers": [], "slots": {} } } }
+      """.trimIndent()
+  )
+  File(this, "settings.gradle.kts").writeText("rootProject.name = \"app\"")
+  val classpath = captureClasspath.split(File.pathSeparator).joinToString(", ") { "\"${it.replace("\\", "/")}\"" }
+  File(this, "build.gradle.kts").writeText(
+    """
+      plugins { id("ee.schimke.composeai.livery.catalog") }
+      dependencies { "liveryUiBuilderCapture"(files($classpath)) }
+      livery {
+        source.set(layout.projectDirectory.dir("catalog"))
+        capture { uiBuilder() }
+      }
+      """.trimIndent()
+  )
 }

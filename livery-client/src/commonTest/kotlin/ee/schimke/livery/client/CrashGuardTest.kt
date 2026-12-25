@@ -1,13 +1,12 @@
 package ee.schimke.livery.client
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
-import kotlinx.coroutines.test.runTest
 
-class CrashGuardTest {
-  @Test fun aHashArmedWhenTheProcessEndedIsQuarantinedNextTime() = runTest {
+val CrashGuardTest by testSuite {
+  test("a hash armed when the process ended is quarantined next time") {
     val store = MemoryKeyValueStore()
     CrashGuard(store).arm("a")
     val next = CrashGuard(store)
@@ -16,7 +15,7 @@ class CrashGuardTest {
     assertTrue(CrashGuard(store).isQuarantined("a"))
   }
 
-  @Test fun aHashThatDrewIsNotQuarantined() = runTest {
+  test("a hash that drew is not quarantined") {
     val store = MemoryKeyValueStore()
     val guard = CrashGuard(store)
     guard.arm("a")
@@ -25,7 +24,7 @@ class CrashGuardTest {
     assertEquals(null, store.get(CrashGuard.DRAWING))
   }
 
-  @Test fun onlyTheFirstDrawOfAProcessIsArmed() = runTest {
+  test("only the first draw of a process is armed") {
     val store = MemoryKeyValueStore()
     val guard = CrashGuard(store)
     guard.arm("a")
@@ -34,7 +33,7 @@ class CrashGuardTest {
     assertFalse(CrashGuard(store).isQuarantined("a"))
   }
 
-  @Test fun theQuarantineReadInAProcessDoesNotGrowWithThatProcessesMarkers() = runTest {
+  test("the quarantine read in a process does not grow with that processes markers") {
     val store = MemoryKeyValueStore()
     val guard = CrashGuard(store)
     assertEquals(emptySet(), guard.quarantined())
@@ -43,20 +42,20 @@ class CrashGuardTest {
     assertFalse(guard.isQuarantined("b"))
   }
 
-  @Test fun theQuarantineIsBounded() = runTest {
+  test("the quarantine is bounded") {
     val store = MemoryKeyValueStore()
     repeat(5) { i -> CrashGuard(store, maxQuarantined = 3).also { it.arm("t$i") } }
     assertEquals(setOf("t2", "t3", "t4"), CrashGuard(store, maxQuarantined = 3).quarantined())
   }
 
-  @Test fun clearForgetsEveryHash() = runTest {
+  test("clear forgets every hash") {
     val store = MemoryKeyValueStore()
     CrashGuard(store).arm("a")
     CrashGuard(store).clear()
     assertFalse(CrashGuard(store).isQuarantined("a"))
   }
 
-  @Test fun anotherAppVersionStartsWithNoQuarantine() = runTest {
+  test("another app version starts with no quarantine") {
     val store = MemoryKeyValueStore()
     CrashGuard(store, appVersion = "41").arm("a")
     assertTrue(CrashGuard(store, appVersion = "41").isQuarantined("a"))
@@ -64,26 +63,26 @@ class CrashGuardTest {
     assertFalse(CrashGuard(store, appVersion = "42").isQuarantined("a"))
   }
 
-  @Test fun aCrashInTheNewVersionIsQuarantinedAgain() = runTest {
+  test("a crash in the new version is quarantined again") {
     val store = MemoryKeyValueStore()
     CrashGuard(store, appVersion = "41").arm("a")
     CrashGuard(store, appVersion = "42").arm("a")
     assertTrue(CrashGuard(store, appVersion = "42").isQuarantined("a"))
   }
 
-  @Test fun theSameVersionKeepsItsQuarantine() = runTest {
+  test("the same version keeps its quarantine") {
     val store = MemoryKeyValueStore()
     CrashGuard(store, appVersion = "41").arm("a")
     repeat(3) { assertTrue(CrashGuard(store, appVersion = "41").isQuarantined("a")) }
   }
 
-  @Test fun noVersionKeepsTheQuarantineAcrossVersions() = runTest {
+  test("no version keeps the quarantine across versions") {
     val store = MemoryKeyValueStore()
     CrashGuard(store, appVersion = "41").arm("a")
     assertTrue(CrashGuard(store).isQuarantined("a"))
   }
 
-  @Test fun onlyADrawnHashNeedsNoClaim() = runTest {
+  test("only a drawn hash needs no claim") {
     val guard = CrashGuard(MemoryKeyValueStore())
     assertFalse(guard.hasDrawn("a"))
     guard.arm("a")
@@ -92,14 +91,14 @@ class CrashGuardTest {
     assertTrue(guard.hasDrawn("a"))
   }
 
-  @Test fun joiningTakesAClaimOnlyOnAnArmedHash() = runTest {
+  test("joining takes a claim only on an armed hash") {
     val guard = CrashGuard(MemoryKeyValueStore())
     assertFalse(guard.tryJoin("a"), "no card holds a claim to join")
     guard.arm("a")
     assertTrue(guard.tryJoin("a"))
   }
 
-  @Test fun aJoinedClaimKeepsTheMarkerAfterTheFirstCardLeaves() = runTest {
+  test("a joined claim keeps the marker after the first card leaves") {
     val store = MemoryKeyValueStore()
     val guard = CrashGuard(store)
     guard.arm("a")
@@ -109,7 +108,7 @@ class CrashGuardTest {
     assertTrue(CrashGuard(store).isQuarantined("a"))
   }
 
-  @Test fun aReleasedClaimIsNotQuarantined() = runTest {
+  test("a released claim is not quarantined") {
     val store = MemoryKeyValueStore()
     val guard = CrashGuard(store)
     assertTrue(guard.arm("a"))
@@ -118,7 +117,7 @@ class CrashGuardTest {
     assertFalse(CrashGuard(store).isQuarantined("a"))
   }
 
-  @Test fun aHashStaysArmedWhileAnyClaimOnItHolds() = runTest {
+  test("a hash stays armed while any claim on it holds") {
     val store = MemoryKeyValueStore()
     val guard = CrashGuard(store)
     // Two slots about to draw the same template; one leaves before its card draws.
@@ -128,7 +127,7 @@ class CrashGuardTest {
     assertTrue(CrashGuard(store).isQuarantined("a"), "the other card was still about to draw")
   }
 
-  @Test fun aHashThatDrewHasNoClaimToRelease() = runTest {
+  test("a hash that drew has no claim to release") {
     val store = MemoryKeyValueStore()
     val guard = CrashGuard(store)
     guard.arm("a")

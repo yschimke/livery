@@ -1,5 +1,8 @@
 package ee.schimke.livery.review
 
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testScope
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.livery.publisher.compareTrees
 import ee.schimke.livery.publisher.CompatibilityCheck
 import ee.schimke.livery.render.CatalogPreviews
@@ -11,18 +14,14 @@ import ee.schimke.livery.render.check.TemplateChecks
 import ee.schimke.livery.render.check.TextFit
 import java.io.File
 import java.nio.file.Files
-import kotlin.test.Test
 import kotlinx.serialization.json.Json
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 
-class ReviewPreviewsTest {
-  private val sample = File(requireNotNull(System.getProperty("livery.samples")) { "run through Gradle: gradle/sample-catalogs.gradle.kts" }).canonicalFile
-  private fun temp(name: String) = Files.createTempDirectory(name).toFile()
-  private val keep = System.getProperty("livery.render.out")?.let(::File)
-
-  @Test fun themeChangeRendersBothPalettes() {
+val ReviewPreviewsTest by testSuite(testConfig = TestConfig.testScope(isEnabled = true, timeout = 10.minutes)) {
+  test("theme change renders both palettes") {
     val tree = temp("theme").also { sample.copyRecursively(it) }
     val file = File(tree, "themes/dusk.json")
     file.writeText(file.readText().replace("4291869951", "4278190080"))
@@ -34,11 +33,11 @@ class ReviewPreviewsTest {
     assertTrue((0 until image.height).any { image.getRGB(300, it) != image.getRGB(496, it) })
   }
 
-  @Test fun aChangedDesignIsDrawnBeforeAndAfterWithEachExample() {
+  test("a changed design is drawn before and after with each example") {
     val tree = temp("tree").also { sample.copyRecursively(it) }
     // tile-default's in-app document is replaced by another build of it (the sample's other
     // templates are placeholders, which aren't drawn).
-    javaClass.getResourceAsStream("/demo-tile.rc")!!.use { File(tree, "designs/tile-default/in-app.rc").writeBytes(it.readBytes()) }
+    object {}.javaClass.getResourceAsStream("/demo-tile.rc")!!.use { File(tree, "designs/tile-default/in-app.rc").writeBytes(it.readBytes()) }
     val out = keep?.resolve("changed") ?: temp("previews")
     val c = CompatibilityCheck.compareTrees(tree, sample, "main")
     val previews = ReviewPreviews(out, imageBase = "https://example.test/").render(c)
@@ -63,10 +62,10 @@ class ReviewPreviewsTest {
     assertTrue("<img src=\"https://example.test/tile-default.on." in md, md)
   }
 
-  @Test fun aDesignThatNamesItsExamplesIsDrawnWithThose() {
+  test("a design that names its examples is drawn with those") {
     // Only the design's list changes: its documents are the sample's, and it is drawn all the same.
     val base = temp("base").also { sample.copyRecursively(it) }
-    javaClass.getResourceAsStream("/demo-tile.rc")!!.use { File(base, "designs/tile-default/in-app.rc").writeBytes(it.readBytes()) }
+    object {}.javaClass.getResourceAsStream("/demo-tile.rc")!!.use { File(base, "designs/tile-default/in-app.rc").writeBytes(it.readBytes()) }
     val tree = temp("tree").also { base.copyRecursively(it) }
     val design = File(tree, "designs/tile-default/design.json")
     design.writeText(design.readText().trimEnd().removeSuffix("}").trimEnd() + ",\n  \"examples\": [\"off\", \"missing\"]\n}\n")
@@ -74,7 +73,7 @@ class ReviewPreviewsTest {
     assertEquals(listOf("off"), ReviewPreviews(temp("previews")).render(c).single().shots.map { it.example })
   }
 
-  @Test fun theLongExampleIsAlwaysChosen() {
+  test("the long example is always chosen") {
     val examples = linkedMapOf("default" to 0, "a" to 1, "b" to 2, "c" to 3, "long" to 4)
     assertEquals(listOf("default", "a", "b", "c", "long"), ReviewPreviews.chooseExamples(examples, emptyList(), 4).map { it.key })
     assertEquals(listOf("c", "long"), ReviewPreviews.chooseExamples(examples, listOf("c", "nope"), 4).map { it.key })
@@ -87,7 +86,7 @@ class ReviewPreviewsTest {
     assertEquals(listOf("default", "default@ja", "default@fr", "long", "long@ar"), ReviewPreviews.chooseExamples(translated, emptyList(), 4, locales = true).map { it.key })
   }
 
-  @Test fun aNewCatalogIsDrawnAfterOnly() {
+  test("a new catalog is drawn after only") {
     val out = keep?.resolve("added") ?: temp("previews")
     val c = CompatibilityCheck.compareTrees(sample, temp("empty"), "nothing")
     val previews = ReviewPreviews(out).render(c)
@@ -103,13 +102,13 @@ class ReviewPreviewsTest {
     assertTrue(previews.filter { it.design !in real }.all { it.failure == "no template is a Remote Compose document" }, previews.toString())
   }
 
-  @Test fun namesNeverCollide() {
+  test("names never collide") {
     val c = CompatibilityCheck.compareTrees(sample, temp("empty"), "nothing")
     val files = ReviewPreviews(temp("previews")).render(c).flatMap { p -> p.shots.mapNotNull { it.after } }
     assertEquals(files.size, files.toSet().size)
   }
 
-  @Test fun aRemovedSizeIsDrawnFromTheOldTree() {
+  test("a removed size is drawn from the old tree") {
     // Only the old tree has a template covering the size asked for: its before is still drawn.
     val tree = temp("tree").also { sample.copyRecursively(it) }
     val old = temp("old").also { sample.copyRecursively(it) }
@@ -125,7 +124,7 @@ class ReviewPreviewsTest {
     assertTrue(tile.shots.all { it.before != null && it.after == null }, tile.toString())
   }
 
-  @Test fun aTemplateWithOnlyAMaximumIsDrawnWithinIt() {
+  test("a template with only a maximum is drawn within it") {
     val tree = temp("tree").also { sample.copyRecursively(it) }
     File(tree, "designs/tile-default/in-app.json").let { f ->
       f.writeText(f.readText().replace("\"profiles\": [\"androidx\"]", "\"profiles\": [\"androidx\"], \"size\": { \"maxWidthDp\": 180, \"maxHeightDp\": 90 }"))
@@ -138,7 +137,7 @@ class ReviewPreviewsTest {
     assertEquals(CatalogPreviews.drawSize(c.after!!.files.getValue("blobs/${t.sha256}.rc").toByteArray(), t.target), tile.widthDp to tile.heightDp)
   }
 
-  @Test fun aTemplateWithOnlyAMinimumWidthIsDrawnAsTallAsItWasMade() {
+  test("a template with only a minimum width is drawn as tall as it was made") {
     // A target that says nothing about height: drawn at the document's own size, not cut at a default.
     val tree = temp("tree").also { sample.copyRecursively(it) }
     File(tree, "designs/tile-default/in-app.json").let { f ->
@@ -151,7 +150,7 @@ class ReviewPreviewsTest {
     assertEquals(authored, tile.widthDp to tile.heightDp)
   }
 
-  @Test fun aTargetNoPreviewCanDrawIsReportedNotThrown() {
+  test("a target no preview can draw is reported not thrown") {
     // A minimum above the largest preview size: that design says why it wasn't drawn, the rest go on.
     val tree = temp("tree").also { sample.copyRecursively(it) }
     File(tree, "designs/tile-default/in-app.json").let { f ->
@@ -161,7 +160,7 @@ class ReviewPreviewsTest {
     assertEquals("size out of range", tile.failure, tile.toString())
   }
 
-  @Test fun eachSideBindsWithItsOwnContract() {
+  test("each side binds with its own contract") {
     // The template is unchanged, a contract default isn't: the before is drawn with the old one.
     val tree = temp("tree").also { sample.copyRecursively(it) }
     File(tree, "designs/tile-default/launcher.rc").writeText("changed placeholder")
@@ -174,14 +173,14 @@ class ReviewPreviewsTest {
     assertTrue(tile.shots.all { it.before!!.endsWith(".before.png") }, "drawn on its own, not reused: $tile")
   }
 
-  @Test fun theSameTemplateAndContractDrawOnce() {
+  test("the same template and contract draw once") {
     val tree = temp("tree").also { sample.copyRecursively(it) }
     File(tree, "designs/tile-default/launcher.rc").writeText("changed placeholder")
     val tile = ReviewPreviews(temp("previews")).render(CompatibilityCheck.compareTrees(tree, sample, "main")).single { it.design == "tile-default" }
     assertTrue(tile.shots.all { it.before == it.after && it.unchanged }, tile.toString())
   }
 
-  @Test fun aTemplateThatDropsAFontIsDrawnOnBothSides() {
+  test("a template that drops a font is drawn on both sides") {
     // The document and contract are the same; the old template also had a bundled font.
     val tree = temp("tree").also { sample.copyRecursively(it) }
     File(tree, "designs/tile-default/launcher.rc").writeText("changed placeholder")
@@ -195,7 +194,7 @@ class ReviewPreviewsTest {
     assertTrue(tile.shots.all { it.before!!.endsWith(".before.png") }, "not reused: $tile")
   }
 
-  @Test fun aContractChangeAloneIsDrawn() {
+  test("a contract change alone is drawn") {
     // No template changed; a default did, so tile-default draws differently.
     val tree = temp("tree").also { sample.copyRecursively(it) }
     File(tree, "contracts/status-tile.json").let { f ->
@@ -207,18 +206,7 @@ class ReviewPreviewsTest {
     assertTrue(tile.shots.all { it.before!!.endsWith(".before.png") }, tile.toString())
   }
 
-  /** The samples, tile-default with a second in-app template that only apps with the experimental profile are given. */
-  private fun withRicherTile(edit: (File) -> Unit = {}): File = temp("richer").also { tree ->
-    sample.copyRecursively(tree)
-    val design = File(tree, "designs/tile-default")
-    javaClass.getResourceAsStream("/demo-tile.rc")!!.use { File(design, "in-app-rich.rc").writeBytes(it.readBytes()) }
-    File(design, "in-app-rich.json").writeText(
-      File(design, "in-app.json").readText().replace("\"profiles\": [\"androidx\"]", "\"profiles\": [\"androidx\", \"experimental\"], \"size\": { \"minWidthDp\": 1 }"),
-    )
-    edit(design)
-  }
-
-  @Test fun olderAppsAreDrawnOnceUnderTheNewest() {
+  test("older apps are drawn once under the newest") {
     val c = CompatibilityCheck.compareTrees(withRicherTile(), sample, "main")
     val out = keep?.resolve("older") ?: temp("previews")
     val tile = ReviewPreviews(out).render(c).single { it.design == "tile-default" }
@@ -239,7 +227,7 @@ class ReviewPreviewsTest {
     assertTrue("| unchanged" !in md, md)
   }
 
-  @Test fun anOlderTemplateTheChangeTouchesIsDrawnBeforeAndAfter() {
+  test("an older template the change touches is drawn before and after") {
     val base = withRicherTile()
     val tree = withRicherTile { File(it, "in-app-rich.rc").copyTo(File(it, "in-app.rc"), overwrite = true) }
     val tile = ReviewPreviews(temp("previews")).render(CompatibilityCheck.compareTrees(tree, base, "main")).single { it.design == "tile-default" }
@@ -251,7 +239,7 @@ class ReviewPreviewsTest {
     assertTrue(md.lines().any { it.startsWith("| after<br>older apps (without experimental) | <img") && it.endsWith(" |  |  |") }, md)
   }
 
-  @Test fun anOlderTemplateChangedFromTheSameBeforeHasOnlyAnAfter() {
+  test("an older template changed from the same before has only an after") {
     // Both kinds of app had the sample's template: one before is enough for the two.
     val tree = withRicherTile { File(it, "in-app-rich.rc").copyTo(File(it, "in-app.rc"), overwrite = true) }
     val c = CompatibilityCheck.compareTrees(tree, sample, "main")
@@ -262,7 +250,7 @@ class ReviewPreviewsTest {
     assertTrue("| after<br>older apps (without experimental) | <img" in md && "still in older apps" !in md, md)
   }
 
-  @Test fun anOlderAppMovedToAnotherTemplateIsComparedWithTheOneItHad() {
+  test("an older app moved to another template is compared with the one it had") {
     // The richer template starts to read an input of a newer minor: an app of the older minor that
     // played it now gets the plain one, which didn't change itself.
     val byLevel = { d: File ->
@@ -285,7 +273,7 @@ class ReviewPreviewsTest {
     assertEquals("minor 1, level 7" to "minor 0, level 7", tile.needs to older.needs)
   }
 
-  @Test fun anAppMovedUpToTheNewestTemplateShowsWhatItHad() {
+  test("an app moved up to the newest template shows what it had") {
     // The richer template stops asking for a profile, its document the same: the apps without it had the plain one.
     val base = withRicherTile { d -> File(d, "in-app.json").let { it.writeText(it.readText().replace("\"rcApiLevel\": 7", "\"rcApiLevel\": 6")) } }
     val tree = temp("relaxed").also { base.copyRecursively(it) }
@@ -303,7 +291,7 @@ class ReviewPreviewsTest {
     assertTrue(tile.older.single { it.before == null }.unchanged, tile.toString())
   }
 
-  @Test fun anAppWithSomeOfTheProfilesIsAnAppToo() {
+  test("an app with some of the profiles is an app too") {
     // Three templates, each for a profile of its own and a tighter size than the last. The second
     // comes to need a newer minor: only an older app with the first two profiles moves, to the first.
     fun tree(second: String) = withRicherTile { d ->
@@ -326,14 +314,14 @@ class ReviewPreviewsTest {
     assertEquals("minor 0, a, b", moved.needs, tile.toString())
   }
 
-  @Test fun aTemplateNoAppIsGivenIsNoOlderVersion() {
+  test("a template no app is given is no older version") {
     // The same target twice over, one with a tighter size: every app that plays the other is given it.
     val tree = withRicherTile { d -> File(d, "in-app-rich.json").let { it.writeText(it.readText().replace(", \"experimental\"", "")) } }
     val tile = ReviewPreviews(temp("previews")).render(CompatibilityCheck.compareTrees(tree, sample, "main")).single { it.design == "tile-default" }
     assertTrue(tile.older.isEmpty() && tile.needs == null, tile.toString())
   }
 
-  @Test fun aDesignOnlyItsContractTouchedIsNamedNotShown() {
+  test("a design only its contract touched is named not shown") {
     val tree = temp("tree").also { sample.copyRecursively(it) }
     File(tree, "contracts/status-tile.json").let { f ->
       f.writeText(f.readText().replaceFirst("\"available\": {", "\"extra\": { \"type\": \"bool\", \"default\": false }, \"available\": {"))
@@ -345,7 +333,7 @@ class ReviewPreviewsTest {
     assertTrue("_Drawn and the same as before: " in md && "`tile-default`" in md && "<img" !in md, md)
   }
 
-  @Test fun keptPreviewDataIsDrawnToo() {
+  test("kept preview data is drawn too") {
     val tree = temp("tree").also { sample.copyRecursively(it) }
     File(tree, "designs/tile-default/launcher.rc").writeText("changed placeholder")
     File(tree, "contracts/examples/status-tile").mkdirs()
@@ -356,15 +344,8 @@ class ReviewPreviewsTest {
     assertNull(tile.failure)
   }
 
-  /** A check of the test's own: every text it is given, as a warning. */
-  private object EveryText : TemplateCheck {
-    override val id = "every-text"
-    override val summary = "every text, for the test"
-    override fun check(played: PlayedTemplate) = played.texts.map { Finding(id, Severity.Warning, "\"${it.text!!.text}\"", it) }
-  }
-
   /** Checks run on what each changed design draws, with each example: here, all of it is new. */
-  @Test fun checksReportWhatAChangedDesignDraws() {
+  test("checks report what a changed design draws") {
     val reviewer = ReviewPreviews(temp("previews"), checks = listOf(EveryText))
     reviewer.render(CompatibilityCheck.compareTrees(sample, temp("empty"), "nothing"))
     val poll = reviewer.findings.filter { it.design == "poll-card" && it.example == "open" }.map { it.finding.message }
@@ -379,7 +360,7 @@ class ReviewPreviewsTest {
   }
 
   /** A design that drew the same before the change is marked, so a reviewer sees what is new. */
-  @Test fun aFindingTheDesignHadBeforeIsMarked() {
+  test("a finding the design had before is marked") {
     val tree = temp("tree").also { sample.copyRecursively(it) }
     File(tree, "contracts/status-tile.json").let { f ->
       f.writeText(f.readText().replace("\"available\": { \"type\": \"bool\", \"default\": true }", "\"available\": { \"type\": \"bool\", \"default\": false }"))
@@ -391,18 +372,11 @@ class ReviewPreviewsTest {
     assertTrue("(before too)" in ReviewReport(listOf(EveryText), reviewer.findings).matrix())
   }
 
-  /** The height a design is checked at, for the test. */
-  private object CheckedHeight : TemplateCheck {
-    override val id = "checked-height"
-    override val summary = "the height checked at, for the test"
-    override fun check(played: PlayedTemplate) = listOf(Finding(id, Severity.Warning, "${played.heightDp} dp", null))
-  }
-
   /**
    * A target given a maximum height draws the same picture, but is checked at its drawn height
    * rather than with room to grow: what that finds is new, not there before.
    */
-  @Test fun aTargetChangeIsCheckedOnEachSide() {
+  test("a target change is checked on each side") {
     val tree = temp("tree").also { sample.copyRecursively(it) }
     File(tree, "designs/tile-default/in-app.json").let { f ->
       f.writeText(f.readText().replace("\"profiles\": [\"androidx\"] }", "\"profiles\": [\"androidx\"], \"size\": { \"maxHeightDp\": 1000 } }"))
@@ -414,38 +388,14 @@ class ReviewPreviewsTest {
   }
 
   /** The sample catalog's real designs fit, with every example, given the room a slot gives them. */
-  @Test fun theSamplesTextFits() {
+  test("the samples text fits") {
     val reviewer = ReviewPreviews(temp("previews"), checks = listOf(TextFit))
     reviewer.render(CompatibilityCheck.compareTrees(sample, temp("empty"), "nothing"))
     assertEquals(emptyList(), reviewer.findings)
   }
 
-  private val wear = File(sample.parentFile, "wear")
-
-  /** The wear samples with `rows`' Large template replaced by [design]'s: a change that breaks it. */
-  private fun wearWith(design: String): File = temp("wear").also { tree ->
-    wear.copyRecursively(tree)
-    File(wear, "designs/$design/wear-large.rc").copyTo(File(tree, "designs/rows/wear-large.rc"), overwrite = true)
-  }
-
-  /** The wear samples cut to the `rows` design, its Large template [design]'s: one design to draw, for a test that draws it often. */
-  private fun justRows(design: String = "rows"): File = wearWith(design).also { tree ->
-    File(tree, "designs").listFiles()!!.filter { it.name != "rows" }.forEach { it.deleteRecursively() }
-  }
-
-  /** [tree] with its design naming one example: a change that draws the same, and breaks nothing. */
-  private fun retouched(tree: File): File = temp("retouched").also { copy ->
-    tree.copyRecursively(copy)
-    File(copy, "designs/rows/design.json").let { f -> f.writeText(f.readText().replaceFirst("{", "{ \"examples\": [\"default\"],")) }
-  }
-
-  private fun wearReview(after: File, before: File = wear) = ReviewPreviews(temp("previews"), checks = TemplateChecks.all)
-    .also { it.render(CompatibilityCheck.compareTrees(after, before, "main")) }
-
-  private fun ReviewPreviews.errors() = findings.filter { it.finding.severity == Severity.Error }
-
   /** A Wear widget that breaks only in some watches' containers is found there, though its own picture is fine. */
-  @Test fun aWearWidgetIsCheckedInEveryContainer() {
+  test("a wear widget is checked in every container") {
     val clipped = wearReview(wearWith("rows-clipped"))
     assertEquals(emptyList(), clipped.unchecked)
     val label = clipped.errors().filter { it.example == "default" && it.case.fontScale == 1f }
@@ -460,7 +410,7 @@ class ReviewPreviewsTest {
   }
 
   /** A title cut to "…" is a warning, and one the design had before is marked. */
-  @Test fun theSoundWearWidgetOnlyWarns() {
+  test("the sound wear widget only warns") {
     val fixed = wearReview(wear, before = wearWith("rows-clipped"))
     assertEquals(emptyList(), fixed.errors().filter { it.status != FindingStatus.Resolved })
     val titles = fixed.findings.filter { it.example == "long" && it.status != FindingStatus.Resolved }
@@ -468,7 +418,7 @@ class ReviewPreviewsTest {
   }
 
   /** The same break on both sides isn't this change's doing. */
-  @Test fun anErrorAContainerHadBeforeIsMarked() {
+  test("an error a container had before is marked") {
     val broken = wearWith("rows-edge")
     val touched = temp("touched").also { broken.copyRecursively(it) }
     File(touched, "contracts/rows.json").let { it.writeText(it.readText().replace("Second", "Next")) }
@@ -477,7 +427,7 @@ class ReviewPreviewsTest {
   }
 
   /** A case that can't be drawn is said, not taken for one with nothing wrong. */
-  @Test fun aCaseThatCannotBeCheckedIsReported() {
+  test("a case that cannot be checked is reported") {
     val failing = object : TemplateCheck {
       override val id = "failing"
       override val summary = "fails in one container, for the test"
@@ -491,15 +441,8 @@ class ReviewPreviewsTest {
     assertTrue("- `rows` default, after the change (rectangle, rectangle at 130% text): IllegalStateException: no luck" in md, md)
   }
 
-  /** A check that throws on what [fails] picks, as a document a player can't draw would. */
-  private class Throwing(val fails: (PlayedTemplate) -> Boolean) : TemplateCheck {
-    override val id = "throwing"
-    override val summary = "fails, for the test"
-    override fun check(played: PlayedTemplate): List<Finding> = if (fails(played)) error("no luck") else emptyList()
-  }
-
   /** A case only the change breaks is an error of its own; one the base couldn't draw either isn't. */
-  @Test fun aCaseThatStopsDrawingIsANewError() {
+  test("a case that stops drawing is a new error") {
     fun review(after: File, before: File, fails: (PlayedTemplate) -> Boolean) = ReviewPreviews(temp("previews"), checks = listOf(Throwing(fails)))
       .also { it.render(CompatibilityCheck.compareTrees(after, before, "main")) }.unchecked.filter { it.design == "rows" && it.case.frame == "galaxy" }
     val clipped = { p: PlayedTemplate -> TextFit.check(p).any { it.severity == Severity.Error } }
@@ -517,7 +460,7 @@ class ReviewPreviewsTest {
   }
 
   /** A template replaced with bytes that are no document draws nothing to compare: that is an error too. */
-  @Test fun aTemplateThatNoLongerDecodesIsANewError() {
+  test("a template that no longer decodes is a new error") {
     val sound = justRows()
     val broken = temp("undecodable").also { sound.copyRecursively(it) }
     File(broken, "designs/rows/wear-small.rc").writeText("not a document")
@@ -530,7 +473,7 @@ class ReviewPreviewsTest {
   }
 
   /** A mended template has a base, which couldn't be drawn: what is wrong with it now may not be new. */
-  @Test fun whatAMendedTemplateHasIsUnbaselined() {
+  test("what a mended template has is unbaselined") {
     val broken = justRows().also { File(it, "designs/rows/wear-large.rc").writeText("not a document") }
     val mended = wearReview(justRows("rows-edge"), broken)
     assertTrue(mended.errors().isNotEmpty() && mended.errors().all { it.status == FindingStatus.Unbaselined }, mended.errors().toString())
@@ -538,7 +481,7 @@ class ReviewPreviewsTest {
   }
 
   /** Two templates for one kind of container, told apart only by their size range, keep their own cases and pictures. */
-  @Test fun eachTemplatesEvidenceIsItsOwn() {
+  test("each templates evidence is its own") {
     val tree = justRows("rows-edge")
     val design = File(tree, "designs/rows")
     val sidecar = File(design, "wear-large.json").readText()
@@ -554,7 +497,7 @@ class ReviewPreviewsTest {
   }
 
   /** An error the change mends is said as resolved, and fails nothing. */
-  @Test fun aMendedErrorIsResolved() {
+  test("a mended error is resolved") {
     val fixed = wearReview(justRows(), before = justRows("rows-edge"))
     assertTrue(fixed.errors().isNotEmpty() && fixed.errors().all { it.status == FindingStatus.Resolved }, fixed.errors().toString())
     val report = ReviewReport(TemplateChecks.all, fixed.findings, fixed.unchecked, failOnNewErrors = true)
@@ -566,22 +509,8 @@ class ReviewPreviewsTest {
     assertEquals(1, report.markdown().lines().count { it.startsWith("| `rows` |") }, report.markdown())
   }
 
-  /** `livery review` on the wear samples: its exit code and what it leaves beside its pictures. */
-  private fun command(after: File, before: File, vararg more: String): Pair<Int, File> {
-    val out = temp("previews")
-    val said = System.out
-    try {
-      System.setOut(java.io.PrintStream(java.io.ByteArrayOutputStream()))
-      return ReviewCommand().run(listOf(after.path, "--against", before.path, "--previews", out.path, *more), emptyMap()) to out
-    } finally {
-      System.setOut(said)
-    }
-  }
-
-  private fun File.findings() = Json.decodeFromString(ReviewFindings.serializer(), resolve(ReviewReport.FINDINGS).readText())
-
   /** Only an error the base didn't have fails, only when asked to, and its evidence is there either way. */
-  @Test fun onlyNewErrorsFailTheReview() {
+  test("only new errors fail the review") {
     val broken = justRows("rows-edge")
     val wear = justRows()
     val gate = arrayOf("--check", "all", "--fail-on", "new-errors")
@@ -611,22 +540,22 @@ class ReviewPreviewsTest {
     assertEquals(64, command(broken, wear, "--check", "all", "--fail-on").first, "a policy left out")
   }
 
-  @Test fun noChecksNoFindings() {
+  test("no checks no findings") {
     val reviewer = ReviewPreviews(temp("previews"))
     reviewer.render(CompatibilityCheck.compareTrees(sample, temp("empty"), "nothing"))
     assertEquals(emptyList(), reviewer.findings)
     assertEquals("\n**Checks** (`text-fit`): nothing found in the changed designs.\n", ReviewReport(listOf(TextFit), emptyList()).markdown())
   }
 
-  @Test fun anUnchangedTreeDrawsNothing() {
+  test("an unchanged tree draws nothing") {
     val copy = temp("copy").also { sample.copyRecursively(it) }
     assertEquals(emptyList(), ReviewPreviews(temp("previews")).render(CompatibilityCheck.compareTrees(sample, copy)))
   }
 
-  @Test fun aNewSeasonalVariantDiffsAgainstItsBaseAndShowsAvailability() {
+  test("a new seasonal variant diffs against its base and shows availability") {
     val tree = temp("tree").also { sample.copyRecursively(it) }
     val winterDir = File(tree, "designs/tile-winter").apply { mkdirs() }
-    javaClass.getResourceAsStream("/demo-tile.rc")!!.use { File(winterDir, "in-app.rc").writeBytes(it.readBytes()) }
+    object {}.javaClass.getResourceAsStream("/demo-tile.rc")!!.use { File(winterDir, "in-app.rc").writeBytes(it.readBytes()) }
     File(tree, "designs/tile-default/in-app.json").copyTo(File(winterDir, "in-app.json"))
     File(winterDir, "design.json").writeText(
       """
@@ -666,9 +595,9 @@ class ReviewPreviewsTest {
     assertTrue("partial (season winter_2026: 2026-12-01..2027-01-07)" in md, md)
   }
 
-  @Test fun animateModeAlwaysCapturesLoopingGifForPrimaryExample() {
+  test("animate mode always captures looping gif for primary example") {
     val tree = temp("tree").also { sample.copyRecursively(it) }
-    javaClass.getResourceAsStream("/demo-tile.rc")!!.use { File(tree, "designs/tile-default/in-app.rc").writeBytes(it.readBytes()) }
+    object {}.javaClass.getResourceAsStream("/demo-tile.rc")!!.use { File(tree, "designs/tile-default/in-app.rc").writeBytes(it.readBytes()) }
     val out = temp("previews")
     val c = CompatibilityCheck.compareTrees(tree, sample, "main")
     val previews = ReviewPreviews(
@@ -687,3 +616,79 @@ class ReviewPreviewsTest {
     assertTrue("**Animated** (`on`): <img src=\"https://example.test/tile-default.on." in md, md)
   }
 }
+
+/** A check of the test's own: every text it is given, as a warning. */
+private object EveryText : TemplateCheck {
+  override val id = "every-text"
+  override val summary = "every text, for the test"
+  override fun check(played: PlayedTemplate) = played.texts.map { Finding(id, Severity.Warning, "\"${it.text!!.text}\"", it) }
+}
+
+/** The height a design is checked at, for the test. */
+private object CheckedHeight : TemplateCheck {
+  override val id = "checked-height"
+  override val summary = "the height checked at, for the test"
+  override fun check(played: PlayedTemplate) = listOf(Finding(id, Severity.Warning, "${played.heightDp} dp", null))
+}
+
+/** A check that throws on what [fails] picks, as a document a player can't draw would. */
+private class Throwing(val fails: (PlayedTemplate) -> Boolean) : TemplateCheck {
+  override val id = "throwing"
+  override val summary = "fails, for the test"
+  override fun check(played: PlayedTemplate): List<Finding> = if (fails(played)) error("no luck") else emptyList()
+}
+
+private val sample by lazy { File(requireNotNull(System.getProperty("livery.samples")) { "run through Gradle: gradle/sample-catalogs.gradle.kts" }).canonicalFile }
+
+private fun temp(name: String) = Files.createTempDirectory(name).toFile()
+
+private val keep by lazy { System.getProperty("livery.render.out")?.let(::File) }
+
+/** The samples, tile-default with a second in-app template that only apps with the experimental profile are given. */
+private fun withRicherTile(edit: (File) -> Unit = {}): File = temp("richer").also { tree ->
+  sample.copyRecursively(tree)
+  val design = File(tree, "designs/tile-default")
+  object {}.javaClass.getResourceAsStream("/demo-tile.rc")!!.use { File(design, "in-app-rich.rc").writeBytes(it.readBytes()) }
+  File(design, "in-app-rich.json").writeText(
+    File(design, "in-app.json").readText().replace("\"profiles\": [\"androidx\"]", "\"profiles\": [\"androidx\", \"experimental\"], \"size\": { \"minWidthDp\": 1 }"),
+  )
+  edit(design)
+}
+
+private val wear = File(sample.parentFile, "wear")
+
+/** The wear samples with `rows`' Large template replaced by [design]'s: a change that breaks it. */
+private fun wearWith(design: String): File = temp("wear").also { tree ->
+  wear.copyRecursively(tree)
+  File(wear, "designs/$design/wear-large.rc").copyTo(File(tree, "designs/rows/wear-large.rc"), overwrite = true)
+}
+
+/** The wear samples cut to the `rows` design, its Large template [design]'s: one design to draw, for a test that draws it often. */
+private fun justRows(design: String = "rows"): File = wearWith(design).also { tree ->
+  File(tree, "designs").listFiles()!!.filter { it.name != "rows" }.forEach { it.deleteRecursively() }
+}
+
+/** [tree] with its design naming one example: a change that draws the same, and breaks nothing. */
+private fun retouched(tree: File): File = temp("retouched").also { copy ->
+  tree.copyRecursively(copy)
+  File(copy, "designs/rows/design.json").let { f -> f.writeText(f.readText().replaceFirst("{", "{ \"examples\": [\"default\"],")) }
+}
+
+private fun wearReview(after: File, before: File = wear) = ReviewPreviews(temp("previews"), checks = TemplateChecks.all)
+  .also { it.render(CompatibilityCheck.compareTrees(after, before, "main")) }
+
+private fun ReviewPreviews.errors() = findings.filter { it.finding.severity == Severity.Error }
+
+/** `livery review` on the wear samples: its exit code and what it leaves beside its pictures. */
+private fun command(after: File, before: File, vararg more: String): Pair<Int, File> {
+  val out = temp("previews")
+  val said = System.out
+  try {
+    System.setOut(java.io.PrintStream(java.io.ByteArrayOutputStream()))
+    return ReviewCommand().run(listOf(after.path, "--against", before.path, "--previews", out.path, *more), emptyMap()) to out
+  } finally {
+    System.setOut(said)
+  }
+}
+
+private fun File.findings() = Json.decodeFromString(ReviewFindings.serializer(), resolve(ReviewReport.FINDINGS).readText())

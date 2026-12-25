@@ -1,5 +1,6 @@
 package ee.schimke.livery.projection
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.livery.protocol.Contract
 import ee.schimke.livery.protocol.InputSpec
 import ee.schimke.livery.protocol.ListSpec
@@ -7,7 +8,6 @@ import ee.schimke.livery.protocol.Manifest
 import ee.schimke.livery.protocol.NamedValue
 import ee.schimke.livery.protocol.Projection
 import ee.schimke.livery.protocol.ValueType
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -16,65 +16,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 
 /** A record an app has never heard of, drawn through a contract it has. */
-class ProjectorTest {
-  private val card = Contract(
-    id = "social/record",
-    major = 1,
-    inputs = mapOf(
-      "title" to InputSpec(ValueType.String, required = true, maxLength = 40),
-      "subtitle" to InputSpec(ValueType.String, maxLength = 80),
-      "image" to InputSpec(ValueType.Image),
-      "hasImage" to InputSpec(ValueType.Bool),
-      "theme.primary" to InputSpec(ValueType.Color, role = "primary"),
-    ),
-    lists = mapOf(
-      "tags" to ListSpec(item = mapOf("label" to InputSpec(ValueType.String, maxLength = 20)), max = 3),
-    ),
-  )
-
-  // An AT Protocol blog entry, as `com.atproto.repo.getRecord` returns its value.
-  private val entry = Json.parseToJsonElement(
-    """
-    {
-      "${'$'}type": "fyi.example.blog.entry",
-      "title": "Writing a CEL interpreter in an afternoon, and what it taught me about Remote Compose",
-      "visibility": "public",
-      "tags": ["kotlin", "cel", "remote-compose", "atproto"],
-      "cover": "https://cdn.example/cover.jpg"
-    }
-    """,
-  ).jsonObject
-
-  private val context = Json.parseToJsonElement("""{"author": {"handle": "alice.example"}}""").jsonObject
-
-  private val projection = Projection(
-    id = "blog-entry",
-    kind = "fyi.example.blog.entry",
-    contract = "social/record@1",
-    `when` = "value.?visibility.orValue('public') == 'public'",
-    inputs = mapOf(
-      "title" to "value.title.truncate(40)",
-      "subtitle" to "'Blog post by @' + context.author.handle",
-      "image" to "value.?cover",
-      "hasImage" to "has(value.cover)",
-    ),
-    lists = mapOf("tags" to "value.?tags.orValue([]).filter(t, size(t) <= 20).map(t, {'label': t})"),
-    facts = mapOf("record.kind" to "'blog'"),
-  )
-
-  private fun manifest(vararg projections: Projection) = Manifest(
-    catalog = "test",
-    serial = 1,
-    generatedAtEpochMs = 0,
-    expiresAtEpochMs = Long.MAX_VALUE,
-    contracts = listOf(card),
-    projections = projections.toList(),
-  )
-
-  private val projector = Projector()
-
-  @Test
-  fun projectsAndBindsARecord() {
+val ProjectorTest by testSuite {
+  test("projects and binds a record") {
     val p = projection
     // Four tags against a contract that allows three: the projection has to trim, or it won't bind.
     val trimmed = p.copy(lists = mapOf("tags" to "value.tags.filter(t, t != 'atproto').map(t, {'label': t})"))
@@ -93,8 +36,7 @@ class ProjectorTest {
     assertTrue(none.problems.any { "at most 3" in it.message }, none.problems.toString())
   }
 
-  @Test
-  fun anAbsentOptionalLeavesTheInputUnset() {
+  test("an absent optional leaves the input unset") {
     val p = projection.copy(lists = emptyMap())
     val noCover = JsonObject(entry - "cover")
     val ok = assertIs<ProjectionResult.Ok>(projector.project(manifest(p), "fyi.example.blog.entry", noCover, context)).projected
@@ -102,8 +44,7 @@ class ProjectorTest {
     assertEquals(NamedValue.B(false), ok.bindings.values["hasImage"])
   }
 
-  @Test
-  fun tooDeepInputFailsTheProjection() {
+  test("too deep input fails the projection") {
     val p = projection.copy(lists = emptyMap())
     var deep: kotlinx.serialization.json.JsonElement = Json.parseToJsonElement("1")
     repeat(100_000) { deep = kotlinx.serialization.json.JsonArray(listOf(deep)) }
@@ -111,15 +52,13 @@ class ProjectorTest {
     assertTrue(r.problems.any { "nests too deeply" in it.message }, r.problems.toString())
   }
 
-  @Test
-  fun theGuardSkips() {
+  test("the guard skips") {
     val p = projection.copy(lists = emptyMap())
     val draft = JsonObject(entry + ("visibility" to Json.parseToJsonElement("\"draft\"")))
     assertEquals(ProjectionResult.None(), projector.project(manifest(p), "fyi.example.blog.entry", draft, context))
   }
 
-  @Test
-  fun otherKindsAndRevokedProjectionsNeverApply() {
+  test("other kinds and revoked projections never apply") {
     val p = projection.copy(lists = emptyMap())
     assertEquals(ProjectionResult.None(), projector.project(manifest(p), "fyi.example.other", entry, context))
     assertEquals(ProjectionResult.None(), projector.project(manifest(p.copy(revoked = true)), "fyi.example.blog.entry", entry, context))
@@ -127,8 +66,7 @@ class ProjectorTest {
     assertEquals(ProjectionResult.None(), projector.project(manifest(p.copy(contract = "social/other@1")), "fyi.example.blog.entry", entry, context))
   }
 
-  @Test
-  fun higherPriorityWinsAndAFailureFallsThrough() {
+  test("higher priority wins and a failure falls through") {
     val plain = projection.copy(id = "plain", lists = emptyMap(), inputs = mapOf("title" to "'plain'"))
     val broken = plain.copy(id = "broken", priority = 10, inputs = mapOf("title" to "value.missing"))
     val r = projector.project(manifest(plain, broken), "fyi.example.blog.entry", entry, context)
@@ -139,8 +77,7 @@ class ProjectorTest {
     assertEquals("fancy", assertIs<ProjectionResult.Ok>(r2).projected.projection.id)
   }
 
-  @Test
-  fun declarationProblems() {
+  test("declaration problems") {
     val p = Projection(
       id = "bad",
       kind = "k",
@@ -162,3 +99,59 @@ class ProjectorTest {
     )
   }
 }
+
+private val card = Contract(
+  id = "social/record",
+  major = 1,
+  inputs = mapOf(
+    "title" to InputSpec(ValueType.String, required = true, maxLength = 40),
+    "subtitle" to InputSpec(ValueType.String, maxLength = 80),
+    "image" to InputSpec(ValueType.Image),
+    "hasImage" to InputSpec(ValueType.Bool),
+    "theme.primary" to InputSpec(ValueType.Color, role = "primary"),
+  ),
+  lists = mapOf(
+    "tags" to ListSpec(item = mapOf("label" to InputSpec(ValueType.String, maxLength = 20)), max = 3),
+  ),
+)
+
+// An AT Protocol blog entry, as `com.atproto.repo.getRecord` returns its value.
+private val entry = Json.parseToJsonElement(
+  """
+    {
+      "${'$'}type": "fyi.example.blog.entry",
+      "title": "Writing a CEL interpreter in an afternoon, and what it taught me about Remote Compose",
+      "visibility": "public",
+      "tags": ["kotlin", "cel", "remote-compose", "atproto"],
+      "cover": "https://cdn.example/cover.jpg"
+    }
+    """,
+).jsonObject
+
+private val context = Json.parseToJsonElement("""{"author": {"handle": "alice.example"}}""").jsonObject
+
+private val projection = Projection(
+  id = "blog-entry",
+  kind = "fyi.example.blog.entry",
+  contract = "social/record@1",
+  `when` = "value.?visibility.orValue('public') == 'public'",
+  inputs = mapOf(
+    "title" to "value.title.truncate(40)",
+    "subtitle" to "'Blog post by @' + context.author.handle",
+    "image" to "value.?cover",
+    "hasImage" to "has(value.cover)",
+  ),
+  lists = mapOf("tags" to "value.?tags.orValue([]).filter(t, size(t) <= 20).map(t, {'label': t})"),
+  facts = mapOf("record.kind" to "'blog'"),
+)
+
+private fun manifest(vararg projections: Projection) = Manifest(
+  catalog = "test",
+  serial = 1,
+  generatedAtEpochMs = 0,
+  expiresAtEpochMs = Long.MAX_VALUE,
+  contracts = listOf(card),
+  projections = projections.toList(),
+)
+
+private val projector = Projector()

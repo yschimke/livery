@@ -1,5 +1,6 @@
 package ee.schimke.livery.client
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.livery.protocol.Arm
 import ee.schimke.livery.protocol.ArmRef
 import ee.schimke.livery.protocol.Audience
@@ -19,22 +20,15 @@ import ee.schimke.livery.protocol.TemplateEntry
 import ee.schimke.livery.protocol.TemplateEvent
 import ee.schimke.livery.protocol.TemplateRef
 import ee.schimke.livery.protocol.ValueType
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 
-class ExperimentsTest {
-  private fun ctx(id: String, segments: Set<String> = emptySet()) =
-    DecisionContext(nowEpochMs = 1_000, platform = "android", locale = "en-GB", appVersion = 10, bucketingId = id, segments = segments)
-
-  private val ab = Experiment("tile-look", listOf(Arm("control", 1), Arm("retro", 1, designs = mapOf("live/status-tile@1" to "tile-retro"))))
-
-  @Test fun bucketingIsStickyAndSplitsByWeight() {
+val ExperimentsTest by testSuite {
+  test("bucketing is sticky and splits by weight") {
     val users = (0 until 4_000).map { "user-$it" }
     val arms = users.map { LocalBucketing.assignNow(ab, ctx(it)) }
     assertEquals(arms, users.map { LocalBucketing.assignNow(ab, ctx(it)) }, "sticky")
@@ -45,7 +39,7 @@ class ExperimentsTest {
     assertTrue(few in 850..1_150, "about a quarter: $few")
   }
 
-  @Test fun allocationOnlyAddsUsers() {
+  test("allocation only adds users") {
     val users = (0 until 2_000).map { "user-$it" }
     val tenth = users.associateWith { LocalBucketing.assignNow(ab.copy(allocationBasisPoints = 1_000), ctx(it)) }
     val half = users.associateWith { LocalBucketing.assignNow(ab.copy(allocationBasisPoints = 5_000), ctx(it)) }
@@ -54,14 +48,14 @@ class ExperimentsTest {
     assertTrue(users.count { half[it] != null && tenth[it] == null } > 0, "growing added users")
   }
 
-  @Test fun scheduleAndConditionsGateEnrolment() {
+  test("schedule and conditions gate enrolment") {
     assertNull(LocalBucketing.assignNow(ab.copy(startEpochMs = 2_000), ctx("u")))
     assertNull(LocalBucketing.assignNow(ab.copy(endEpochMs = 1_000), ctx("u")))
     assertNull(LocalBucketing.assignNow(ab.copy(conditions = Conditions(segments = setOf("beta"))), ctx("u")))
     assertTrue(LocalBucketing.assignNow(ab.copy(conditions = Conditions(segments = setOf("beta"))), ctx("u", setOf("beta"))) != null)
   }
 
-  @Test fun aRemoteAssignerWinsAndUnknownArmsFallThrough() = runTest {
+  test("a remote assigner wins and unknown arms fall through") {
     val remote = ExperimentAssigner { e, _ -> if (e.id == "tile-look") "retro" else null }
     assertEquals("retro", FirstAssigner(remote, LocalBucketing).assign(ab, ctx("u")))
     val stale = ExperimentAssigner { _, _ -> "gone" }
@@ -70,19 +64,7 @@ class ExperimentsTest {
     assertEquals(LocalBucketing.assignNow(ab, ctx("u")), FirstAssigner(broken, LocalBucketing).assign(ab, ctx("u")))
   }
 
-  private fun repo(m: ee.schimke.livery.protocol.Manifest) = TemplateRepository(
-    StaticSource("https://cdn.example/c"), { _, _ -> FetchResult.Failed(503, "down") }, FakeCrypto, TrustPolicy.AllowUnsigned,
-    MemoryBlobStore(), MemoryKeyValueStore(), { 1_000 }, listOf(Fx.inApp),
-    TemplateRepository.Bundled(m) { sha -> listOf("default-v7", "retro-v7").map(Fx::blob).firstOrNull { FakeCrypto.sha(it) == sha } },
-  )
-
-  /** What a renderer reports when a plan's first frame draws. */
-  private fun impression(p: RenderPlan) = TemplateEvent(
-    TemplateEvent.Type.Impression, 1_000, p.decision?.placement, p.decision?.decisionId,
-    designId = p.template.entry.designId, sha256 = p.template.entry.sha256, experiments = p.experiments,
-  )
-
-  @Test fun anArmPicksTheDesignAndIsExposedOnceWhenItDraws() = runTest {
+  test("an arm picks the design and is exposed once when it draws") {
     // The retro skin is shipped by default here: an arm only picks a design automatic selection may.
     val m = Fx.manifest().let { m -> m.copy(experiments = listOf(ab), designs = m.designs.map { if (it.id == "tile-retro") it.copy(install = ee.schimke.livery.protocol.InstallPolicy.Always) else it }) }
     val events = mutableListOf<TemplateEvent>()
@@ -122,7 +104,7 @@ class ExperimentsTest {
     assertEquals("tile-default", assertIs<PlanResult.Ready>(planner(experiments("retro")).forAppData(q.copy(designId = "tile-default"), data)).plan.template.entry.designId)
   }
 
-  @Test fun anArmNeverPicksASkinNobodyInstalled() = runTest {
+  test("an arm never picks a skin nobody installed") {
     // tile-retro is OnRequest and not installed: the arm falls back to the usual choice, unexposed.
     val m = Fx.manifest().copy(experiments = listOf(ab))
     val events = mutableListOf<TemplateEvent>()
@@ -135,7 +117,7 @@ class ExperimentsTest {
     assertTrue(events.none { it.type == TemplateEvent.Type.Exposure })
   }
 
-  @Test fun aDecisionFromAnArmsRuleIsExposedWhenItDraws() = runTest {
+  test("a decision from an arms rule is exposed when it draws") {
     val events = mutableListOf<TemplateEvent>()
     val e = Experiments({ Fx.manifest() }, { ctx("u") }, events = EventSink { events += it })
     val drew = TemplateEvent(TemplateEvent.Type.Impression, 1_000, "home.top", "local:copy-a", experiments = mapOf("promo-copy" to "a"))
@@ -145,7 +127,7 @@ class ExperimentsTest {
     assertEquals("home.top", exposure.placement)
   }
 
-  @Test fun placementRulesCanTargetAnArm() = runTest {
+  test("placement rules can target an arm") {
     val promo = Experiment("promo-copy", listOf(Arm("a"), Arm("b")))
     val m = Fx.manifest().copy(
       experiments = listOf(promo),
@@ -163,7 +145,7 @@ class ExperimentsTest {
     assertNull(LocalRulesDecider({ ended }, MemoryFrequencyStore(), { _, _ -> "a" }).decide("home.top", ctx("u")), "ended: neither")
   }
 
-  @Test fun analyticsShape() {
+  test("analytics shape") {
     val e = TemplateEvent(
       TemplateEvent.Type.Action, 1, "home.top", "local:copy-a", designId = "banner", sha256 = "ab".repeat(32), action = "cta",
       detail = "x".repeat(300), experiments = mapOf("promo-copy" to "a", "9 lives" to "b"),
@@ -179,15 +161,7 @@ class ExperimentsTest {
     assertEquals(listOf("livery_action"), logged, "one failing pipeline doesn't stop another")
   }
 
-  /** A backend shared by two devices, like Firestore would be. */
-  private class SharedBackend : FrequencyBackend {
-    val stored = mutableListOf<ImpressionRecord>()
-    var down = false
-    override suspend fun push(records: List<ImpressionRecord>) { if (down) error("offline"); stored += records }
-    override suspend fun pull(sinceEpochMs: Long): List<ImpressionRecord> { if (down) error("offline"); return stored.filter { it.atEpochMs >= sinceEpochMs } }
-  }
-
-  @Test fun aCapHoldsAcrossDevicesAfterASync() = runTest {
+  test("a cap holds across devices after a sync") {
     var now = 10_000L
     val backend = SharedBackend()
     val phone = SyncedFrequencyStore(MemoryKeyValueStore(), backend, "phone", { now })
@@ -225,14 +199,14 @@ class ExperimentsTest {
     assertEquals(4, phone.impressions("nudge", 0), "the late upload counts")
   }
 
-  @Test fun theLocalStoreSurvivesARestart() = runTest {
+  test("the local store survives a restart") {
     val kv = MemoryKeyValueStore()
     KeyValueFrequencyStore(kv).record("nudge", 5_000)
     assertEquals(1, KeyValueFrequencyStore(kv).impressions("nudge", 0))
     assertEquals(0, KeyValueFrequencyStore(kv).impressions("nudge", 6_000))
   }
 
-  @Test fun variantArmPreservesAudiencesAndRespectsOptOut() = runTest {
+  test("variant arm preserves audiences and respects opt out") {
     val contract = Contract("confetti/conference", 1, inputs = mapOf("name" to InputSpec(ValueType.String, required = true)))
     val amAudience = listOf(Audience(mapOf("conference" to "androidmakers*")))
     val dfAudience = listOf(Audience(mapOf("conference" to "devfest*")))
@@ -318,7 +292,7 @@ class ExperimentsTest {
     assertNull(directExp.designFor(contract.ref))
   }
 
-  @Test fun seasonalThemeResolutionRespectsModeAudienceAndOptOut() = runTest {
+  test("seasonal theme resolution respects mode audience and opt out") {
     val halloweenLight = ee.schimke.livery.protocol.ThemePack(
       id = "halloween-light",
       title = "Halloween Light",
@@ -388,3 +362,28 @@ class ExperimentsTest {
     assertNull(outside.nextThemeChangeDelayMs())
   }
 }
+
+/** A backend shared by two devices, like Firestore would be. */
+private class SharedBackend : FrequencyBackend {
+  val stored = mutableListOf<ImpressionRecord>()
+  var down = false
+  override suspend fun push(records: List<ImpressionRecord>) { if (down) error("offline"); stored += records }
+  override suspend fun pull(sinceEpochMs: Long): List<ImpressionRecord> { if (down) error("offline"); return stored.filter { it.atEpochMs >= sinceEpochMs } }
+}
+
+private fun ctx(id: String, segments: Set<String> = emptySet()) =
+  DecisionContext(nowEpochMs = 1_000, platform = "android", locale = "en-GB", appVersion = 10, bucketingId = id, segments = segments)
+
+private val ab = Experiment("tile-look", listOf(Arm("control", 1), Arm("retro", 1, designs = mapOf("live/status-tile@1" to "tile-retro"))))
+
+private fun repo(m: ee.schimke.livery.protocol.Manifest) = TemplateRepository(
+  StaticSource("https://cdn.example/c"), { _, _ -> FetchResult.Failed(503, "down") }, FakeCrypto, TrustPolicy.AllowUnsigned,
+  MemoryBlobStore(), MemoryKeyValueStore(), { 1_000 }, listOf(Fx.inApp),
+  TemplateRepository.Bundled(m) { sha -> listOf("default-v7", "retro-v7").map(Fx::blob).firstOrNull { FakeCrypto.sha(it) == sha } },
+)
+
+/** What a renderer reports when a plan's first frame draws. */
+private fun impression(p: RenderPlan) = TemplateEvent(
+  TemplateEvent.Type.Impression, 1_000, p.decision?.placement, p.decision?.decisionId,
+  designId = p.template.entry.designId, sha256 = p.template.entry.sha256, experiments = p.experiments,
+)

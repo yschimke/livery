@@ -1,5 +1,6 @@
 plugins {
   alias(libs.plugins.kotlin.multiplatform)
+  alias(libs.plugins.testballoon)
   alias(libs.plugins.android.kmp.library)
   alias(libs.plugins.compose.multiplatform)
   alias(libs.plugins.compose.compiler)
@@ -66,7 +67,7 @@ val captureSamples by tasks.registering(Test::class) {
   description = "Captures the sample catalogs' Compose-authored designs into build/captured-samples."
   testClassesDirs = files(jvmTest.map { it.testClassesDirs })
   classpath = files(jvmTest.map { it.classpath })
-  filter { includeTestsMatching("ee.schimke.livery.capture.cmp.SampleCatalogsTest") }
+  filter { includeTestsMatching("ee.schimke.livery.capture.cmp.SampleCatalogsTest*") }
   // The contracts the captures check against, read from the source tree.
   inputs.dir(samplesSource.dir("catalog/contracts")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("catalogContracts")
   inputs.dir(samplesSource.dir("two-way/contracts")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("twoWayContracts")
@@ -107,14 +108,14 @@ val androidxSampleCaptures by configurations.creating {
 }
 dependencies.add(androidxSampleCaptures.name, dependencies.project(mapOf("path" to ":livery-capture", "configuration" to "androidxSampleCapturesElements")))
 
-jvmTest { filter { excludeTestsMatching("*BindingAgreementTest") } }
+jvmTest { filter { excludeTestsMatching("*BindingAgreementTest*") } }
 
 val bindingAgreementTest by tasks.registering(Test::class) {
   description = "Compares the AndroidX and Compose Multiplatform captures of the sample designs."
   group = "verification"
   testClassesDirs = files(jvmTest.map { it.testClassesDirs })
   classpath = files(jvmTest.map { it.classpath })
-  filter { includeTestsMatching("*BindingAgreementTest") }
+  filter { includeTestsMatching("*BindingAgreementTest*") }
   inputs.dir(samplesSource.dir("catalog/contracts")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("catalogContracts")
   inputs.dir(samplesSource.dir("two-way/contracts")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("twoWayContracts")
   val androidx: FileCollection = androidxSampleCaptures

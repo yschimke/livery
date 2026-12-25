@@ -1,5 +1,8 @@
 package ee.schimke.livery.instantiate
 
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testScope
+import de.infix.testBalloon.framework.core.testSuite
 import okio.ByteString.Companion.toByteString
 import ee.schimke.composeai.rcplayer.edit.RcDisplay
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
@@ -13,31 +16,12 @@ import ee.schimke.composeai.rcwidget.RcHostActionRewrites
 import ee.schimke.composeai.rcwidget.RcWearContainerType
 import ee.schimke.composeai.rcwidget.RcWearHost
 import ee.schimke.livery.client.Bindings
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
-import kotlinx.coroutines.runBlocking
 
-class WearActionsTest {
-  private val tile = javaClass.getResource("/demo-tile.rc")!!.readBytes().toByteString()
-  private val document = RcDocumentCodec.decode(tile.toByteArray(), RcWireLimits())
-
-  private fun names(d: RcDocument): List<String> {
-    val texts = d.operations.filterIsInstance<RcTextData>().associate { it.id to it.text }
-    return d.operations.filterIsInstance<RcHostNamedAction>().map { texts.getValue(it.nameTextId) }
-  }
-
-  /** The value each `SendPendingIntent` action sends, by the integer constant it names. */
-  private fun indices(d: RcDocument): List<Int> {
-    val ints = d.operations.filterIsInstance<RcIntegerConstant>().associate { it.id to it.value }
-    val texts = d.operations.filterIsInstance<RcTextData>().associate { it.id to it.text }
-    return d.operations.filterIsInstance<RcHostNamedAction>()
-      .filter { texts[it.nameTextId] == WearActions.SEND_PENDING_INTENT }
-      .map { ints.getValue((it.value as RcHostNamedActionValue.IntegerValue).valueId) }
-  }
-
-  @Test fun eachDistinctTapGetsItsOwnPendingIntentIndex() {
+val WearActionsTest by testSuite(testConfig = TestConfig.testScope(isEnabled = false)) {
+  test("each distinct tap gets its own pending intent index") {
     val fresh = WearActions.freshIds(document, 4)
     val (cta, a, b) = fresh
     val withTaps = document.copy(operations = document.operations + listOf(
@@ -59,7 +43,7 @@ class WearActionsTest {
     RcDocumentCodec.decode(RcDocumentCodec.encode(r.document), RcWireLimits()) // still a document
   }
 
-  @Test fun aTapWithoutConstantArgumentsIsLeftAndCounted() {
+  test("a tap without constant arguments is left and counted") {
     val (name, expr) = WearActions.freshIds(document, 2)
     // A text value that isn't a constant: an expression the player evaluates when tapped.
     val withTap = document.copy(operations = document.operations + listOf(
@@ -72,7 +56,7 @@ class WearActionsTest {
     assertTrue("toggle" in names(r.document), "left for the host to ignore")
   }
 
-  @Test fun theTileInstantiatesForAWearContainer() = runBlocking {
+  test("the tile instantiates for a wear container") {
     val frame = RcWearHost.Pixel.frame(RcWearContainerType.LARGE)
     val out = TemplateInstantiator { _, _, _ -> null }.instantiateForWear(tile, Bindings.EMPTY, frame, RcDisplay(2f, 1f))
     val ok = assertIs<InstantiateResult.Ok>(out)
@@ -83,4 +67,22 @@ class WearActionsTest {
     assertEquals(listOf(0), indices(d))
     Unit
   }
+}
+
+private val tile by lazy { object {}.javaClass.getResource("/demo-tile.rc")!!.readBytes().toByteString() }
+
+private val document = RcDocumentCodec.decode(tile.toByteArray(), RcWireLimits())
+
+private fun names(d: RcDocument): List<String> {
+  val texts = d.operations.filterIsInstance<RcTextData>().associate { it.id to it.text }
+  return d.operations.filterIsInstance<RcHostNamedAction>().map { texts.getValue(it.nameTextId) }
+}
+
+/** The value each `SendPendingIntent` action sends, by the integer constant it names. */
+private fun indices(d: RcDocument): List<Int> {
+  val ints = d.operations.filterIsInstance<RcIntegerConstant>().associate { it.id to it.value }
+  val texts = d.operations.filterIsInstance<RcTextData>().associate { it.id to it.text }
+  return d.operations.filterIsInstance<RcHostNamedAction>()
+    .filter { texts[it.nameTextId] == WearActions.SEND_PENDING_INTENT }
+    .map { ints.getValue((it.value as RcHostNamedActionValue.IntegerValue).valueId) }
 }

@@ -1,5 +1,8 @@
 package ee.schimke.livery.client
 
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testScope
+import de.infix.testBalloon.framework.core.testSuite
 import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
@@ -31,7 +34,6 @@ import java.security.KeyPairGenerator
 import java.security.Signature
 import java.security.spec.PKCS8EncodedKeySpec
 import java.util.Base64
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
@@ -50,25 +52,14 @@ import kotlinx.serialization.json.put
  * Run `./gradlew :livery-client:jvmTest -Plivery.conformance.update=true` to rewrite them after a
  * deliberate behaviour change; otherwise this test fails when Kotlin's answers drift from them.
  */
-class ConformanceTest {
-  private val dir = File(System.getProperty("user.dir")).resolve("../conformance").canonicalFile
-  private val update = System.getProperty("livery.conformance.update") == "true"
-  private val json = Json { prettyPrint = true; encodeDefaults = false; prettyPrintIndent = "  " }
-
-  private fun check(name: String, actual: JsonElement) {
-    val file = File(dir, name)
-    val text = json.encodeToString(JsonElement.serializer(), actual) + "\n"
-    if (update || !file.isFile) { dir.mkdirs(); file.writeText(text); return }
-    assertEquals(file.readText(), text, "conformance/$name drifted: rerun with -Plivery.conformance.update=true if intended")
-  }
-
-  @Test fun decisionRequest() {
+val ConformanceTest by testSuite(testConfig = TestConfig.testScope(isEnabled = false)) {
+  test("decision request") {
     val request = DecisionRequest(TemplateQuery("promo/banner@1", PlayerCapabilities(Surfaces.IN_APP, 7, setOf("androidx")), widthDp = 360, theme = "dark", minor = 1),
       buildJsonObject { put("offer", "summer") }, DecisionContext(1_000, "test", "en-GB", 4, "app-scoped"))
     check("decision-request.json", json.encodeToJsonElement(DecisionRequest.serializer(), request))
   }
 
-  @Test fun exactBundledDocuments() = runBlocking {
+  test("exact bundled documents") {
     val m = Fx.manifest()
     val names = listOf("default-v7", "default-v8", "default-v9", "default-launcher", "default-wear-small", "retro-v7", "retro-launcher")
     val blobs = names.associate { FakeCrypto.sha(Fx.blob(it)) to Fx.blob(it).utf8() }
@@ -97,23 +88,7 @@ class ConformanceTest {
     })
   }
 
-  // --- selection ------------------------------------------------------------------------------
-
-  /** With [fallbacks], the first of [query] and then each of them that has a template decides (§5.4). */
-  @Serializable data class SelectionCase(
-    val name: String, val query: Query, val fallbacks: List<Query> = emptyList(), val installed: List<String> = emptyList(), val expect: String?,
-  )
-  @Serializable data class Query(
-    val contract: String, val caps: PlayerCapabilities, val widthDp: Int? = null, val heightDp: Int? = null,
-    val designId: String? = null, val variant: String? = null, val theme: String? = null, val tags: Map<String, String> = emptyMap(),
-    val minor: Int? = null, val facts: Map<String, String> = emptyMap(),
-  )
-  @Serializable data class SelectionFixture(val manifest: Manifest, val cases: List<SelectionCase>)
-
-  private fun t(sha: Char, design: String, target: Target, bytes: Long = 100, revoked: Boolean = false, tags: Map<String, String> = emptyMap(), requiresMinor: Int = 0, features: List<String> = emptyList()) =
-    TemplateEntry(sha.toString().repeat(64), bytes, design, "c/tile@1", target, tags = tags, revoked = revoked, requiresMinor = requiresMinor, features = features)
-
-  @Test fun selection() {
+  test("selection") {
     val inApp = { level: Int -> Target(Surfaces.IN_APP, level, listOf("androidx")) }
     val m = Manifest(
       catalog = "conformance", serial = 1, generatedAtEpochMs = 0, expiresAtEpochMs = 1,
@@ -220,15 +195,7 @@ class ConformanceTest {
     check("selection.json", json.encodeToJsonElement(SelectionFixture.serializer(), SelectionFixture(m, cases)))
   }
 
-  // --- experiments ----------------------------------------------------------------------------
-
-  @Serializable data class ExperimentCase(
-    val name: String, val experiment: String, val bucketingId: String,
-    val nowEpochMs: Long = 1_000, val segments: Set<String> = emptySet(), val expect: String?,
-  )
-  @Serializable data class ExperimentFixture(val experiments: List<Experiment>, val cases: List<ExperimentCase>)
-
-  @Test fun experiments() {
+  test("experiments") {
     val experiments = listOf(
       Experiment("even", listOf(Arm("a"), Arm("b"))),
       Experiment("weighted", listOf(Arm("control", 3), Arm("treatment", 1), Arm("off", 0))),
@@ -250,12 +217,8 @@ class ConformanceTest {
     check("experiments.json", json.encodeToJsonElement(ExperimentFixture.serializer(), ExperimentFixture(experiments, cases)))
   }
 
-  @Serializable data class ActionExpect(val args: Map<String, String> = emptyMap(), val problem: String? = null)
-  @Serializable data class ActionCase(val name: String, val action: String, val args: Map<String, String>, val expect: ActionExpect?)
-  @Serializable data class ActionFixture(val contract: Contract, val cases: List<ActionCase>)
-
   /** PROTOCOL.md §7: what an emitted action's event carries, or why it is dropped. */
-  @Test fun actions() {
+  test("actions") {
     val c = Contract(
       "c/card", 1,
       // The inputs a `set` changes (§7.1): its `value` is checked as the input is.
@@ -301,13 +264,8 @@ class ConformanceTest {
     check("actions.json", json.encodeToJsonElement(ActionFixture.serializer(), ActionFixture(c, cases)))
   }
 
-  @Serializable data class ScreenPlacementJson(val placement: String, val contract: String, val allows: List<Presentation>, val default: Presentation)
-  @Serializable data class ScreenCase(val name: String, val placement: String, val requested: Presentation, val depth: Int, val expect: ScreenExpect?)
-  @Serializable data class ScreenExpect(val presentation: Presentation? = null, val problem: String? = null)
-  @Serializable data class ScreenFixture(val placements: List<ScreenPlacementJson>, val cases: List<ScreenCase>)
-
   /** PROTOCOL.md §8.2: how a screen shows, or why it doesn't. */
-  @Test fun screens() {
+  test("screens") {
     val placements = listOf(
       ScreenPlacement("app.launch", "c/promo@1", setOf(Presentation.Fullscreen)),
       ScreenPlacement("promo.details", "c/details@1", setOf(Presentation.Sheet, Presentation.Fullscreen)),
@@ -325,35 +283,11 @@ class ConformanceTest {
       val o = ScreenRules.presentation(placements.firstOrNull { it.placement == c.placement }, c.placement, c.requested, c.depth)
       c.copy(expect = ScreenExpect(o.presentation, o.problem))
     }
-    val json = placements.map { ScreenPlacementJson(it.placement, it.contract, it.allows.toList(), it.default) }
-    check("screens.json", this.json.encodeToJsonElement(ScreenFixture.serializer(), ScreenFixture(json, cases)))
+    val declared = placements.map { ScreenPlacementJson(it.placement, it.contract, it.allows.toList(), it.default) }
+    check("screens.json", json.encodeToJsonElement(ScreenFixture.serializer(), ScreenFixture(declared, cases)))
   }
 
-  @Serializable data class DesignOptOutJson(
-    val experiments: Set<String> = emptySet(),
-    val variants: Set<String> = emptySet(),
-    val designs: Set<String> = emptySet(),
-  )
-  @Serializable data class DesignArmExpect(
-    val experiment: String,
-    val arm: String,
-    val designId: String? = null,
-    val variant: String? = null,
-  )
-  @Serializable data class DesignArmCase(
-    val name: String,
-    val contract: String,
-    val bucketingId: String,
-    val optOut: DesignOptOutJson? = null,
-    val expect: DesignArmExpect?,
-  )
-  @Serializable data class DesignArmFixture(
-    val experiments: List<Experiment>,
-    val designVariants: Map<String, String> = emptyMap(),
-    val cases: List<DesignArmCase>,
-  )
-
-  @Test fun designArms() {
+  test("design arms") {
     val experiments = listOf(
       // Names no design: never a design arm, though it comes first.
       Experiment("copy", listOf(Arm("a"), Arm("b"))),
@@ -386,19 +320,7 @@ class ConformanceTest {
     check("design-arms.json", json.encodeToJsonElement(DesignArmFixture.serializer(), DesignArmFixture(experiments, designVariants, cases)))
   }
 
-  @Serializable data class ThemeCase(
-    val name: String,
-    val mode: String,
-    val theme: String? = null,
-    val facts: Map<String, String> = emptyMap(),
-    val expect: String? = null,
-  )
-  @Serializable data class ThemeFixture(
-    val manifest: Manifest,
-    val cases: List<ThemeCase>,
-  )
-
-  @Test fun incompleteThemeUpdateKeepsThePreviousCatalog() = runBlocking {
+  test("incomplete theme update keeps the previous catalog") {
     val base = json.decodeFromString(ThemeFixture.serializer(), File(dir, "themes.json").readText())
     var payload = json.encodeToString(Manifest.serializer(), base.manifest).encodeUtf8()
     val repo = TemplateRepository(
@@ -412,7 +334,7 @@ class ConformanceTest {
     assertEquals(1L, repo.current()?.serial)
   }
 
-  @Test fun themeSelection() = runBlocking {
+  test("theme selection") {
     val fixture = json.decodeFromString(ThemeFixture.serializer(), File(dir, "themes.json").readText())
     val repo = TemplateRepository(
       StaticSource("https://catalog.invalid/"), Fetcher { _, _ -> error("no network") }, FakeCrypto,
@@ -426,8 +348,7 @@ class ConformanceTest {
   }
 
   // --- binding --------------------------------------------------------------------------------
-
-  @Test fun binding() {
+  test("binding") {
     val c = Contract(
       "c/card", 1,
       inputs = mapOf(
@@ -475,8 +396,7 @@ class ConformanceTest {
   }
 
   // --- image refs, proxy URLs, URL resolution -------------------------------------------------
-
-  @Test fun resources() {
+  test("resources") {
     val refs = listOf("asset:" + "c".repeat(64), "asset:abc", "https://cdn.example/a.png", "https://", "http://cdn.example/a.png", "app:avatar", "app:", "data:image/png;base64,AA", "file:///x")
     val proxy = ImageProxy("https://img.example/{width}x{height}/{format}?u={url}", sourceHosts = listOf("cdn.example"), maxWidthPx = 1000, maxHeightPx = 1000)
     val remotes = listOf(
@@ -525,7 +445,7 @@ class ConformanceTest {
    * A fixed test key signs fixed manifests. The private key lives in the fixture so the cases can be
    * regenerated; it is a TEST KEY and signs nothing real.
    */
-  @Test fun signing() = runBlocking {
+  test("signing") {
     val file = File(dir, "signing.json")
     // The test key is kept across updates, so regenerating never churns the signing cases.
     val existing = file.takeIf { it.isFile }?.let { Json.parseToJsonElement(it.readText()).jsonObject }
@@ -593,7 +513,7 @@ class ConformanceTest {
    * PROTOCOL.md §3.4: template signatures, by the same test key as `signing.json` (which must exist
    * first, so the key never churns): accepted, or rejected with the reason every port gives.
    */
-  @Test fun templateSigning() = runBlocking {
+  test("template signing") {
     val keys = Json.parseToJsonElement(File(dir, "signing.json").readText()).jsonObject
     fun str(key: String) = (keys[key] as kotlinx.serialization.json.JsonPrimitive).content
     val priv = KeyFactory.getInstance("Ed25519").generatePrivate(PKCS8EncodedKeySpec(Base64.getDecoder().decode(str("testPrivateKeyPkcs8"))))
@@ -638,3 +558,97 @@ class ConformanceTest {
     })
   }
 }
+
+// --- selection ------------------------------------------------------------------------------
+
+/** With [fallbacks], the first of [query] and then each of them that has a template decides (§5.4). */
+@Serializable private data class SelectionCase(
+  val name: String, val query: Query, val fallbacks: List<Query> = emptyList(), val installed: List<String> = emptyList(), val expect: String?,
+)
+
+@Serializable private data class Query(
+  val contract: String, val caps: PlayerCapabilities, val widthDp: Int? = null, val heightDp: Int? = null,
+  val designId: String? = null, val variant: String? = null, val theme: String? = null, val tags: Map<String, String> = emptyMap(),
+  val minor: Int? = null, val facts: Map<String, String> = emptyMap(),
+)
+
+@Serializable private data class SelectionFixture(val manifest: Manifest, val cases: List<SelectionCase>)
+
+// --- experiments ----------------------------------------------------------------------------
+
+@Serializable private data class ExperimentCase(
+  val name: String, val experiment: String, val bucketingId: String,
+  val nowEpochMs: Long = 1_000, val segments: Set<String> = emptySet(), val expect: String?,
+)
+
+@Serializable private data class ExperimentFixture(val experiments: List<Experiment>, val cases: List<ExperimentCase>)
+
+@Serializable private data class ActionExpect(val args: Map<String, String> = emptyMap(), val problem: String? = null)
+
+@Serializable private data class ActionCase(val name: String, val action: String, val args: Map<String, String>, val expect: ActionExpect?)
+
+@Serializable private data class ActionFixture(val contract: Contract, val cases: List<ActionCase>)
+
+@Serializable private data class ScreenPlacementJson(val placement: String, val contract: String, val allows: List<Presentation>, val default: Presentation)
+
+@Serializable private data class ScreenCase(val name: String, val placement: String, val requested: Presentation, val depth: Int, val expect: ScreenExpect?)
+
+@Serializable private data class ScreenExpect(val presentation: Presentation? = null, val problem: String? = null)
+
+@Serializable private data class ScreenFixture(val placements: List<ScreenPlacementJson>, val cases: List<ScreenCase>)
+
+@Serializable private data class DesignOptOutJson(
+  val experiments: Set<String> = emptySet(),
+  val variants: Set<String> = emptySet(),
+  val designs: Set<String> = emptySet(),
+)
+
+@Serializable private data class DesignArmExpect(
+  val experiment: String,
+  val arm: String,
+  val designId: String? = null,
+  val variant: String? = null,
+)
+
+@Serializable private data class DesignArmCase(
+  val name: String,
+  val contract: String,
+  val bucketingId: String,
+  val optOut: DesignOptOutJson? = null,
+  val expect: DesignArmExpect?,
+)
+
+@Serializable private data class DesignArmFixture(
+  val experiments: List<Experiment>,
+  val designVariants: Map<String, String> = emptyMap(),
+  val cases: List<DesignArmCase>,
+)
+
+@Serializable private data class ThemeCase(
+  val name: String,
+  val mode: String,
+  val theme: String? = null,
+  val facts: Map<String, String> = emptyMap(),
+  val expect: String? = null,
+)
+
+@Serializable private data class ThemeFixture(
+  val manifest: Manifest,
+  val cases: List<ThemeCase>,
+)
+
+private val dir by lazy { File(System.getProperty("user.dir")).resolve("../conformance").canonicalFile }
+
+private val update by lazy { System.getProperty("livery.conformance.update") == "true" }
+
+private val json = Json { prettyPrint = true; encodeDefaults = false; prettyPrintIndent = "  " }
+
+private fun check(name: String, actual: JsonElement) {
+  val file = File(dir, name)
+  val text = json.encodeToString(JsonElement.serializer(), actual) + "\n"
+  if (update || !file.isFile) { dir.mkdirs(); file.writeText(text); return }
+  assertEquals(file.readText(), text, "conformance/$name drifted: rerun with -Plivery.conformance.update=true if intended")
+}
+
+private fun t(sha: Char, design: String, target: Target, bytes: Long = 100, revoked: Boolean = false, tags: Map<String, String> = emptyMap(), requiresMinor: Int = 0, features: List<String> = emptyList()) =
+  TemplateEntry(sha.toString().repeat(64), bytes, design, "c/tile@1", target, tags = tags, revoked = revoked, requiresMinor = requiresMinor, features = features)

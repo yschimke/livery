@@ -1,5 +1,6 @@
 plugins {
   alias(libs.plugins.android.library)
+  alias(libs.plugins.testballoon)
 }
 
 // Firebase for Livery, all optional: Analytics as an AnalyticsSink, Remote Config (and so Firebase

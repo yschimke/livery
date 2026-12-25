@@ -1,8 +1,8 @@
 package ee.schimke.livery.a2ui.compose
 
 import androidx.a2ui.compose.ui.toJsonSchemaString
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -11,7 +11,18 @@ import kotlin.test.assertTrue
  * the newest minor: `promo/banner@1` minor 1 adds an optional `badge`, and the agent sees one
  * `PromoBanner` with it.
  */
-class ContractMinorsA2uiTest : LiveryA2uiSurfaceTest() {
+val ContractMinorsA2uiTest by testSuite {
+  testFixture { ContractMinorsSurface() } closeWith { close() } asContextForEach {
+    test("one component at the newest minor") {
+      val banners = catalog.components.filter { it.name == "PromoBanner" }
+      assertEquals(1, banners.size, "one component per contract major")
+      assertEquals(1, (banners.single() as LiveryA2uiComponent).contract.minor)
+      assertTrue("\"badge\"" in catalog.toJsonSchemaString(), "the newest minor's properties")
+    }
+  }
+}
+
+private class ContractMinorsSurface : LiveryA2uiTestSurface() {
   override fun prepare(tree: File) {
     val banner = File(tree, "contracts/promo-banner.json").readText()
     File(tree, "contracts/promo-banner-1.json").writeText(
@@ -19,12 +30,5 @@ class ContractMinorsA2uiTest : LiveryA2uiSurfaceTest() {
         .replace(""""inputs": {""", """"inputs": {
     "badge": { "type": "string", "maxLength": 12, "since": 1 },"""),
     )
-  }
-
-  @Test fun oneComponentAtTheNewestMinor() {
-    val banners = catalog.components.filter { it.name == "PromoBanner" }
-    assertEquals(1, banners.size, "one component per contract major")
-    assertEquals(1, (banners.single() as LiveryA2uiComponent).contract.minor)
-    assertTrue("\"badge\"" in catalog.toJsonSchemaString(), "the newest minor's properties")
   }
 }

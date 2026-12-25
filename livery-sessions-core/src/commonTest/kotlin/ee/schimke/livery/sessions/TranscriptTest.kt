@@ -1,18 +1,11 @@
 package ee.schimke.livery.sessions
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-class TranscriptTest {
-  private fun person(seq: Long, text: String) = Message(seq, Message.FROM_PERSON, Message.COMMENT, text)
-
-  private fun step(seq: Long, tool: String) = Message(seq, Message.FROM_AGENT, Message.STEP, "ok", tool = tool)
-
-  private fun reply(seq: Long, text: String) = Message(seq, Message.FROM_AGENT, Message.MESSAGE, text)
-
-  @Test
-  fun stepsBelongToTheTurnTheirReplyEnds() {
+val TranscriptTest by testSuite {
+  test("steps belong to the turn their reply ends") {
     val items =
       transcript(
         listOf(
@@ -34,28 +27,24 @@ class TranscriptTest {
     assertNull(last.reply)
   }
 
-  @Test
-  fun aReplyWithNoStepsIsATurnAndInterruptedStepsEndTheirs() {
+  test("a reply with no steps is a turn and interrupted steps end theirs") {
     val items = transcript(listOf(reply(1, "Hello"), step(2, "home_overview"), person(3, "Wait")))
     assertEquals(listOf(true, true, false), items.map { it is TranscriptItem.Turn })
     assertNull((items[1] as TranscriptItem.Turn).turn.reply)
   }
 
-  @Test
-  fun aDraftSummaryIsSaidNotAReply() {
+  test("a draft summary is said not a reply") {
     val summary = Message(3, Message.FROM_AGENT, Message.SUMMARY, "Bigger title")
     val items = transcript(listOf(step(2, "submit_draft"), summary))
     assertEquals(listOf(true, false), items.map { it is TranscriptItem.Turn })
   }
 
-  @Test
-  fun toolsReadAsWords() {
+  test("tools read as words") {
     assertEquals("Find entities", stepTitle(step(1, "find_entities")))
     assertEquals("Step", stepTitle(Message(1, Message.FROM_AGENT, Message.STEP, "")))
   }
 
-  @Test
-  fun codesReadAloud() {
+  test("codes read aloud") {
     assertEquals("K7QM4MD2".let(Codes::normalize), Codes.normalize("k7qm-4md2"))
     assertNull(Codes.normalize("K7QM-4MD0"), "0 is never in a code")
     assertEquals("K7QM-4MD2", Codes.format("K7QM4MD2"))
@@ -63,3 +52,9 @@ class TranscriptTest {
     assertEquals("Claude (Opus)", Codes.cleanName("Claude (Opus)"))
   }
 }
+
+private fun person(seq: Long, text: String) = Message(seq, Message.FROM_PERSON, Message.COMMENT, text)
+
+private fun step(seq: Long, tool: String) = Message(seq, Message.FROM_AGENT, Message.STEP, "ok", tool = tool)
+
+private fun reply(seq: Long, text: String) = Message(seq, Message.FROM_AGENT, Message.MESSAGE, text)

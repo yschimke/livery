@@ -1,6 +1,6 @@
 package ee.schimke.livery.protocol
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
@@ -53,10 +53,8 @@ private object OtherContract : ContractDef("demo/other", major = 1) {
   val name = string("name")
 }
 
-class ContractDefTest {
-  private val json = Json { encodeDefaults = false }
-
-  @Test fun toContractIsTheProtocolModelInDeclarationOrder() {
+val ContractDefTest by testSuite {
+  test("to contract is the protocol model in declaration order") {
     val c = CardContract.toContract()
     assertEquals("demo/card@2", CardContract.ref)
     assertEquals(c.ref, CardContract.ref)
@@ -75,7 +73,7 @@ class ContractDefTest {
     assertSame(CardContract.title.spec, c.inputs["title"])
   }
 
-  @Test fun actionsWithOneStringArgument() {
+  test("actions with one string argument") {
     val link = CardContract.link.spec
     assertEquals(ActionKinds.OPEN_URL, link.kind)
     assertEquals(mapOf("url" to InputSpec(ValueType.String, required = true, maxLength = 200)), link.args)
@@ -85,7 +83,7 @@ class ContractDefTest {
     assertEquals(emptyMap(), CardContract.open.spec.args)
   }
 
-  @Test fun roundTripsThroughTheContractSerializer() {
+  test("round trips through the contract serializer") {
     val c = CardContract.toContract()
     val text = json.encodeToString(Contract.serializer(), c)
     val back = json.decodeFromString(Contract.serializer(), text)
@@ -94,7 +92,7 @@ class ContractDefTest {
     assertEquals(c.examples.keys.toList(), back.examples.keys.toList())
   }
 
-  @Test fun examplesAreKeyedByHandle() {
+  test("examples are keyed by handle") {
     val examples = CardContract.toContract().examples
     assertEquals(listOf("default", "minimal"), examples.keys.toList())
     assertEquals(
@@ -110,7 +108,7 @@ class ContractDefTest {
     assertNull(examples.getValue("default")["subtitle"], "a null value is left out")
   }
 
-  @Test fun aForeignHandleFails() {
+  test("a foreign handle fails") {
     assertFailsWith<IllegalArgumentException> { CardContract.data(mapOf(OtherContract.name to "x")) }
     val bad =
       object : ContractDef("demo/bad", 1) {
@@ -120,7 +118,7 @@ class ContractDefTest {
     assertFailsWith<IllegalArgumentException> { bad.toContract() }
   }
 
-  @Test fun duplicateNamesFailFast() {
+  test("duplicate names fail fast") {
     assertFailsWith<IllegalArgumentException> {
       object : ContractDef("demo/dup", 1) {
         val a = string("a")
@@ -146,17 +144,17 @@ class ContractDefTest {
     }
   }
 
-  @Test fun sinceFollowsTheEvolutionRules() {
+  test("since follows the evolution rules") {
     assertFailsWith<IllegalArgumentException> { object : ContractDef("demo/since", 1, minor = 1) { val x = string("x", since = 2) } }
     assertFailsWith<IllegalArgumentException> { object : ContractDef("demo/since", 1, minor = 1) { val x = string("x", required = true, since = 1) } }
     assertFailsWith<IllegalArgumentException> { object : ContractDef("demo/since", 1) { val x = action("x", ActionKinds.TRACK, since = 1) } }
   }
 
-  @Test fun setActionNeedsItsOwnInput() {
+  test("set action needs its own input") {
     assertFailsWith<IllegalArgumentException> { object : ContractDef("demo/set", 1) { val x = setAction("x", OtherContract.name) } }
   }
 
-  @Test fun themeRoles() {
+  test("theme roles") {
     assertEquals(36, ThemeRoles.MATERIAL3.size)
     assertEquals(ThemeRoles.MATERIAL3.size, ThemeRoles.MATERIAL3.toSet().size)
     assertTrue(ThemeRoles.MATERIAL3.containsAll(ThemeRoles.CORE))
@@ -173,7 +171,7 @@ class ContractDefTest {
     assertFailsWith<IllegalArgumentException> { object : ContractDef("demo/themed", 1) { val t = themeRoles(listOf("primary")) } }
   }
 
-  @Test fun aListIsDeclaredWithItsFieldsAndNamesEachValue() {
+  test("a list is declared with its fields and names each value") {
     val c = AgendaContract.toContract()
     assertEquals(listOf("talks"), c.lists.keys.toList())
     assertEquals(
@@ -188,7 +186,7 @@ class ContractDefTest {
     assertFailsWith<IllegalArgumentException> { AgendaContract.talks.field("speaker") }
   }
 
-  @Test fun aListsExampleIsItsItemsAndBinds() {
+  test("a lists example is its items and binds") {
     val example = AgendaContract.toContract().examples.getValue("default")
     assertEquals(
       """{"heading":"Today","talks":[{"title":"Keynote","starred":true},{"title":"Lunch"}]}""",
@@ -197,8 +195,10 @@ class ContractDefTest {
     assertFailsWith<IllegalArgumentException> { AgendaContract.data(mapOf(AgendaContract.talks to listOf(mapOf(AgendaContract.heading to "x")))) }
   }
 
-  @Test fun fitTrimsToMaxLengthWithAnEllipsis() {
+  test("fit trims to max length with an ellipsis") {
     assertEquals("Today", AgendaContract.heading.fit("Today"))
     assertEquals("Tomorrow…", AgendaContract.heading.fit("Tomorrow morning"))
   }
 }
+
+private val json = Json { encodeDefaults = false }

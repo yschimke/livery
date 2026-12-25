@@ -1,5 +1,6 @@
 package ee.schimke.livery.client
 
+import de.infix.testBalloon.framework.core.testSuite
 import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
 import ee.schimke.livery.protocol.ActionSpec
@@ -9,27 +10,12 @@ import ee.schimke.livery.protocol.Target
 import ee.schimke.livery.protocol.TemplateEntry
 import ee.schimke.livery.protocol.TemplateEvent
 import ee.schimke.livery.protocol.ValueType
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
-import kotlinx.coroutines.test.runTest
 
 /** PROTOCOL.md §7: `track` actions and declared arguments, the only arguments events carry. */
-class InteractionTest {
-  private val contract = Contract(
-    "demo/card", 1,
-    actions = mapOf(
-      "open" to ActionSpec("navigate", args = mapOf("route" to InputSpec(ValueType.String, required = true, maxLength = 20))),
-      "expand" to ActionSpec("track", args = mapOf("section" to InputSpec(ValueType.String), "index" to InputSpec(ValueType.Int, min = 0.0, max = 9.0))),
-      "rate" to ActionSpec("app:rate", args = mapOf("stars" to InputSpec(ValueType.Int, required = true, min = 1.0, max = 5.0), "liked" to InputSpec(ValueType.Bool))),
-    ),
-  )
-  private val plan = RenderPlan(
-    LoadedTemplate(TemplateEntry("ab".repeat(32), 1, "card", "demo/card@1", Target("in-app", 7)), null, ByteString.EMPTY, LoadedTemplate.Origin.Fresh, contract),
-    contract, Bindings.EMPTY, experiments = mapOf("look" to "b"),
-  )
-
-  @Test fun theGateChecksDeclaredArguments() {
+val InteractionTest by testSuite {
+  test("the gate checks declared arguments") {
     assertEquals(ActionCheck(contract.actions["open"], mapOf("route" to "home"), null), ActionGate.check(contract, "open", mapOf("route" to "home", "secret" to "x")))
     assertEquals("missing argument 'route'", ActionGate.check(contract, "open", emptyMap()).problem)
     assertEquals("argument 'route' is longer than 20", ActionGate.check(contract, "open", mapOf("route" to "x".repeat(21))).problem)
@@ -42,7 +28,7 @@ class InteractionTest {
   }
 
   /** PROTOCOL.md §7.1: a handler gets a `set`'s value as the gate passed it, so a document's 1 is `true`. */
-  @Test fun aSetsHandlerGetsTheCheckedValue() = runTest {
+  test("a sets handler gets the checked value") {
     val toggle = Contract("demo/toggle", 1, inputs = mapOf("on" to InputSpec(ValueType.Bool)), actions = mapOf("setOn" to ActionSpec("set", input = "on")))
     val p = plan.copy(contract = toggle)
     val events = mutableListOf<TemplateEvent>()
@@ -56,7 +42,7 @@ class InteractionTest {
     assertEquals(2, handled.size, "a value the input doesn't allow reaches no handler")
   }
 
-  @Test fun trackNeedsNoHandlerAndEventsCarryOnlyDeclaredArguments() = runTest {
+  test("track needs no handler and events carry only declared arguments") {
     val events = mutableListOf<TemplateEvent>()
     val handled = mutableListOf<Pair<String, Map<String, String>>>()
     val router = ActionRouter(mapOf("navigate" to { _, a, args -> handled += a to args }), { false }, EventSink { events += it }, { 5 })
@@ -84,13 +70,13 @@ class InteractionTest {
     assertNull(events.single().durationMs)
   }
 
-  @Test fun aSlotTagNamesThePlacementOrContractAndTheDesign() {
+  test("a slot tag names the placement or contract and the design") {
     assertEquals("livery:demo/card@1:card", plan.slotTag)
     val decided = plan.copy(decision = ee.schimke.livery.protocol.Decision("home.top", "d1", ee.schimke.livery.protocol.TemplateRef(designId = "card")))
     assertEquals("livery:home.top:card", decided.slotTag)
   }
 
-  @Test fun analyticsCarriesArgumentsAndDuration() {
+  test("analytics carries arguments and duration") {
     val action = TemplateEvent(TemplateEvent.Type.Action, 1, action = "expand", args = mapOf("section" to "specs", "index" to "2"))
     assertEquals(mapOf("action" to "expand", "arg_index" to "2", "arg_section" to "specs"), AnalyticsEvents.params(action))
     val leave = TemplateEvent(TemplateEvent.Type.Leave, 1, designId = "card", durationMs = 2_500)
@@ -98,3 +84,17 @@ class InteractionTest {
     assertEquals(mapOf("design_id" to "card", "duration_ms" to 2_500L), AnalyticsEvents.params(leave))
   }
 }
+
+private val contract = Contract(
+  "demo/card", 1,
+  actions = mapOf(
+    "open" to ActionSpec("navigate", args = mapOf("route" to InputSpec(ValueType.String, required = true, maxLength = 20))),
+    "expand" to ActionSpec("track", args = mapOf("section" to InputSpec(ValueType.String), "index" to InputSpec(ValueType.Int, min = 0.0, max = 9.0))),
+    "rate" to ActionSpec("app:rate", args = mapOf("stars" to InputSpec(ValueType.Int, required = true, min = 1.0, max = 5.0), "liked" to InputSpec(ValueType.Bool))),
+  ),
+)
+
+private val plan = RenderPlan(
+  LoadedTemplate(TemplateEntry("ab".repeat(32), 1, "card", "demo/card@1", Target("in-app", 7)), null, ByteString.EMPTY, LoadedTemplate.Origin.Fresh, contract),
+  contract, Bindings.EMPTY, experiments = mapOf("look" to "b"),
+)
