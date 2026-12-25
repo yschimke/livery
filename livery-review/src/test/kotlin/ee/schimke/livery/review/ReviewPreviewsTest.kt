@@ -262,6 +262,29 @@ class ReviewPreviewsTest {
     assertTrue("| after<br>older apps (without experimental) | <img" in md && "still in older apps" !in md, md)
   }
 
+  @Test fun anOlderAppMovedToAnotherTemplateIsComparedWithTheOneItHad() {
+    // The richer template starts to read an input of a newer minor: an app of the older minor that
+    // played it now gets the plain one, which didn't change itself.
+    val byLevel = { d: File ->
+      File(d, "in-app.json").let { it.writeText(it.readText().replace("\"rcApiLevel\": 7", "\"rcApiLevel\": 6")) }
+      File(d, "in-app-rich.json").let { it.writeText(it.readText().replace(", \"experimental\"", "")) }
+    }
+    val base = withRicherTile(byLevel)
+    val tree = withRicherTile { d ->
+      byLevel(d)
+      File(d.parentFile.parentFile, "contracts/status-tile.json").let { f ->
+        f.writeText(f.readText().replace("\"major\": 1,", "\"major\": 1, \"minor\": 1,").replaceFirst("\"available\": {", "\"extra\": { \"type\": \"string\", \"since\": 1 }, \"available\": {"))
+      }
+      File(d, "in-app-rich.json").let { it.writeText(it.readText().replaceFirst("\"reads\": [", "\"reads\": [\"extra\", ")) }
+    }
+    val c = CompatibilityCheck.compareTrees(tree, base, "main")
+    val tile = ReviewPreviews(temp("previews")).render(c).single { it.design == "tile-default" }
+    assertNull(tile.failure, tile.toString())
+    val older = tile.older.single()
+    assertTrue(!older.unchanged && older.after != null && (older.before != null || older.asBefore), older.toString())
+    assertEquals("minor 1, level 7" to "minor 0, level 7", tile.needs to older.needs)
+  }
+
   @Test fun aTemplateNoAppIsGivenIsNoOlderVersion() {
     // The same target twice over, one with a tighter size: every app that plays the other is given it.
     val tree = withRicherTile { d -> File(d, "in-app-rich.json").let { it.writeText(it.readText().replace(", \"experimental\"", "")) } }
