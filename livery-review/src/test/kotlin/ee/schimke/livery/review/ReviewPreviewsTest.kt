@@ -285,6 +285,24 @@ class ReviewPreviewsTest {
     assertEquals("minor 1, level 7" to "minor 0, level 7", tile.needs to older.needs)
   }
 
+  @Test fun anAppMovedUpToTheNewestTemplateShowsWhatItHad() {
+    // The richer template stops asking for a profile, its document the same: the apps without it had the plain one.
+    val base = withRicherTile { d -> File(d, "in-app.json").let { it.writeText(it.readText().replace("\"rcApiLevel\": 7", "\"rcApiLevel\": 6")) } }
+    val tree = temp("relaxed").also { base.copyRecursively(it) }
+    File(tree, "designs/tile-default/in-app-rich.json").let { it.writeText(it.readText().replace(", \"experimental\"", "")) }
+    val c = CompatibilityCheck.compareTrees(tree, base, "main")
+    val out = temp("previews")
+    val tile = ReviewPreviews(out).render(c).single { it.design == "tile-default" }
+    assertTrue(tile.shots.all { it.unchanged }, tile.toString())
+    val moved = tile.older.single { it.before != null }
+    assertEquals("without experimental", moved.needs)
+    assertTrue(moved.after == null && File(out, moved.before!!).length() > 0, moved.toString())
+    val md = CompatibilityCheck.markdown(c.report, listOf(tile))
+    assertTrue("| before, now as the newest<br>older apps (without experimental) | <img" in md, md)
+    // And the apps of the lower level keep the plain one.
+    assertTrue(tile.older.single { it.before == null }.unchanged, tile.toString())
+  }
+
   @Test fun anAppWithSomeOfTheProfilesIsAnAppToo() {
     // Three templates, each for a profile of its own and a tighter size than the last. The second
     // comes to need a newer minor: only an older app with the first two profiles moves, to the first.

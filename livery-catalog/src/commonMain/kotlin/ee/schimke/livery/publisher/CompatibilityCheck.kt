@@ -662,6 +662,7 @@ object CompatibilityCheck {
      * The template an app that has only [needs] is given, drawn with one [example]; [before] only
      * when it drew differently. [asBefore]: it drew what the `before` picture of that example shows,
      * so it has none of its own for that; with no [after] either, it still does.
+     * With a [before] alone, it now gets what the newest apps do.
      */
     data class Older(
       val needs: String,
@@ -780,8 +781,8 @@ object CompatibilityCheck {
             o.failure != null -> row("not drawn", "_${o.failure.replace("|", "\\|").replace("\n", " ")}_")
             o.unchanged -> row("unchanged", img(o.after))
             else -> {
-              if (o.before != null) row("before", img(o.before))
-              row(if (o.before != null || o.asBefore) "after" else "new", img(o.after))
+              if (o.before != null) row(if (o.after == null) "before, now as the newest" else "before", img(o.before))
+              if (o.after != null) row(if (o.before != null || o.asBefore) "after" else "new", img(o.after))
             }
           }
         }

@@ -290,7 +290,8 @@ of app has a single picture under the example it shows: one marked unchanged, or
 touches its template, before and after with the first example that differs (without the before when
 it is the one already above). Usually an older app just
 keeps what everyone had, and then the `before` row says so (`still in older apps (minor 1)`) and
-nothing more is drawn. At most three are shown, the changed ones first. The label says what tells the
+nothing more is drawn. An older app that the change moves up to the
+newest template has only its before. At most three are shown, the changed ones first. The label says what tells the
 apps apart, such as `minor 3, experimental`; which template each is given is what the client's own
 selection answers.
 

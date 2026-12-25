@@ -303,7 +303,12 @@ class ReviewPreviews(
       failed?.let { throw it }
       // The changed ones first, so that none of those is the one left out.
       val older = versions?.older.orEmpty()
-        .map { older(design, it, after!!, before, examples, ltr) }
+        .map { version ->
+          // One that now gets what the newest get has only a before: the after is the newest's.
+          val drawn = older(design, version, after!!, before, examples, ltr)
+          if (version.template != chosen) drawn else drawn.copy(after = null).also { _ -> drawn.after?.let { File(out, it.removePrefix(imageBase)).delete() } }
+        }
+        .filterNot { it.unchanged && it.after == null }
         .map { o -> sharingBefore(o, drawnBefore[o.example]) }
         .sortedBy { it.unchanged }
       DesignPreview(
@@ -418,12 +423,21 @@ class ReviewPreviews(
       "level ${app.level}".takeIf { told.distinctBy { it.level }.size > 1 },
     ).plus((app.extras - shared).sorted()).joinToString(", ")
       .ifEmpty { "without ${(newestApp.extras - shared).sorted().joinToString(", ")}" }
-    return Versions(newest, before(most), name(newestApp), older.map { (t, before) -> OlderVersion(t, before.mapValues { name(it.value) }) })
+    // Apps the change moves up to the newest, from something the newest apps didn't have: named by
+    // what kept them from it.
+    val newestBefore = before(most)
+    fun lacked(app: App): String = newestBefore?.let { t ->
+      listOfNotNull("below minor ${t.requiresMinor}".takeIf { app.minor < t.requiresMinor }, "below level ${t.target.rcApiLevel}".takeIf { app.level < t.target.rcApiLevel }) +
+        (t.target.profiles + t.features - app.extras).distinct().sorted().map { "without $it" }
+    }.orEmpty().joinToString(", ").ifEmpty { name(app) }
+    val movedUp = apps.filter { given(it, now.output, here) == newest }.groupBy(::before).filterKeys { it != null && it != newestBefore }
+      .mapValues { (_, alike) -> lacked(alike.minWith(least)) }
+    return Versions(newest, newestBefore, name(newestApp), older.map { (t, before) -> OlderVersion(t, before.mapValues { name(it.value) }) } + listOf(OlderVersion(newest, movedUp)).filter { movedUp.isNotEmpty() })
   }
 
   /** [o] without a picture of its own for what [before], already in the table for its example, shows. */
   private fun sharingBefore(o: DesignPreview.Older, before: ByteString?): DesignPreview.Older {
-    val shared = (if (o.unchanged) o.after else o.before) ?: return o
+    val shared = (if (o.unchanged) o.after else o.before.takeIf { o.after != null }) ?: return o
     val file = File(out, shared.removePrefix(imageBase))
     if (before == null || file.readBytes().toByteString() != before) return o
     file.delete()
