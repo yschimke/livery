@@ -13,6 +13,8 @@ export interface HostApi {
 export interface RcdPlayer {
   setDensity(density: number): void;
   repaint(): void;
+  /** Holds drawing until the returned function is called, then draws once. Absent before rc-players' next release. */
+  holdFrames?(): () => void;
   measureSize(): { width: number; height: number } | null;
   resize(width: number, height: number): void;
   setTheme(theme: 'light' | 'dark' | 'auto'): void;
