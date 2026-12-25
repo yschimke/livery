@@ -158,7 +158,8 @@ class TemplateInstantiator(
     fun reads(template: ByteString): Set<String> =
       RcDocumentCodec.decode(template.toByteArray(), RcWireLimits()).namedVariables.map { it.name.removePrefix("USER:") }.toSet()
 
-    internal fun imageRef(url: String, bindings: Bindings): String? = when {
+    /** The image reference a template's bitmap [url] stands for with [bindings]; null when it has none. */
+    fun imageRef(url: String, bindings: Bindings): String? = when {
       url.startsWith(VALUE_PREFIX) -> (bindings.values[url.removePrefix(VALUE_PREFIX)] as? NamedValue.Image)?.ref
       url.startsWith("asset:") || url.startsWith("https://") || url.startsWith("app:") -> url
       else -> null

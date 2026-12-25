@@ -1,6 +1,6 @@
 import type { HostValue } from './player.js';
 import type { LiveryPlayer, LiveryPlayerFactory, NamedAction } from './player.js';
-import { RcCanvasPlayer } from './player.js';
+import { createCanvasPlayer } from './player.js';
 
 interface CmpModule {
   liveryCmpPrepare(font: string, symbols: string): void;
@@ -49,7 +49,7 @@ async function prepare(): Promise<LiveryPlayerFactory> {
   }
   lib.liveryCmpPrepare(roboto, symbols);
   return (box, onAction) => {
-    if (activeViewports >= MAX_VIEWPORTS) return new RcCanvasPlayer(box, onAction);
+    if (activeViewports >= MAX_VIEWPORTS) return createCanvasPlayer(box, onAction);
     activeViewports++;
     return new CmpPlayer(lib, box, onAction, () => activeViewports--);
   };

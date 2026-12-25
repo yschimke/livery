@@ -1,4 +1,4 @@
-export { RcCanvasPlayer } from './player.js';
+export { RcCanvasPlayer, SharedCanvasPlayer, createCanvasPlayer } from './player.js';
 export type { NamedAction } from './player.js';
 export { WebSession } from './session.js';
 export type { WebConfig, Space, Rendered, Routed } from './session.js';

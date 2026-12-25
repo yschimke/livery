@@ -2,7 +2,7 @@
 // components, a sample catalog served beside it, and rc-players' web player.
 import { LiverySession } from '../dist/livery.js';
 import { prepareCmpPlayer } from '../dist/cmp-player.js';
-import { RcCanvasPlayer } from '../dist/player.js';
+import { createCanvasPlayer } from '../dist/player.js';
 import { renderer } from './renderers.js';
 const adapter = await renderer(new URLSearchParams(location.search).get('renderer') ?? 'lit');
 
@@ -68,7 +68,7 @@ const secondLifecycle = adapter.mount(processor2, 'chat-2', document.getElementB
   detachSecond: () => secondLifecycle.unmount(),
   reconnectSecond: () => secondLifecycle.remount(),
   exercisePlayers: async () => {
-    const factory = player === 'cmp' ? await prepareCmpPlayer() : (box: HTMLElement, action: any) => new RcCanvasPlayer(box, action);
+    const factory = player === 'cmp' ? await prepareCmpPlayer() : (box: HTMLElement, action: any) => createCanvasPlayer(box, action);
     const r = await session.render('PromoBanner', { headline: 'Lifecycle', cta: 'Go' });
     if (!r.ok) throw new Error(r.reason);
     const hosts: HTMLElement[] = [];

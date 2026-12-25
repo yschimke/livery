@@ -46,9 +46,14 @@ class LiveryWeb(
   private val urlAllowlist: (String) -> Boolean = { false },
   private val appKinds: Set<String> = emptySet(),
 ) {
-  data class Space(val widthDp: Int? = null, val heightDp: Int? = null, val density: Float = 2f, val themeArgb: Map<String, Long> = emptyMap(), val decisionId: String? = null, val theme: String? = null)
+  /** [separateImages]: the page's player takes images beside the document ([Rendered.Ready.images]). */
+  data class Space(val widthDp: Int? = null, val heightDp: Int? = null, val density: Float = 2f, val themeArgb: Map<String, Long> = emptyMap(), val decisionId: String? = null, val theme: String? = null, val separateImages: Boolean = false)
   sealed interface Rendered {
-    data class Ready(val id: Int, val document: ByteString, val documentKey: String, val values: Map<String, JsonElement>, val designId: String, val sha256: String, val heightDp: Int? = null) : Rendered
+    /**
+     * [images]: with [Space.separateImages], the images [document] draws by URL, each URL with the
+     * SHA-256 of its image; [image] has the bytes. Empty when they are written into the document.
+     */
+    data class Ready(val id: Int, val document: ByteString, val documentKey: String, val values: Map<String, JsonElement>, val designId: String, val sha256: String, val heightDp: Int? = null, val images: Map<String, String> = emptyMap()) : Rendered
     data class Fallback(val reason: String) : Rendered
     data class Waiting(val reason: String) : Rendered
   }
@@ -57,7 +62,7 @@ class LiveryWeb(
     data class App(val kind: String, val action: String, val args: Map<String, String>, val checked: Map<String, String>) : Routed
     data class Dropped(val reason: String) : Routed
   }
-  private class Live(val plan: RenderPlan, val handledActions: Set<String>)
+  private class Live(val plan: RenderPlan, val handledActions: Set<String>, val images: Map<String, ByteString> = emptyMap())
   private val live = LinkedHashMap<Int, Live>()
   private var next = 1
   private val downloads = mutableListOf<CacheOnly>()
@@ -96,6 +101,10 @@ class LiveryWeb(
       this.live[id] = Live(plan, handledActions)
       return Rendered.Ready(id, plan.template.bytes, key, live, plan.template.entry.designId, plan.template.entry.sha256, heightDp(plan))
     }
+    // A long can't be set on a playing document, so one still writes everything in.
+    if (space.separateImages && written.values.values.none { it is NamedValue.L }) {
+      return withSeparateImages(plan, live, handledActions, px(space.widthDp), px(space.heightDp), heightDp(plan))
+    }
     val cached = images?.let(::CachedImages)
     val instantiator = cached?.instantiator ?: NO_IMAGES
     return when (val i = instantiator.instantiate(plan.template.bytes, written, px(space.widthDp), px(space.heightDp), capabilities.maxBytes)) {
@@ -111,6 +120,47 @@ class LiveryWeb(
         Rendered.Ready(id, i.bytes, key, live, plan.template.entry.designId, plan.template.entry.sha256, heightDp(plan))
       }
     }
+  }
+
+  /**
+   * The template as it is, with the images it draws beside it, so every render of a template is the
+   * same document whatever its photos. The same images are missing, and as much is refused, as when
+   * they are written in ([TemplateInstantiator]).
+   */
+  private suspend fun withSeparateImages(plan: RenderPlan, values: Map<String, JsonElement>, handledActions: Set<String>, widthPx: Int, heightPx: Int, heightDp: Int?): Rendered {
+    val entry = plan.template.entry
+    val found = LinkedHashMap<String, ByteString>()
+    val misses = ArrayList<ImageRequest>()
+    for (url in imageUrls(entry.sha256, plan.template.bytes)) {
+      val ref = TemplateInstantiator.imageRef(url, plan.bindings) ?: return Rendered.Fallback("${plan.contract.ref}: image $url has no value")
+      val bytes = images?.cached(ref, widthPx, heightPx)
+      if (bytes != null) found[url] = bytes else misses += ImageRequest(ref, widthPx, heightPx)
+    }
+    if (misses.isNotEmpty()) {
+      val reason = "${plan.contract.ref}: image ${misses.joinToString { it.ref }} unavailable"
+      if (images == null) return Rendered.Fallback(reason)
+      missing += misses
+      return Rendered.Waiting(reason)
+    }
+    val size = plan.template.bytes.size + found.values.sumOf { it.size.toLong() }
+    if (size > capabilities.maxBytes) return Rendered.Fallback("${plan.contract.ref}: $size bytes, budget ${capabilities.maxBytes}")
+    val hashes = found.mapValues { (_, bytes) -> imageHash(bytes) }
+    val id = next++
+    this.live[id] = Live(plan, handledActions, found.entries.associate { (url, bytes) -> hashes.getValue(url) to bytes })
+    return Rendered.Ready(id, plan.template.bytes, entry.sha256 + "|" + values.keys.sorted().joinToString(","), values, entry.designId, entry.sha256, heightDp, hashes)
+  }
+
+  /** The bytes of an image render [id] draws ([Rendered.Ready.images]), until it is released. */
+  fun image(id: Int, sha256: String): ByteString? = live[id]?.images?.get(sha256)
+
+  /** Hashes of images seen lately, so a photo drawn again (each data change is a render) isn't hashed again. */
+  private val hashes = LinkedHashMap<ByteString, String>()
+
+  private fun imageHash(bytes: ByteString): String {
+    val hash = hashes.remove(bytes) ?: bytes.sha256().hex()
+    hashes[bytes] = hash
+    if (hashes.size > MAX_HASHES) hashes.remove(hashes.keys.first())
+    return hash
   }
 
   /**
@@ -147,7 +197,7 @@ class LiveryWeb(
   }
 
   /** Drops every active render and pending image request when the host session ends. */
-  fun close() { live.clear(); missing.clear(); downloads.clear(); imagesBySha.clear(); heightBySha.clear() }
+  fun close() { live.clear(); missing.clear(); downloads.clear(); hashes.clear(); imagesBySha.clear(); heightBySha.clear() }
 
   suspend fun action(id: Int, name: String, valueType: String, value: String?): Routed {
     val state = live[id] ?: return Routed.Dropped("render $id is not on screen")
@@ -174,7 +224,7 @@ class LiveryWeb(
     return routed ?: Routed.Dropped(ActionGate.check(state.plan.contract, name, args).problem ?: "not handled")
   }
 
-  private val imagesBySha = HashMap<String, Boolean>()
+  private val imagesBySha = HashMap<String, List<String>?>()
   private val heightBySha = HashMap<String, Int?>()
 
   /**
@@ -188,7 +238,16 @@ class LiveryWeb(
   }
 
   private fun drawsImages(sha256: String, template: ByteString): Boolean =
-    imagesBySha.getOrPut(sha256) { runCatching { TemplateInstantiator.bitmapUrls(template).isNotEmpty() }.getOrDefault(true) }
+    readImageUrls(sha256, template)?.isNotEmpty() ?: true
+
+  /** The URLs a template draws images from; throws for one that can't be read. */
+  private fun imageUrls(sha256: String, template: ByteString): List<String> =
+    readImageUrls(sha256, template) ?: TemplateInstantiator.bitmapUrls(template)
+
+  private fun readImageUrls(sha256: String, template: ByteString): List<String>? {
+    if (sha256 !in imagesBySha) imagesBySha[sha256] = runCatching { TemplateInstantiator.bitmapUrls(template) }.getOrNull()
+    return imagesBySha[sha256]
+  }
 
   /** A named value as the web player sets it: booleans as 1 or 0, colours as `#AARRGGBB`. */
   private fun playerValue(v: NamedValue): JsonElement = when (v) {
@@ -205,6 +264,7 @@ class LiveryWeb(
 
   companion object {
     private const val DEFAULT_IMAGE_DP = 360
+    private const val MAX_HASHES = 64
     private val NO_IMAGES = TemplateInstantiator { _, _, _ -> null }
     fun themeValues(contract: Contract, values: Map<String, Long>): JsonObject = JsonObject(contract.inputs.mapNotNull { (key, spec) ->
       val argb = spec.role?.let(values::get)?.takeIf { spec.type == ValueType.Color } ?: return@mapNotNull null

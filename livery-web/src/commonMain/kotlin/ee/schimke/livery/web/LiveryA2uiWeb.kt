@@ -84,9 +84,9 @@ class LiveryA2uiWeb(
   /**
    * The space A2UI gives the component, and [decisionId]: what its events carry, by convention
    * `a2ui:<surfaceId>/<componentId>` (docs/A2UI.md), so analytics can tell agent-placed templates
-   * from the app's own.
+   * from the app's own. [separateImages]: the page's player takes images beside the document.
    */
-  data class Space(val widthDp: Int? = null, val heightDp: Int? = null, val density: Float = 2f, val themeArgb: Map<String, Long> = emptyMap(), val decisionId: String? = null, val theme: String? = null)
+  data class Space(val widthDp: Int? = null, val heightDp: Int? = null, val density: Float = 2f, val themeArgb: Map<String, Long> = emptyMap(), val decisionId: String? = null, val theme: String? = null, val separateImages: Boolean = false)
 
   sealed interface Rendered {
     /**
@@ -109,6 +109,8 @@ class LiveryA2uiWeb(
       /** Impression identity: a server decision can change while [documentKey] stays the same. */
       val presentationKey: String = documentKey,
       val minHeightDp: Int? = null,
+      /** With [Space.separateImages], each URL [document] draws an image from and that image's SHA-256, for [image]. */
+      val images: Map<String, String> = emptyMap(),
     ) : Rendered
 
     /** Draw the page's fallback, and tell the agent [reason]. */
@@ -170,7 +172,7 @@ class LiveryA2uiWeb(
 
   private val core = LiveryWeb(repository, planner, capabilities, events, clock, images, urlAllowlist, appKinds)
   private val wiringByRender = mutableMapOf<Int, Map<String, JsonObject>>()
-  private fun Space.core() = LiveryWeb.Space(widthDp, heightDp, density, themeArgb, decisionId, theme)
+  private fun Space.core() = LiveryWeb.Space(widthDp, heightDp, density, themeArgb, decisionId, theme, separateImages)
 
   /**
    * The contracts worth advertising: one per major, those the repository can resolve a template for
@@ -205,12 +207,15 @@ class LiveryA2uiWeb(
         // A new server decision is a new presentation even when it reuses the same document.
         val presentationKey = JsonArray(listOf(JsonPrimitive(r.documentKey), plan.decision?.let { JsonPrimitive(it.decisionId) } ?: JsonNull)).toString()
         Rendered.Ready(r.id, r.document, r.documentKey, r.values, r.designId, r.sha256, r.heightDp,
-          hasPending(), presentationKey, minHeightDp = plan.template.entry.target.size.minHeightDp)
+          hasPending(), presentationKey, minHeightDp = plan.template.entry.target.size.minHeightDp, images = r.images)
       }
       is LiveryWeb.Rendered.Waiting -> Rendered.Waiting(r.reason, hasPending())
       is LiveryWeb.Rendered.Fallback -> Rendered.Fallback(r.reason, hasPending())
     }
   }
+
+  /** The bytes of an image render [id] draws ([Rendered.Ready.images]), until it is released. */
+  fun image(id: Int, sha256: String): ByteString? = core.image(id, sha256)
 
   /** Fetches named documents, decisions and images off the render path. */
   suspend fun fetchImages(): Boolean {
