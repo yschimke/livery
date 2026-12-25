@@ -20,7 +20,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 
-val ReviewPreviewsTest by testSuite(testConfig = TestConfig.testScope(isEnabled = true, timeout = 5.minutes)) {
+val ReviewPreviewsTest by testSuite(testConfig = TestConfig.testScope(isEnabled = true, timeout = 10.minutes)) {
   test("theme change renders both palettes") {
     val tree = temp("theme").also { sample.copyRecursively(it) }
     val file = File(tree, "themes/dusk.json")

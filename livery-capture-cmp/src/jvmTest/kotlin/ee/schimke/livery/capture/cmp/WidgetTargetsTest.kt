@@ -200,7 +200,7 @@ val WidgetTargetsTest by testSuite(testConfig = TestConfig.testScope(isEnabled =
   }
 }
 
-private val contract = CatalogContracts.contract(java.io.File(SampleCatalogs.source, "catalog"), "live/status-tile@1")
+private val contract by lazy { CatalogContracts.contract(java.io.File(SampleCatalogs.source, "catalog"), "live/status-tile@1") }
 
 private val launcher = Target(Surfaces.LAUNCHER_WIDGET, 7, listOf("widgets"))
 

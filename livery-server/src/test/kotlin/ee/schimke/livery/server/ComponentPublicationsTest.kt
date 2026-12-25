@@ -37,7 +37,7 @@ val ComponentPublicationsTest by testSuite {
         }
       }
     }
-  } asContextForEach {
+  } closeWith { fixture.close() } asContextForEach {
     test("page exposes escaped static metadata discovery and operator viewer config") {
       testApplication {
         fixture.bundle(title = "<script>alert(1)</script> & \"quoted\"")

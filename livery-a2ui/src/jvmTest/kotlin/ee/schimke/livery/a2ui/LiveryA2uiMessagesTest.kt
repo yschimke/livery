@@ -103,11 +103,11 @@ private val root by lazy { File(System.getProperty("user.dir")).resolve("..").ca
 private val read = Json { ignoreUnknownKeys = true }
 
 private val contracts by lazy {
-  listOf("samples/catalog/contracts/promo-banner.json", "samples/two-way/contracts/quantity.json")
-    .map { read.decodeFromString(Contract.serializer(), File(root, it).readText()) }
+    listOf("samples/catalog/contracts/promo-banner.json", "samples/two-way/contracts/quantity.json")
+      .map { read.decodeFromString(Contract.serializer(), File(root, it).readText()) }
 }
 
-private val promo = contracts.first { it.id == "promo/banner" }
+private val promo by lazy { contracts.first { it.id == "promo/banner" } }
 
 private fun message(vararg components: String) = Json.parseToJsonElement(
   """{"version":"v0.9","updateComponents":{"surfaceId":"s","components":[${components.joinToString(",")}]}}""",

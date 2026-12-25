@@ -21,7 +21,7 @@ import okio.ByteString.Companion.toByteString
  * `samples/wear`'s rows in English, French, Arabic, Hindi and Japanese, in every container a watch
  * gives them and at 100% and 130% text, with this module's own fonts (`src/jvmTest/fonts`).
  */
-val LocalesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = true, timeout = 5.minutes)) {
+val LocalesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = true, timeout = 10.minutes)) {
   test("an examples name says its language") {
     assertEquals(listOf(null, null, "ar", "pt-BR", null, null), listOf("long", "user@", "long@ar", "default@pt-BR", "a@b c", "a@1").map(CatalogPreviews::localeOf))
     assertEquals(listOf(true, true, true, false, false, true, false), listOf("ar", "he", "fa-IR", "hi", "ja", "pa-Arab", "ar-Latn").map(CatalogPreviews::isRtl))

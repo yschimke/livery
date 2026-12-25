@@ -148,11 +148,13 @@ private const val MAX_CHANNEL_DELTA = 0
 
 private const val MAX_DIFFERING_PIXELS = 0
 
-private val samples = listOf(
-  Sample("catalog", "banner-classic", "promo/banner@1", 360, 160, { SampleCatalogs.bannerClassic(it) }),
-  Sample("catalog", "poll-card", "social/poll@1", 360, 280, { SampleCatalogs.pollCard(it) }),
-  Sample("two-way", "quantity-stepper", "shop/quantity@1", 360, 80, { SampleCatalogs.quantityStepper(it) }),
-)
+private val samples by lazy {
+  listOf(
+    Sample("catalog", "banner-classic", "promo/banner@1", 360, 160, { SampleCatalogs.bannerClassic(it) }),
+    Sample("catalog", "poll-card", "social/poll@1", 360, 280, { SampleCatalogs.pollCard(it) }),
+    Sample("two-way", "quantity-stepper", "shop/quantity@1", 360, 80, { SampleCatalogs.quantityStepper(it) }),
+  )
+}
 
 private val androidx by lazy { File(assertNotNull(System.getProperty("livery.capture.androidx"), "run :livery-capture-cmp:bindingAgreementTest, which captures the AndroidX side first")) }
 

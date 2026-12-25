@@ -141,7 +141,7 @@ private val samples by lazy { File(requireNotNull(System.getProperty("livery.sam
 
 private val clock = Clock { 1_000L }
 
-private val out = File("build/twin-parity").also { it.mkdirs() }
+private val out by lazy { File("build/twin-parity").also { it.mkdirs() } }
 
 private val pollData = PollData(
   "Which language do you write your UI in?",

@@ -88,15 +88,15 @@ private val samples by lazy { File(requireNotNull(System.getProperty("livery.sam
 
 private val json = Json { ignoreUnknownKeys = true }
 
-private val descriptor = read("component-preview/preview.json", source)
+private val descriptor by lazy { read("component-preview/preview.json", source) }
 
-private val cases = read("component-preview/cases.json", source)
+private val cases by lazy { read("component-preview/cases.json", source) }
 
 private val contract by lazy { json.decodeFromJsonElement(Contract.serializer(), read("two-way/contracts/quantity.json")) }
 
-private val ref = json.decodeFromJsonElement(TemplateRef.serializer(), descriptor.getValue("template"))
+private val ref by lazy { json.decodeFromJsonElement(TemplateRef.serializer(), descriptor.getValue("template")) }
 
-private val data = descriptor.getValue("data").jsonObject
+private val data by lazy { descriptor.getValue("data").jsonObject }
 
 private val captured by lazy { File(samples, "two-way/designs/quantity-stepper/in-app.rc").readBytes().toByteString() }
 
@@ -105,9 +105,9 @@ private val sidecar by lazy { read("two-way/designs/quantity-stepper/in-app.json
 // What the catalog publishes, and so what a preview pins: the captured document through the build's template
 // processors (by default, its default animations turned off), under this design's sidecar and catalog.
 private val bytes by lazy {
-  TemplateProcessor.Defaults.fold(captured) { document, processor ->
-    processor.process(document, json.decodeFromJsonElement(TemplateSpec.serializer(), sidecar), json.decodeFromJsonElement(CatalogConfig.serializer(), read("two-way/catalog.json")))
-  }
+    TemplateProcessor.Defaults.fold(captured) { document, processor ->
+      processor.process(document, json.decodeFromJsonElement(TemplateSpec.serializer(), sidecar), json.decodeFromJsonElement(CatalogConfig.serializer(), read("two-way/catalog.json")))
+    }
 }
 
 private val target by lazy { json.decodeFromJsonElement(Target.serializer(), sidecar.getValue("target")) }

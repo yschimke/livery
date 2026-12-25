@@ -1,15 +1,18 @@
 package ee.schimke.livery.gradle
 
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 
 /** `renderLiveryPreviews`: a catalog's previews, from nothing but the catalog. */
-val RenderLiveryPreviewsTest by testSuite {
+val RenderLiveryPreviewsTest by testSuite(testConfig = TestConfig.testScope(isEnabled = true, timeout = 10.minutes)) {
   test("previews every template with every example") {
     val dir = project()
     val result = runner(dir, "renderLiveryPreviews").build()

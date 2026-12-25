@@ -70,4 +70,4 @@ private val clock = Clock { 1000L }
 
 private val data = Json.parseToJsonElement("""{"name":"Oat milk","quantity":1}""").jsonObject
 
-private val entry = built.manifest.templates.first()
+private val entry by lazy { built.manifest.templates.first() }

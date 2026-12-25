@@ -40,7 +40,7 @@ val UiBuilderExtensionTest by testSuite {
 
       val url = "http://127.0.0.1:${server.address.port}"
     }
-  } asContextForEach {
+  } closeWith { server.stop(0) } asContextForEach {
     test("exports a design with its revision") {
       runBlocking<Unit> {
         val mcp = LiveryMcp.local(File(requireNotNull(System.getProperty("livery.samples")) { "run through Gradle: gradle/sample-catalogs.gradle.kts" }), extensions = listOf(UiBuilderExtension(UiBuilderClient(url, "secret"))))

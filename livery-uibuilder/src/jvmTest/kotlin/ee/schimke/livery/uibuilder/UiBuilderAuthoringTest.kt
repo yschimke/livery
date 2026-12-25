@@ -38,7 +38,7 @@ val UiBuilderAuthoringTest by testSuite {
 
       val url = "http://127.0.0.1:${server.address.port}"
     }
-  } asContextForEach {
+  } closeWith { server.stop(0) } asContextForEach {
     test("host inputs are the contracts names and defaults") {
       runBlocking<Unit> {
         val contract = Contract(

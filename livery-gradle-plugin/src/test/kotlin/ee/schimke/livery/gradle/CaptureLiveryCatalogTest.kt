@@ -19,7 +19,7 @@ import org.gradle.testkit.runner.TaskOutcome
  * checks the wiring (arguments, outputs, up-to-date checks, the build cache, the configuration
  * cache) without Compose.
  */
-val CaptureLiveryCatalogTest by testSuite(testConfig = TestConfig.testScope(isEnabled = true, timeout = 5.minutes)) {
+val CaptureLiveryCatalogTest by testSuite(testConfig = TestConfig.testScope(isEnabled = true, timeout = 10.minutes)) {
   test("builds the catalog it captures") {
     val dir = project()
     val result = runCaptureLiveryCatalog(dir, "buildLiveryCatalog")

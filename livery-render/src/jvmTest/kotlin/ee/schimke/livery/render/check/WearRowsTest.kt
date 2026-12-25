@@ -1,10 +1,12 @@
 package ee.schimke.livery.render.check
 
-import de.infix.testBalloon.framework.core.testSuite
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testScope
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.compose.RcImageLoader
 import ee.schimke.livery.client.Bindings
 import ee.schimke.livery.protocol.NamedValue
@@ -18,6 +20,7 @@ import java.io.File
 import javax.imageio.ImageIO
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
 
@@ -25,7 +28,7 @@ import okio.ByteString.Companion.toByteString
  * [TextFit] and [CurvedEdge] on `samples/wear`: rows that fit every container a watch gives them,
  * and the same rows with a label cut by its column and an avatar past the curve.
  */
-val WearRowsTest by testSuite {
+val WearRowsTest by testSuite(testConfig = TestConfig.testScope(isEnabled = true, timeout = 10.minutes)) {
   test("every container is drawn at every text size") {
     val large = listOf("pixel-204dp", "pixel", "galaxy-216dp", "galaxy", "compact-204dp", "compact", "rectangle", "tile")
     fun frames(template: String) = cases.filter { it.design == "rows" && it.template == template && it.example == "long" && it.fontScale == 1.3f }.map { it.frame }

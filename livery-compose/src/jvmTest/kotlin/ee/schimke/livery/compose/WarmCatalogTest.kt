@@ -84,10 +84,10 @@ private val samples by lazy { File(requireNotNull(System.getProperty("livery.sam
 
 private fun rc(design: String): ByteString = File(samples, "designs/$design/in-app.rc").readBytes().toByteString()
 
-private val classic = rc("banner-classic")
+private val classic by lazy { rc("banner-classic") }
 
 // Another sample document the desktop player decodes: only its bytes matter here.
-private val bold = rc("tile-default")
+private val bold by lazy { rc("tile-default") }
 
 private val caps = PlayerCapabilities(Surfaces.IN_APP, maxRcApiLevel = 7, profiles = setOf("androidx"))
 
@@ -98,15 +98,17 @@ private val target = Target(Surfaces.IN_APP, 7, listOf("androidx"))
 private fun entry(design: String, bytes: ByteString) = TemplateEntry(bytes.sha256().hex(), bytes.size.toLong(), design, contract.ref, target)
 
 /** The usual banner, and a bolder one made for one item (`item=launch`). */
-private val manifest = Manifest(
-  catalog = "warm", serial = 1, generatedAtEpochMs = 0, expiresAtEpochMs = 10_000_000,
-  contracts = listOf(contract),
-  designs = listOf(
-    Design("banner-classic", contract.ref, "Classic", install = InstallPolicy.Always),
-    Design("banner-bold", contract.ref, "Launch", variant = "launch", tags = mapOf("item" to "launch"), install = InstallPolicy.Always),
-  ),
-  templates = listOf(entry("banner-classic", classic), entry("banner-bold", bold)),
-)
+private val manifest by lazy {
+  Manifest(
+    catalog = "warm", serial = 1, generatedAtEpochMs = 0, expiresAtEpochMs = 10_000_000,
+    contracts = listOf(contract),
+    designs = listOf(
+      Design("banner-classic", contract.ref, "Classic", install = InstallPolicy.Always),
+      Design("banner-bold", contract.ref, "Launch", variant = "launch", tags = mapOf("item" to "launch"), install = InstallPolicy.Always),
+    ),
+    templates = listOf(entry("banner-classic", classic), entry("banner-bold", bold)),
+  )
+}
 
 /** A font the sample catalog ships, for a design whose fonts differ from another's with the same document. */
 private val fontBytes by lazy { File(samples, "fonts/Placeholder-Bold.ttf").readBytes().toByteString() }

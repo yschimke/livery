@@ -98,15 +98,15 @@ private val read = Json { ignoreUnknownKeys = true }
 
 private fun contract(path: String) = read.decodeFromString(Contract.serializer(), File(root, path).readText())
 
-private val banner = contract("samples/catalog/contracts/promo-banner.json")
+private val banner by lazy { contract("samples/catalog/contracts/promo-banner.json") }
 
-private val poll = contract("samples/catalog/contracts/poll.json")
+private val poll by lazy { contract("samples/catalog/contracts/poll.json") }
 
-private val tile = contract("samples/catalog/contracts/status-tile.json")
+private val tile by lazy { contract("samples/catalog/contracts/status-tile.json") }
 
-private val article = contract("samples/catalog/contracts/feed-article.json")
+private val article by lazy { contract("samples/catalog/contracts/feed-article.json") }
 
-private val quantity = contract("samples/two-way/contracts/quantity.json")
+private val quantity by lazy { contract("samples/two-way/contracts/quantity.json") }
 
 private fun check(name: String, actual: JsonElement) {
   val file = File(dir, name)

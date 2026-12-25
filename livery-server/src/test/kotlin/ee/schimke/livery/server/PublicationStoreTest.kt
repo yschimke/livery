@@ -23,7 +23,7 @@ val PublicationStoreTest by testSuite {
       val fixture = PublicationFixture()
       val store = PublicationStore(fixture.root)
     }
-  } asContextForEach {
+  } closeWith { fixture.close() } asContextForEach {
     test("installer and store share publication identity metadata and UTF-8 boundaries") {
       val file = Path.of(checkNotNull(System.getProperty("livery.publication.cases")))
       val cases = Json.parseToJsonElement(Files.readString(file)).jsonObject
