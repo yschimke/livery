@@ -83,7 +83,7 @@ internal data class WebConfig(
 }
 
 @Serializable
-internal data class WebSpace(val widthDp: Int? = null, val heightDp: Int? = null, val density: Float = 2f, val theme: Map<String, String> = emptyMap(), val decisionId: String? = null, val colorScheme: String? = null)
+internal data class WebSpace(val widthDp: Int? = null, val heightDp: Int? = null, val density: Float = 2f, val theme: Map<String, String> = emptyMap(), val decisionId: String? = null, val colorScheme: String? = null, val separateImages: Boolean = false)
 
 private class Session(val web: LiveryA2uiWeb, val repository: TemplateRepository, val events: MutableList<TemplateEvent>, val cacheNamespace: String?, val http: HttpClient, val decider: KtorDecider?) {
   val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -208,13 +208,14 @@ fun liveryCatalogSchema(session: Int, catalogId: String): Promise<JsAny?> = inSe
  * values: {name: value}, design, sha256}` (load the document only when its key changes; otherwise
  * set the values),
  * `{ok: false, reason}`, or `{ok: false, waiting: true, reason}` when an image isn't on the device
- * yet: call [liveryFetchImages], then render again.
+ * yet: call [liveryFetchImages], then render again. With `separateImages` in [space], a document
+ * that draws images also has `images: {url: sha256}`: get each from [liveryImage].
  */
 @JsExport
 fun liveryRender(session: Int, name: String, props: String, space: String): Promise<JsAny?> = inSession(session) {
   val s = json.decodeFromString(WebSpace.serializer(), space)
   val theme = s.theme.mapNotNull { (role, hex) -> argb(hex)?.let { role to it } }.toMap()
-  val r = session(session).web.render(name, json.parseToJsonElement(props).jsonObject, LiveryA2uiWeb.Space(s.widthDp, s.heightDp, s.density, theme, s.decisionId, s.colorScheme))
+  val r = session(session).web.render(name, json.parseToJsonElement(props).jsonObject, LiveryA2uiWeb.Space(s.widthDp, s.heightDp, s.density, theme, s.decisionId, s.colorScheme, s.separateImages))
   when (r) {
     is LiveryA2uiWeb.Rendered.Ready -> buildJsonObject {
       put("ok", true); put("render", r.id); put("document", r.document.base64()); put("documentKey", r.documentKey)
@@ -223,11 +224,16 @@ fun liveryRender(session: Int, name: String, props: String, space: String): Prom
       put("pending", r.pending)
       r.heightDp?.let { put("heightDp", it) }
       r.minHeightDp?.let { put("minHeightDp", it) }
+      if (r.images.isNotEmpty()) put("images", JsonObject(r.images.mapValues { JsonPrimitive(it.value) }))
     }
     is LiveryA2uiWeb.Rendered.Fallback -> buildJsonObject { put("ok", false); put("reason", r.reason); put("pending", r.pending) }
     is LiveryA2uiWeb.Rendered.Waiting -> buildJsonObject { put("ok", false); put("waiting", true); put("reason", r.reason); put("pending", r.pending) }
   }
 }
+
+/** An image render [render] draws, by its hash, as base64; null once the render is released. */
+@JsExport
+fun liveryImage(session: Int, render: Int, sha256: String): String? = session(session).web.image(render, sha256)?.base64()
 
 /** Fetches the images renders were waiting for (off the render path); resolves to whether all arrived. */
 @JsExport

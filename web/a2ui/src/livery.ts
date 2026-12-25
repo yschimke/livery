@@ -54,6 +54,8 @@ export interface LiverySpace {
   theme?: Record<string, string>;
   /** What the render's events carry as `decisionId`: `a2ui:<surfaceId>/<componentId>` for an A2UI component. */
   decisionId?: string;
+  /** The player takes images beside the document: [Rendered.images] has them, for [LiverySession.images]. */
+  separateImages?: boolean;
 }
 
 export type Rendered =
@@ -74,6 +76,8 @@ export type Rendered =
       pending?: boolean;
       /** An authored target minimum, retained when sizing to the measured root. */
       minHeightDp?: number;
+      /** With `separateImages`, each URL the document draws an image from, with that image's SHA-256. */
+      images?: Record<string, string>;
     }
   | { ok: false; reason: string; waiting?: boolean; pending?: boolean };
 
@@ -93,6 +97,7 @@ export interface LiveryWebModule {
   liveryRender(session: number, name: string, props: string, space: string): Promise<unknown>;
   liveryShown(session: number, render: number): void;
   liveryRelease(session: number, render: number): void;
+  liveryImage(session: number, render: number, sha256: string): string | null | undefined;
   liveryAction(session: number, render: number, name: string, valueType: string, value: string | null): Promise<unknown>;
   liveryEvents(session: number): string;
   liveryFetchPending(session: number): Promise<unknown>;
@@ -116,7 +121,7 @@ export class LiverySession {
   }
 
   /** Close after removing the session's components. Cancels pending work and clears listeners. */
-  close(): void { this.waiting.clear(); this.lib.liveryClose(this.id); }
+  close(): void { this.waiting.clear(); this.decoded.clear(); this.lib.liveryClose(this.id); }
 
   async refresh(): Promise<string> {
     return String(await this.lib.liveryRefresh(this.id));
@@ -135,6 +140,30 @@ export class LiverySession {
   async render(name: string, props: Record<string, unknown>, space: LiverySpace = {}): Promise<Rendered> {
     const r = JSON.parse(String(await this.lib.liveryRender(this.id, name, JSON.stringify(props), JSON.stringify(space))));
     return r.ok ? { ...r, document: base64ToBytes(r.document) } : r;
+  }
+
+  /** Decoded images by hash, last used last: cards showing one photo share it. */
+  private readonly decoded = new Map<string, Promise<HTMLImageElement | undefined>>();
+
+  /**
+   * The pictures of render [render], decoded, by the URL its document draws them from. One that
+   * can't be decoded is left out, and the document draws nothing there. Call before [release].
+   */
+  async images(render: number, images: Record<string, string>): Promise<Record<string, HTMLImageElement>> {
+    const found = await Promise.all(Object.entries(images).map(async ([url, hash]) => {
+      let picture = this.decoded.get(hash);
+      if (!picture) {
+        const bytes = this.lib.liveryImage(this.id, render, hash);
+        picture = bytes ? decode(base64ToBytes(bytes)) : Promise.resolve(undefined);
+        // Not kept when it failed: the next card asks again.
+        void picture.then((p) => { if (!p) this.decoded.delete(hash); });
+      }
+      this.decoded.delete(hash);
+      this.decoded.set(hash, picture);
+      if (this.decoded.size > MAX_IMAGES) this.decoded.delete(this.decoded.keys().next().value!);
+      return [url, await picture] as const;
+    }));
+    return Object.fromEntries(found.filter((entry): entry is [string, HTMLImageElement] => entry[1] !== undefined));
   }
 
   private pendingFetch: Promise<void> = Promise.resolve();
@@ -188,6 +217,22 @@ export class LiverySession {
   events(): Record<string, unknown>[] {
     return JSON.parse(this.lib.liveryEvents(this.id));
   }
+}
+
+/** Images a session keeps decoded. */
+const MAX_IMAGES = 64;
+
+async function decode(bytes: Uint8Array): Promise<HTMLImageElement | undefined> {
+  const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>]));
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    return image;
+  } catch (e) {
+    console.warn('Livery: an image could not be decoded', e);
+    return undefined;
+  } finally { URL.revokeObjectURL(url); }
 }
 
 function base64ToBytes(b64: string): Uint8Array {

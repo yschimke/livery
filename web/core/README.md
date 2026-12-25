@@ -53,7 +53,9 @@ unavailable pins and invalid data retain a readable fallback. This is not yet a
 portable publication standard or support for following a mutable “latest” channel.
 
 `ComponentPreview` is a DOM host, not a custom element. `WebSession` exposes the typed
-Wasm bridge and `RcCanvasPlayer` the neutral canvas player for other hosts. The preview
+Wasm bridge and `createCanvasPlayer` the neutral canvas player for other hosts: cards of one
+document share a parsed copy when the Remote Compose player can (`SharedCanvasPlayer`), else each
+has its own (`RcCanvasPlayer`). The preview
 accepts host-provided `examples` as input overrides. `controls: "minimal"` keeps
 theme/reset only; `showActionLog: false` hides developer action diagnostics. Every resulting dataset and `set`
 action passes through the Kotlin gates; TypeScript does not duplicate their rules.
