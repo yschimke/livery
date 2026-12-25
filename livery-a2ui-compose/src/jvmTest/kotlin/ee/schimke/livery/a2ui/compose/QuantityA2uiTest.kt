@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalTestApi::class)
+
 package ee.schimke.livery.a2ui.compose
 
 import androidx.a2ui.compose.ui.toJsonSchemaString
@@ -21,7 +23,6 @@ import kotlin.test.assertTrue
  * comes back into the document through the same binding. An A2UI `Button` beside it reads
  * `/cart/qty` into its event, so the test sees the data model exactly as the agent would.
  */
-@OptIn(ExperimentalTestApi::class)
 val QuantityA2uiTest by testSuite {
   testFixture { QuantitySurface() } closeWith { close() } asContextForEach {
     test("the agent is told to bind the input a set writes") {
@@ -81,7 +82,6 @@ val QuantityA2uiTest by testSuite {
   }
 }
 
-@OptIn(ExperimentalTestApi::class)
 private class QuantitySurface : LiveryA2uiTestSurface() {
   fun data(qty: Int) = """{"version":"v0.9","updateDataModel":{"surfaceId":"$SURFACE","path":"/cart","value":{"qty":$qty}}}"""
 

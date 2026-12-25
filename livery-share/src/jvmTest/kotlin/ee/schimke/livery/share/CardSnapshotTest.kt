@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalTestApi::class)
+
 package ee.schimke.livery.share
 
 import de.infix.testBalloon.framework.core.testSuite
@@ -25,7 +27,6 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlinx.coroutines.runBlocking
 
-@OptIn(ExperimentalTestApi::class)
 val CardSnapshotTest by testSuite {
   test("a card is captured at the width asked for in its own shape") {
     val image = captured()
@@ -114,7 +115,6 @@ val CardSnapshotTest by testSuite {
   }
 }
 
-@OptIn(ExperimentalTestApi::class)
 /** A red circle in a 100 × 50 card, blue in its middle; the rest left clear. */
   private fun captured(background: Color = Color.Unspecified, widthPx: Int = 400): BufferedImage {
     lateinit var png: ByteArray

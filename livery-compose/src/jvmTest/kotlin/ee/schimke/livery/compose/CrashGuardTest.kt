@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalTestApi::class)
+
 package ee.schimke.livery.compose
 
 import de.infix.testBalloon.framework.core.testSuite
@@ -59,7 +61,6 @@ import okio.ByteString.Companion.toByteString
  * A template that takes the app down as it draws does so once: the next launch (a host on the same
  * store) draws the app's fallback for it, reports it, and still plays every other template.
  */
-@OptIn(ExperimentalTestApi::class)
 val CrashGuardTest by testSuite {
   test("the crash policy fails the app with the players exception") {
     val thrown = assertFails { show(Launch(Storage(), clock), crasher) }
@@ -366,7 +367,6 @@ val CrashGuardTest by testSuite {
   }
 }
 
-@OptIn(ExperimentalTestApi::class)
 /**
    * The app's storage, which outlives a process. A crash on a device ends the process at once, so
    * nothing the app would write as it is torn down reaches the disk: here the test's teardown,
@@ -393,7 +393,6 @@ val CrashGuardTest by testSuite {
     override suspend fun remove(key: String) { if (!dead) store.remove(key) }
   }
 
-@OptIn(ExperimentalTestApi::class)
 /** A process: a repository and host on [storage]. */
   private class Launch(
     val storage: Storage,
@@ -419,16 +418,12 @@ val CrashGuardTest by testSuite {
     )
   }
 
-@OptIn(ExperimentalTestApi::class)
 private val clock = Clock { 1_000L }
 
-@OptIn(ExperimentalTestApi::class)
 private val contract = Contract("promo/banner", 1)
 
-@OptIn(ExperimentalTestApi::class)
 private val red = RemotePaint { color = RemoteColor(Color.Red) }
 
-@OptIn(ExperimentalTestApi::class)
 private fun capture(content: @androidx.compose.runtime.Composable () -> Unit): LoadedTemplate {
     val bytes = runBlocking { captureCommonRemoteDocument(RemoteCreationDisplayInfo(320, 120, 160), content = content) }.toByteString()
     return LoadedTemplate(
@@ -437,7 +432,6 @@ private fun capture(content: @androidx.compose.runtime.Composable () -> Unit): L
     )
   }
 
-@OptIn(ExperimentalTestApi::class)
 // Past the player's cap on draw operations, which it enforces by throwing as it draws.
   private val crasher by lazy {
     capture {
@@ -447,17 +441,14 @@ private fun capture(content: @androidx.compose.runtime.Composable () -> Unit): L
     }
   }
 
-@OptIn(ExperimentalTestApi::class)
 private val other by lazy {
     capture { RemoteCanvas(RemoteModifier.fillMaxSize()) { drawRect(red, RemoteOffset(0f.rf, 0f.rf), RemoteSize(20f.rf, 20f.rf)) } }
   }
 
-@OptIn(ExperimentalTestApi::class)
 private val fixed by lazy {
     capture { RemoteCanvas(RemoteModifier.fillMaxSize()) { drawRect(red, RemoteOffset(0f.rf, 0f.rf), RemoteSize(10f.rf, 10f.rf)) } }
   }
 
-@OptIn(ExperimentalTestApi::class)
 // Past the cap only for some data: its loop runs `n` times, a value the card binds.
   private val sometimes by lazy {
     capture {
@@ -468,10 +459,8 @@ private val fixed by lazy {
     }
   }
 
-@OptIn(ExperimentalTestApi::class)
 private fun times(n: Int) = Bindings(mapOf("n" to NamedValue.F(n.toFloat())))
 
-@OptIn(ExperimentalTestApi::class)
 /** Shows [t] in a slot for a few frames; the fallback's reason, null when the card drew. */
   private fun show(
     launch: Launch,
@@ -500,7 +489,6 @@ private fun times(n: Int) = Bindings(mapOf("n" to NamedValue.F(n.toFloat())))
     return reason
   }
 
-@OptIn(ExperimentalTestApi::class)
 /** Whether a slot kept by `prepareSlot`, shown after the screen's first frame, draws on the frame it is added. */
   private fun firstFrameOfAPreparedCard(warmGuardMillis: Long): Boolean {
     val launch = Launch(Storage(), clock)

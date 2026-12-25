@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalEncodingApi::class)
+
 package ee.schimke.livery.kobento
 
 import de.infix.testBalloon.framework.core.testSuite
@@ -30,7 +32,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /** A Kobento document becomes a catalog template: scaffold, lay out, compile, check, import. */
-@OptIn(ExperimentalEncodingApi::class)
 val KobentoImportTest by testSuite {
   test("the scaffold compiles and imports as it is") {
     val r = KobentoScaffold.authoringJson(contract)
@@ -109,19 +110,14 @@ val KobentoImportTest by testSuite {
   }
 }
 
-@OptIn(ExperimentalEncodingApi::class)
 private val sample by lazy { File(requireNotNull(System.getProperty("livery.samples")) { "run through Gradle: gradle/sample-catalogs.gradle.kts" }).canonicalFile }
 
-@OptIn(ExperimentalEncodingApi::class)
 private val inApp = Target(Surfaces.IN_APP, 7)
 
-@OptIn(ExperimentalEncodingApi::class)
 private val contract = TemplateImport.contract(sample, "live/status-tile@1")
 
-@OptIn(ExperimentalEncodingApi::class)
 private fun tree(): File = Files.createTempDirectory("catalog").toFile().also { sample.copyRecursively(it) }
 
-@OptIn(ExperimentalEncodingApi::class)
 /** A plain Kobento / AndroidX authoring document reading [reads] (`USER:` strings) and sending `toggle`. */
   private fun document(vararg reads: String) = """
     {"header": {"apiLevel": 7, "width": 200, "height": 80},

@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalTestApi::class)
+
 package ee.schimke.livery.compose
 
 import de.infix.testBalloon.framework.core.testSuite
@@ -55,7 +57,6 @@ import okio.ByteString.Companion.toByteString
  * first of its semantics' texts, so a node holding several (as rc-players' flat layout did for a
  * clickable's or a container's texts) loses all but one to TalkBack and to find-by-text.
  */
-@OptIn(ExperimentalTestApi::class)
 val TemplateSemanticsTest by testSuite {
   testFixture {
     object {
@@ -134,26 +135,20 @@ val TemplateSemanticsTest by testSuite {
   }
 }
 
-@OptIn(ExperimentalTestApi::class)
 private const val QUESTION = "Which language do you write your UI in?"
 
-@OptIn(ExperimentalTestApi::class)
 private val samples by lazy { File(requireNotNull(System.getProperty("livery.samples")) { "run through Gradle: gradle/sample-catalogs.gradle.kts" }) }
 
-@OptIn(ExperimentalTestApi::class)
 private val clock = Clock { 1_000L }
 
-@OptIn(ExperimentalTestApi::class)
 /** The unmerged semantics nodes that hold more than one text. */
   private fun SemanticsNodeInteractionsProvider.textsSharingANode(): List<List<String>> =
     onAllNodes(isRoot().not().or(isRoot()), useUnmergedTree = true)
       .fetchSemanticsNodes()
       .mapNotNull { node -> node.config.getOrNull(SemanticsProperties.Text)?.map { it.text }?.takeIf { it.size > 1 } }
 
-@OptIn(ExperimentalTestApi::class)
 private fun pollPlan(): RenderPlan = plan("poll-card", File(samples, "contracts/poll.json"), example = "voted")
 
-@OptIn(ExperimentalTestApi::class)
 /** [design]'s in-app template, bound to its contract's [example] (by default its first). */
   private fun plan(design: String, contractFile: File, example: String?): RenderPlan {
     val contract = TemplateRepository.DefaultJson.decodeFromString(Contract.serializer(), contractFile.readText())
@@ -170,7 +165,6 @@ private fun pollPlan(): RenderPlan = plan("poll-card", File(samples, "contracts/
     return RenderPlan(template, contract, bindings)
   }
 
-@OptIn(ExperimentalTestApi::class)
 /**
    * [bytes] as a catalog publishes them: `livery build` takes AndroidX's default layout animations out
    * (livery-catalog's `TemplateProcessor.WithoutDefaultAnimations`), so a card takes no lookahead pass

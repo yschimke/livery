@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalTestApi::class)
+
 package ee.schimke.livery.compose
 
 import de.infix.testBalloon.framework.core.testSuite
@@ -50,7 +52,6 @@ import okio.ByteString.Companion.toByteString
  * real templates. Each must be refused (the slot draws the app's fallback) or play; none may fail
  * the app, hang preparation, or leave a slot blank.
  */
-@OptIn(ExperimentalTestApi::class)
 val HostileDocumentTest by testSuite {
   testFixture {
     object {
@@ -147,7 +148,6 @@ val HostileDocumentTest by testSuite {
   }
 }
 
-@OptIn(ExperimentalTestApi::class)
 /** What preparing [bytes] did: played, refused, threw past the client (a crash), or hung. */
   private sealed interface Outcome {
     data object Prepared : Outcome
@@ -156,19 +156,14 @@ val HostileDocumentTest by testSuite {
     data object Hung : Outcome
   }
 
-@OptIn(ExperimentalTestApi::class)
 private val samples by lazy { File(requireNotNull(System.getProperty("livery.samples")) { "run through Gradle: gradle/sample-catalogs.gradle.kts" }) }
 
-@OptIn(ExperimentalTestApi::class)
 private val clock = Clock { 1_000L }
 
-@OptIn(ExperimentalTestApi::class)
 private val contract = Contract("promo/banner", 1)
 
-@OptIn(ExperimentalTestApi::class)
 private val original by lazy { File(samples, "designs/banner-classic/in-app.rc").readBytes().toByteString() }
 
-@OptIn(ExperimentalTestApi::class)
 private fun template(bytes: ByteString, id: String) = LoadedTemplate(
     entry = TemplateEntry(id, bytes.size.toLong(), "banner-classic", contract.ref, Target(Surfaces.IN_APP, 7)),
     design = null,
@@ -177,8 +172,6 @@ private fun template(bytes: ByteString, id: String) = LoadedTemplate(
     contract = contract,
   )
 
-@OptIn(ExperimentalTestApi::class)
 private val plan = { t: LoadedTemplate -> RenderPlan(t, contract, Bindings(mapOf("headline" to NamedValue.Str("Hello")))) }
 
-@OptIn(ExperimentalTestApi::class)
 private val worker = Executors.newCachedThreadPool { r -> Thread(null, r, "hostile", 8L * 1024 * 1024).apply { isDaemon = true } }

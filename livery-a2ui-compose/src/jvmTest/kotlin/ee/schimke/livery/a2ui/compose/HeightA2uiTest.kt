@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalTestApi::class)
+
 package ee.schimke.livery.a2ui.compose
 
 import androidx.compose.foundation.layout.Box
@@ -15,7 +17,6 @@ import ee.schimke.livery.instantiate.TemplateInstantiator
 import ee.schimke.livery.protocol.TemplateEvent
 import java.io.File
 
-@OptIn(ExperimentalTestApi::class)
 val HeightA2uiTest by testSuite {
   testFixture { InlineTestSurface(null) } closeWith { close() } asContextForEach {
     test("unbounded catalog uses authored height") {
@@ -35,7 +36,6 @@ val HeightA2uiTest by testSuite {
   }
 }
 
-@OptIn(ExperimentalTestApi::class)
 val MinimumHeightA2uiTest by testSuite {
   testFixture { MinimumHeightSurface() } closeWith { close() } asContextForEach {
     test("unbounded catalog uses target minimum") {
@@ -70,7 +70,6 @@ val MinimumHeightA2uiTest by testSuite {
   }
 }
 
-@OptIn(ExperimentalTestApi::class)
 private class MinimumHeightSurface : InlineTestSurface(null) {
   override fun prepare(tree: File) {
     val sidecar = File(tree, "designs/banner-classic/in-app.json")

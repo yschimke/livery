@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalTestApi::class)
+
 package ee.schimke.livery.compose
 
 import de.infix.testBalloon.framework.core.TestConfig
@@ -54,7 +56,6 @@ import kotlinx.coroutines.runBlocking
  * of slots that scrolls prepares each template once, in the background, and no slot ever composes a
  * template that is not prepared yet.
  */
-@OptIn(ExperimentalTestApi::class)
 val BackgroundPreparationTest by testSuite(testConfig = TestConfig.testScope(isEnabled = false)) {
   testFixture {
     object {
@@ -256,16 +257,12 @@ val BackgroundPreparationTest by testSuite(testConfig = TestConfig.testScope(isE
   }
 }
 
-@OptIn(ExperimentalTestApi::class)
 private val samples by lazy { File(requireNotNull(System.getProperty("livery.samples")) { "run through Gradle: gradle/sample-catalogs.gradle.kts" }) }
 
-@OptIn(ExperimentalTestApi::class)
 private val clock = Clock { 1_000L }
 
-@OptIn(ExperimentalTestApi::class)
 private val contract = Contract("promo/banner", 1)
 
-@OptIn(ExperimentalTestApi::class)
 private val template by lazy {
   LoadedTemplate(
       entry = TemplateEntry("banner", 0, "banner-classic", contract.ref, Target(Surfaces.IN_APP, 7)),
@@ -276,5 +273,4 @@ private val template by lazy {
     )
 }
 
-@OptIn(ExperimentalTestApi::class)
 private fun plan(item: Int) = RenderPlan(template, contract, Bindings(mapOf("headline" to NamedValue.Str("Item $item"))))

@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalTestApi::class)
+
 package ee.schimke.livery.a2ui.compose
 
 import androidx.a2ui.compose.ui.toJsonSchemaString
@@ -20,7 +22,6 @@ import kotlin.test.assertTrue
  * The sample catalog's `promo/banner@1` inside an A2UI surface: a basic-catalog `Text` beside a
  * `PromoBanner` generated from the contract, its values bound from the surface's data model.
  */
-@OptIn(ExperimentalTestApi::class)
 val PromoBannerA2uiTest by testSuite {
   testFixture { PromoBannerSurface() } closeWith { close() } asContextForEach {
     test("the agent is offered the contract as a component") {
@@ -105,7 +106,6 @@ val PromoBannerA2uiTest by testSuite {
   }
 }
 
-@OptIn(ExperimentalTestApi::class)
 private class PromoBannerSurface : LiveryA2uiTestSurface() {
   fun data(title: String) =
     """{"version":"v0.9","updateDataModel":{"surfaceId":"$SURFACE","path":"/offer","value":{"title":"$title","body":"Offline downloads and no ads for 30 days."}}}"""

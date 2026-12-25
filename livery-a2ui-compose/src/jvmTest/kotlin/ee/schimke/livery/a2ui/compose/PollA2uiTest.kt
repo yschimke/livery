@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalTestApi::class)
+
 package ee.schimke.livery.a2ui.compose
 
 import androidx.a2ui.model.protocol.A2uiClientEventMessage
@@ -21,7 +23,6 @@ import kotlin.test.assertTrue
  * results other people's votes bring. Each update is pushed into the document already playing: the
  * poll is never rebuilt, and only one `Impression` is ever reported.
  */
-@OptIn(ExperimentalTestApi::class)
 val PollA2uiTest by testSuite {
   testFixture { PollSurface() } closeWith { close() } asContextForEach {
     test("the poll is the contracts component") {
@@ -87,7 +88,6 @@ val PollA2uiTest by testSuite {
   }
 }
 
-@OptIn(ExperimentalTestApi::class)
 private data class Option(val label: String, val votes: Int)
 
 private class PollSurface : LiveryA2uiTestSurface() {

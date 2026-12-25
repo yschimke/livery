@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalTestApi::class)
+
 package ee.schimke.livery.compose
 
 import de.infix.testBalloon.framework.core.TestConfig
@@ -61,7 +63,6 @@ import kotlinx.coroutines.runBlocking
  * half-drawn frame that only the first card of a template had a reason for. These play the sample
  * catalog's real banner document, given a font asset so that typefaces have to be loaded.
  */
-@OptIn(ExperimentalTestApi::class)
 val FirstFrameTest by testSuite(testConfig = TestConfig.testScope(isEnabled = false)) {
   testFixture {
     object {
@@ -507,34 +508,25 @@ val FirstFrameTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fa
   }
 }
 
-@OptIn(ExperimentalTestApi::class)
 private const val FALLBACK = "fallback"
 
-@OptIn(ExperimentalTestApi::class)
 private const val FONT = "f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0"
 
-@OptIn(ExperimentalTestApi::class)
 private const val OTHER_FONT = "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
 
-@OptIn(ExperimentalTestApi::class)
 private const val PICTURE = "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
 
-@OptIn(ExperimentalTestApi::class)
 private val samples by lazy { File(requireNotNull(System.getProperty("livery.samples")) { "run through Gradle: gradle/sample-catalogs.gradle.kts" }) }
 
-@OptIn(ExperimentalTestApi::class)
 private val clock = Clock { 1_000L }
 
-@OptIn(ExperimentalTestApi::class)
 private val offline = object : RedirectingFetcher {
     override suspend fun get(url: String, etag: String?) = FetchResult.Failed(503, "offline")
     override suspend fun get(url: String, etag: String?, maxBytes: Long, allowRedirect: (String) -> Boolean) = FetchResult.Failed(503, "offline")
   }
 
-@OptIn(ExperimentalTestApi::class)
 private val contract = Contract("promo/banner", 1)
 
-@OptIn(ExperimentalTestApi::class)
 private fun template(sha256: String = "banner") = LoadedTemplate(
     entry = TemplateEntry(sha256, 0, "banner-classic", contract.ref, Target(Surfaces.IN_APP, 7)),
     design = null,
@@ -544,14 +536,11 @@ private fun template(sha256: String = "banner") = LoadedTemplate(
     assets = listOf(AssetEntry(FONT, 0, "font/ttf", AssetKind.Font, font = FontFace("Placeholder Sans", 700), license = "OFL-1.1")),
   )
 
-@OptIn(ExperimentalTestApi::class)
 private fun plan(title: String, template: LoadedTemplate = template()) =
     RenderPlan(template, contract, Bindings(mapOf("headline" to NamedValue.Str(title))))
 
-@OptIn(ExperimentalTestApi::class)
 private fun png(): ByteString = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(2, 2, BufferedImage.TYPE_INT_ARGB), "png", it) }.toByteArray().toByteString()
 
-@OptIn(ExperimentalTestApi::class)
 /**
    * Advances the test clock a frame at a time until [done]. Planning before the first frame, and a
    * template's preparation and fonts, run on [kotlinx.coroutines.Dispatchers.Default] in real time,

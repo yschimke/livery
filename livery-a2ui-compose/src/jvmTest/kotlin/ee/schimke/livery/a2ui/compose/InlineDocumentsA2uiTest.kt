@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalTestApi::class)
+
 package ee.schimke.livery.a2ui.compose
 
 import androidx.a2ui.model.protocol.A2uiClientErrorMessage
@@ -64,7 +66,6 @@ object InlineFixtures {
 }
 
 /** Shared: a banner whose document is the [template] JSON the agent sent. */
-@OptIn(ExperimentalTestApi::class)
 open class InlineTestSurface(documents: DocumentAdmission?, decider: ee.schimke.livery.client.Decider? = null) : LiveryA2uiTestSurface(documents, decider) {
   fun components(template: String) =
     """
@@ -94,7 +95,6 @@ open class InlineTestSurface(documents: DocumentAdmission?, decider: ee.schimke.
 }
 
 /** An app that allows unsigned promo documents, and shaders in signed ones. */
-@OptIn(ExperimentalTestApi::class)
 val InlineDocumentsA2uiTest by testSuite {
   testFixture { InlineTestSurface( DocumentAdmission(JavaCrypto, listOf(InlineFixtures.key), signedFeatures = setOf(RiskyFeature.Shaders), agentBytes = AgentBytesPolicy(setOf("promo/"))), ) } closeWith { close() } asContextForEach {
     test("unsigned bytes play under the apps policy") {
@@ -180,7 +180,6 @@ val InlineDocumentsA2uiTest by testSuite {
 }
 
 /** An app with no document policy: nothing the agent sends plays, signed or not. */
-@OptIn(ExperimentalTestApi::class)
 val InlineDocumentsOffA2uiTest by testSuite {
   testFixture { InlineTestSurface(null) } closeWith { close() } asContextForEach {
     test("no document plays without the policy") {
@@ -193,7 +192,6 @@ val InlineDocumentsOffA2uiTest by testSuite {
 }
 
 /** Signed documents are trusted, but with no risky features opted into. */
-@OptIn(ExperimentalTestApi::class)
 val InlineDocumentsSignedOnlyA2uiTest by testSuite {
   testFixture { InlineTestSurface(DocumentAdmission(JavaCrypto, listOf(InlineFixtures.key))) } closeWith { close() } asContextForEach {
     test("unsigned bytes are refused without an agent policy") {
@@ -218,7 +216,6 @@ val InlineDocumentsSignedOnlyA2uiTest by testSuite {
 }
 
 /** Exact catalog documents need no inline-document policy, including on an offline first launch. */
-@OptIn(ExperimentalTestApi::class)
 val NamedDocumentsA2uiTest by testSuite {
   testFixture { InlineTestSurface(null) } closeWith { close() } asContextForEach {
     test("exact bundled document plays") {
@@ -249,7 +246,6 @@ private class DeferredDecision : ee.schimke.livery.client.Decider {
 
 private class QuerySurface(val remote: DeferredDecision) : InlineTestSurface(null, remote)
 
-@OptIn(ExperimentalTestApi::class)
 val QueryDocumentsA2uiTest by testSuite {
   testFixture { QuerySurface(DeferredDecision()) } closeWith { close() } asContextForEach {
     test("automatic draws while the decision waits then the server data arrives") {
