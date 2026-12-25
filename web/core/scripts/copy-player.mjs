@@ -10,7 +10,7 @@ const to = fileURLToPath(new URL('../vendor/remote-compose-player.mjs', import.m
 if (!existsSync(from + 'bundle.js')) throw new Error('Run ./gradlew :livery-web-core:webDist first');
 const source = readFileSync(from + 'source.txt', 'utf8').trim();
 const { code } = transformSync(
-  readFileSync(from + 'bundle.js', 'utf8') + '\nexport const { createPlayer, createHostApi } = RC;\n',
+  readFileSync(from + 'bundle.js', 'utf8') + '\nexport const { createPlayer, createHostApi, prepareDocument } = RC;\n',
   { format: 'esm', target: 'es2022', minify: true, legalComments: 'inline' },
 );
 writeFileSync(to, `/*! ${source}, Apache-2.0: https://github.com/yschimke/rc-players */\n${code}`);

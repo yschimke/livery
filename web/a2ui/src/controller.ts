@@ -2,7 +2,7 @@ import type { ComponentContext } from '@a2ui/web_core/v0_9';
 import type { LiveryComponentApi } from './api.js';
 import { kebab } from './api.js';
 import type { LiveryComponentSpec, Rendered, Routed } from './livery.js';
-import { RcCanvasPlayer, type NamedAction, type LiveryPlayer } from './player.js';
+import { createCanvasPlayer, type NamedAction, type LiveryPlayer } from './player.js';
 
 export const hostStyle = 'display:block;width:100%;height:var(--livery-a2ui-height,var(--livery-template-height,200px))';
 const BASELINE: Record<string, string> = {
@@ -117,7 +117,7 @@ export class LiveryController {
       // One player per element, for as long as the element lives: its document stays and values move.
       this.player ??= typeof options.player === 'function'
         ? options.player(this.box, (a) => void this.onAction(a))
-        : new RcCanvasPlayer(this.box, (a) => void this.onAction(a));
+        : createCanvasPlayer(this.box, (a) => void this.onAction(a));
       const props = this.props(spec);
       // After the chosen design failed to play, this element renders the automatic choice, until
       // the agent changes the component.
@@ -125,7 +125,7 @@ export class LiveryController {
       if (this.automaticFor !== undefined && this.automaticFor !== asked) this.automatic = false;
       if (this.automatic) { this.automaticFor ??= asked; delete props[DESIGN]; delete props[TEMPLATE]; } else this.automaticFor = undefined;
       const density = window.devicePixelRatio || 1;
-      const space = { widthDp: this.widthDp || Math.round(this.element.clientWidth) || undefined, heightDp: this.pageHeight() ? Math.round(this.element.clientHeight) || undefined : undefined, density, colorScheme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', theme: themeOf(this.element, this.context?.theme), decisionId: this.decisionId() };
+      const space = { widthDp: this.widthDp || Math.round(this.element.clientWidth) || undefined, heightDp: this.pageHeight() ? Math.round(this.element.clientHeight) || undefined : undefined, density, colorScheme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', theme: themeOf(this.element, this.context?.theme), decisionId: this.decisionId(), separateImages: this.player.takesImages === true };
       this.lastTheme = space.theme;
       const request = JSON.stringify([props, space]);
       if (request === this.request) return;
@@ -172,6 +172,7 @@ export class LiveryController {
       this.fallback = undefined;
       if (wasFallback) { this.invalidate(); await this.settled(); }
       // The height rule: the page's --livery-a2ui-height when it sets one, else the template's own.
+      const images = r.images && await session.images(r.render, r.images);
       // A template that doesn't say takes the default, never the last template's height.
       if (r.heightDp) this.element.style.setProperty('--livery-template-height', `${r.heightDp}px`);
       else this.element.style.removeProperty('--livery-template-height');
@@ -181,7 +182,9 @@ export class LiveryController {
       const player = this.player;
       try {
         const first = previous === undefined;
-        const shown = await player.show(r.documentKey, r.document, r.values, this.element.clientWidth, this.element.clientHeight, density);
+        const shown = await player.show(r.documentKey, r.document, r.values, this.element.clientWidth, this.element.clientHeight, density, {
+          images, fitHeightFrom: this.pageHeight() ? undefined : r.minHeightDp ?? 0,
+        });
         if (shown && mine === this.sequence && !this.pageHeight() && player.measuredHeightDp) {
           const height = Math.max(r.minHeightDp ?? 0, player.measuredHeightDp);
           this.element.style.setProperty('--livery-template-height', `${height}px`);

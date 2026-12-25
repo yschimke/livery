@@ -56,7 +56,8 @@ const { catalog } = await liveryCatalog(session, {
 `'cmp'` prepares the optional `livery-web-compose` module, Skiko and bundled Roboto Flex / Noto
 Sans Symbols 2 fonts before returning the catalog. Rendering and value updates never fetch fonts.
 It mounts one Compose viewport in the component's DOM, with no iframe. Both players keep the
-same document loaded across data changes; changes to baked images or `long` values change its key.
+same document loaded across data changes; changes to images written into it or to `long` values
+change its key.
 The theme, height rule, session, decision ID and action gate are shared.
 
 Each CMP viewport owns a Skia context. At most eight are reserved across the page; additional
@@ -65,6 +66,10 @@ This keeps long chats from exhausting browser WebGL contexts; it is not a perfor
 
 A custom `player: (box, onAction) => LiveryPlayer` implements `show`, `resize`, `forget`, `dispose`
 and `stats`. `show` resolves `false` when superseded or disposed; it resolves `true` after drawing.
+One that sets `takesImages: true` gets a template's bound images decoded, by URL, in `show`'s last
+argument, and a document that is the same whatever they are; without it they are written into the
+document. `createCanvasPlayer` is the default: cards of one document share a parsed copy when the
+bundled Remote Compose player has `prepareDocument`, else each card has a player (`RcCanvasPlayer`).
 For the synchronous `liveryComponent` API, pass `player: await prepareCmpPlayer()` instead of the
 `'cmp'` shorthand. Runtime or font preparation failures reject `liveryCatalog`; a document the
 prepared CMP player cannot render follows the usual chosen-design/automatic fallback route.

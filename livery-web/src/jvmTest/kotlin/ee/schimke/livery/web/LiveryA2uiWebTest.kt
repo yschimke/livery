@@ -404,6 +404,21 @@ val LiveryA2uiWebTest by testSuite {
       assertTrue("hero" in ready.documentKey, "so a new image is a new document")
       assertEquals(1, fetched.size, "and the second render used it from there")
       assertEquals(false, web.fetchImages(), "nothing left to fetch")
+
+      // A player that takes images beside the document: a photo is a value, whatever the document.
+      val beside = LiveryA2uiWeb.Space(widthDp = 360, separateImages = true)
+      val other = JsonObject(props + ("hero" to JsonPrimitive("https://img.example/other.png")))
+      val first = assertIs<LiveryA2uiWeb.Rendered.Ready>(web.render("PromoBanner", props, beside))
+      assertEquals(withImage, first.document, "the template as it is")
+      assertEquals(mapOf("livery:value/hero" to png.sha256().hex()), first.images)
+      assertEquals(png, web.image(first.id, png.sha256().hex()))
+      assertIs<LiveryA2uiWeb.Rendered.Waiting>(web.render("PromoBanner", other, beside), "a photo still waits until it is on the device")
+      assertTrue(web.fetchImages())
+      val second = assertIs<LiveryA2uiWeb.Rendered.Ready>(web.render("PromoBanner", other, beside))
+      assertEquals(first.documentKey, second.documentKey, "another photo is the same document")
+      web.release(first.id)
+      assertEquals(null, web.image(first.id, png.sha256().hex()), "released with its render")
+      assertEquals(emptyMap(), ready.images, "written in, there is nothing beside it")
     }
 
     test("every render still on screen can act") {

@@ -320,6 +320,12 @@ the other clients and needs no fixture of its own beyond the ones Kotlin already
   reloads the document, as `LiveryTemplate` does on Compose. Only what that player can't set live
   is written into the document (`TemplateInstantiator`): bound images (`livery:value/<input>`) and
   `long` values; a change to one of those is a new document.
+- **Many cards of one template.** With an rc-players release whose bundle has `prepareDocument`,
+  the TypeScript player parses a document once for the page and draws every card of it from that
+  copy; a card gets a player of its own when it is pressed or moves on screen. Bound images are
+  then given to the player beside the document (`separateImages`, `liveryImage`), so photo cards
+  share one too. With an older player each card has its own, with its images written in. A `long`
+  value is written in either way.
 - **Each player implements the Remote Compose spec.** No player defines it, AndroidX's included:
   that one is a useful reference to compare against, and it can be wrong too. Two places where the
   TypeScript player didn't follow the spec are fixed in rc-players' copy of it
