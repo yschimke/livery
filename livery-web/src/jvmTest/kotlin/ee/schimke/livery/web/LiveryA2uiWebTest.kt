@@ -113,12 +113,13 @@ val LiveryA2uiWebTest by testSuite {
       assertEquals(1, calls)
     }
 
-    test("absent unsupported and invalid decisions keep automatic data") {
-      for (decision in listOf<ee.schimke.livery.protocol.Decision?>(null,
-        ee.schimke.livery.protocol.Decision("chat", "bad", ee.schimke.livery.protocol.TemplateRef(designId = "absent")),
-        ee.schimke.livery.protocol.Decision("chat", "bad", ee.schimke.livery.protocol.TemplateRef(designId = "banner-classic"), props("""{"headline":42}""")),
-        ee.schimke.livery.protocol.Decision("chat", "bad", ee.schimke.livery.protocol.TemplateRef(designId = "banner-classic", contract = "other@1")),
-      )) {
+    for ((name, decision) in listOf<Pair<String, ee.schimke.livery.protocol.Decision?>>(
+      "no" to null,
+      "an absent design's" to ee.schimke.livery.protocol.Decision("chat", "bad", ee.schimke.livery.protocol.TemplateRef(designId = "absent")),
+      "an invalid" to ee.schimke.livery.protocol.Decision("chat", "bad", ee.schimke.livery.protocol.TemplateRef(designId = "banner-classic"), props("""{"headline":42}""")),
+      "another contract's" to ee.schimke.livery.protocol.Decision("chat", "bad", ee.schimke.livery.protocol.TemplateRef(designId = "banner-classic", contract = "other@1")),
+    )) {
+      test("$name decision keeps automatic data") {
         val decider = object : ee.schimke.livery.client.Decider {
           override suspend fun decide(placement: String, context: ee.schimke.livery.client.DecisionContext) = null
           override suspend fun decide(request: ee.schimke.livery.client.DecisionRequest) = decision

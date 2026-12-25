@@ -49,89 +49,97 @@ import kotlinx.coroutines.runBlocking
  * header and operations under the launcher profile, go to `launcher-report.txt`.
  */
 val BindingAgreementTest by testSuite {
-  testFixture {
-    object {
-      val report = StringBuilder()
-
-      fun flush(file: String = "report.txt") {
-        print(report)
-        System.getProperty("livery.agreement.report")?.let { File(it).apply { mkdirs() }.resolve(file).writeText(report.toString()) }
-      }
-    }
-  } asContextForEach {
-    test("the bindings capture the same template") {
+  testSuite("the bindings capture the same template") {
+    testFixture { Report("report.txt") } closeWith { flush() } asContextForAll {
       for (s in samples) {
-        val contract = CatalogContracts.contract(File(SampleCatalogs.source, s.catalog), s.contractRef)
-        val cmp = runBlocking { s.cmp(false) }
-        val folder = File(androidx, "${s.catalog}/designs/${s.design}")
-        val androidxBytes = File(folder, "in-app.rc").readBytes().toByteString()
-        assertEquals(listOf(RcHeader.MEASURE_VERSION_COMPOSITIONAL), measureVersions(cmp.bytes), "${s.design}: the CMP capture declares measure version 5")
-        report.appendLine("${s.catalog}/${s.design} (${s.contractRef})")
-        report.appendLine("  bytes: androidx ${androidxBytes.size}, cmp ${cmp.bytes.size}, identical ${androidxBytes == cmp.bytes}")
+        test("${s.catalog}/${s.design}") {
+          val contract = CatalogContracts.contract(File(SampleCatalogs.source, s.catalog), s.contractRef)
+          val cmp = runBlocking { s.cmp(false) }
+          val folder = File(androidx, "${s.catalog}/designs/${s.design}")
+          val androidxBytes = File(folder, "in-app.rc").readBytes().toByteString()
+          assertEquals(listOf(RcHeader.MEASURE_VERSION_COMPOSITIONAL), measureVersions(cmp.bytes), "${s.design}: the CMP capture declares measure version 5")
+          appendLine("${s.catalog}/${s.design} (${s.contractRef})")
+          appendLine("  bytes: androidx ${androidxBytes.size}, cmp ${cmp.bytes.size}, identical ${androidxBytes == cmp.bytes}")
 
-        report.appendLine("  operations (opcode x count) only or more often in one: androidx ${surplus(androidxBytes, cmp.bytes)}, cmp ${surplus(cmp.bytes, androidxBytes)}")
+          appendLine("  operations (opcode x count) only or more often in one: androidx ${surplus(androidxBytes, cmp.bytes)}, cmp ${surplus(cmp.bytes, androidxBytes)}")
 
-        assertEquals(File(folder, "in-app.json").readText(), cmp.sidecar(), "${s.design}: the sidecars differ")
+          assertEquals(File(folder, "in-app.json").readText(), cmp.sidecar(), "${s.design}: the sidecars differ")
 
-        val a = assertNotNull(TemplateInspector.facts(androidxBytes))
-        val c = assertNotNull(TemplateInspector.facts(cmp.bytes))
-        assertEquals(a.reads, c.reads, "${s.design}: reads")
-        assertEquals(a.emits, c.emits, "${s.design}: emits")
-        assertEquals(a.types, c.types, "${s.design}: the type each value is read as")
-        assertEquals(a.features, c.features, "${s.design}: risky features")
-        assertEquals(emptyList(), TemplateInspector.typeProblems(androidxBytes, contract), "${s.design}: AndroidX capture against its contract")
-        assertEquals(emptyList(), TemplateInspector.typeProblems(cmp.bytes, contract), "${s.design}: CMP capture against its contract")
-        report.appendLine("  facts: reads ${c.reads.sorted()}, emits ${c.emits.sorted()}: equal, as are value types and features; sidecars identical")
+          val a = assertNotNull(TemplateInspector.facts(androidxBytes))
+          val c = assertNotNull(TemplateInspector.facts(cmp.bytes))
+          assertEquals(a.reads, c.reads, "${s.design}: reads")
+          assertEquals(a.emits, c.emits, "${s.design}: emits")
+          assertEquals(a.types, c.types, "${s.design}: the type each value is read as")
+          assertEquals(a.features, c.features, "${s.design}: risky features")
+          assertEquals(emptyList(), TemplateInspector.typeProblems(androidxBytes, contract), "${s.design}: AndroidX capture against its contract")
+          assertEquals(emptyList(), TemplateInspector.typeProblems(cmp.bytes, contract), "${s.design}: CMP capture against its contract")
+          appendLine("  facts: reads ${c.reads.sorted()}, emits ${c.emits.sorted()}: equal, as are value types and features; sidecars identical")
 
-        assertTrue(contract.examples.isNotEmpty(), "${s.contractRef} has examples")
-        for ((example, data) in contract.examples) {
-          val bindings = assertIs<BindResult.Ok>(ContractBinder.bind(contract, data), "${s.contractRef} example $example binds").bindings
-          assertEquals(bindings.values.keys intersect a.reads, bindings.values.keys intersect c.reads, "${s.design}/$example: the bound values each document reads")
-          for (density in listOf(1f, 2f)) {
-            val spec = RenderSpec(s.widthDp, s.heightDp, density, background = 0xFFFFFFFF)
-            val fromAndroidx = TemplateRenderer.png(androidxBytes, bindings, spec)
-            val fromCmp = TemplateRenderer.png(cmp.bytes, bindings, spec)
-            val diff = compare(s, example, density, fromAndroidx, fromCmp)
-            report.appendLine("  render $example @${density}x ${spec.widthPx}x${spec.heightPx}: $diff")
-            if (diff.maxChannelDelta > MAX_CHANNEL_DELTA || diff.differing > MAX_DIFFERING_PIXELS) {
-              flush()
-              fail("${s.design}/$example @${density}x draws differently through the two bindings: $diff (allowed: channel delta $MAX_CHANNEL_DELTA, $MAX_DIFFERING_PIXELS pixels)")
+          assertTrue(contract.examples.isNotEmpty(), "${s.contractRef} has examples")
+          for ((example, data) in contract.examples) {
+            val bindings = assertIs<BindResult.Ok>(ContractBinder.bind(contract, data), "${s.contractRef} example $example binds").bindings
+            assertEquals(bindings.values.keys intersect a.reads, bindings.values.keys intersect c.reads, "${s.design}/$example: the bound values each document reads")
+            for (density in listOf(1f, 2f)) {
+              val spec = RenderSpec(s.widthDp, s.heightDp, density, background = 0xFFFFFFFF)
+              val fromAndroidx = TemplateRenderer.png(androidxBytes, bindings, spec)
+              val fromCmp = TemplateRenderer.png(cmp.bytes, bindings, spec)
+              val diff = compare(s, example, density, fromAndroidx, fromCmp)
+              appendLine("  render $example @${density}x ${spec.widthPx}x${spec.heightPx}: $diff")
+              if (diff.maxChannelDelta > MAX_CHANNEL_DELTA || diff.differing > MAX_DIFFERING_PIXELS) {
+                fail("${s.design}/$example @${density}x draws differently through the two bindings: $diff (allowed: channel delta $MAX_CHANNEL_DELTA, $MAX_DIFFERING_PIXELS pixels)")
+              }
             }
           }
         }
       }
-      flush()
     }
+  }
 
-    /**
-     * The same samples as launcher widgets: AndroidX under `widgetsProfile` (`:livery-capture`'s
-     * `SampleDesignsTest`), here under `RcCaptureProfiles.launcherWidgets`. Both writers are held to
-     * one profile, so the documents must agree on what the profile fixes: the whole header, and the
-     * operations they use (as a set: the writers differ in how often, as the report shows). There is
-     * no AndroidX player on the JVM to draw the AndroidX capture, so this is the document-level
-     * comparison only; `livery-verify`'s CapturedWidgetTest draws both on Android 16's own player.
-     */
-    test("the bindings agree under the launcher profile") {
+  /**
+   * The same samples as launcher widgets: AndroidX under `widgetsProfile` (`:livery-capture`'s
+   * `SampleDesignsTest`), here under `RcCaptureProfiles.launcherWidgets`. Both writers are held to
+   * one profile, so the documents must agree on what the profile fixes: the whole header, and the
+   * operations they use (as a set: the writers differ in how often, as the report shows). There is
+   * no AndroidX player on the JVM to draw the AndroidX capture, so this is the document-level
+   * comparison only; `livery-verify`'s CapturedWidgetTest draws both on Android 16's own player.
+   */
+  testSuite("the bindings agree under the launcher profile") {
+    testFixture { Report("launcher-report.txt") } closeWith { flush() } asContextForAll {
       for (s in samples) {
-        val androidxBytes = File(androidx, "launcher-parity/${s.catalog}-${s.design}.rc").readBytes().toByteString()
-        val cmpBytes = runBlocking { s.cmp(true) }.bytes
-        val a = RcDocumentCodec.decode(androidxBytes.toByteArray(), RcWireLimits())
-        val c = RcDocumentCodec.decode(cmpBytes.toByteArray(), RcWireLimits())
-        report.appendLine("${s.catalog}/${s.design} as a launcher widget")
-        report.appendLine("  bytes: androidx ${androidxBytes.size}, cmp ${cmpBytes.size}")
-        report.appendLine("  operations (opcode x count) only or more often in one: androidx ${surplus(androidxBytes, cmpBytes)}, cmp ${surplus(cmpBytes, androidxBytes)}")
-        // rc-players' writer also declares measure version 5 (header key 17), which AndroidX's alpha
-        // writer leaves out; the rest of the header must agree (rc-players' own parity harness does the same).
-        assertEquals(listOf(RcHeader.MEASURE_VERSION_COMPOSITIONAL), measureVersions(cmpBytes), "${s.design}: the CMP launcher capture declares measure version 5")
-        assertEquals(a.header, c.header.copy(properties = c.header.properties.filter { it.key != RcHeader.FEATURE_MEASURE_VERSION }), "${s.design}: the launcher header")
-        // alpha23's `clickable` also writes an empty AccessibilitySemantics (250), which androidx-main's, and so
-        // rc-players', writes only for a role (rc-players' MIGRATING_CREATION.md).
-        fun used(d: ee.schimke.composeai.rcplayer.protocol.RcDocument) = d.operations.map { it.opcode }.toSortedSet() - RcOpcodes.ACCESSIBILITY_SEMANTICS
-        assertEquals(used(a), used(c), "${s.design}: the operations a launcher capture uses")
-        assertTrue(RcOpcodes.CORE_TEXT !in c.operations.map { it.opcode }, "${s.design}: no CoreText on a launcher")
+        test("${s.catalog}/${s.design}") {
+          val androidxBytes = File(androidx, "launcher-parity/${s.catalog}-${s.design}.rc").readBytes().toByteString()
+          val cmpBytes = runBlocking { s.cmp(true) }.bytes
+          val a = RcDocumentCodec.decode(androidxBytes.toByteArray(), RcWireLimits())
+          val c = RcDocumentCodec.decode(cmpBytes.toByteArray(), RcWireLimits())
+          appendLine("${s.catalog}/${s.design} as a launcher widget")
+          appendLine("  bytes: androidx ${androidxBytes.size}, cmp ${cmpBytes.size}")
+          appendLine("  operations (opcode x count) only or more often in one: androidx ${surplus(androidxBytes, cmpBytes)}, cmp ${surplus(cmpBytes, androidxBytes)}")
+          // rc-players' writer also declares measure version 5 (header key 17), which AndroidX's alpha
+          // writer leaves out; the rest of the header must agree (rc-players' own parity harness does the same).
+          assertEquals(listOf(RcHeader.MEASURE_VERSION_COMPOSITIONAL), measureVersions(cmpBytes), "${s.design}: the CMP launcher capture declares measure version 5")
+          assertEquals(a.header, c.header.copy(properties = c.header.properties.filter { it.key != RcHeader.FEATURE_MEASURE_VERSION }), "${s.design}: the launcher header")
+          // alpha23's `clickable` also writes an empty AccessibilitySemantics (250), which androidx-main's, and so
+          // rc-players', writes only for a role (rc-players' MIGRATING_CREATION.md).
+          fun used(d: ee.schimke.composeai.rcplayer.protocol.RcDocument) = d.operations.map { it.opcode }.toSortedSet() - RcOpcodes.ACCESSIBILITY_SEMANTICS
+          assertEquals(used(a), used(c), "${s.design}: the operations a launcher capture uses")
+          assertTrue(RcOpcodes.CORE_TEXT !in c.operations.map { it.opcode }, "${s.design}: no CoreText on a launcher")
+        }
       }
-      flush("launcher-report.txt")
     }
+  }
+}
+
+/** What a suite measured, for every sample it reached, written once they have all run. */
+private class Report(private val file: String) {
+  private val lines = StringBuilder()
+
+  fun appendLine(line: String) {
+    lines.appendLine(line)
+  }
+
+  fun flush() {
+    print(lines)
+    System.getProperty("livery.agreement.report")?.let { File(it).apply { mkdirs() }.resolve(file).writeText(lines.toString()) }
   }
 }
 
