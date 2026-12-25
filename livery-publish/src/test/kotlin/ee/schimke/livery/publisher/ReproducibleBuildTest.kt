@@ -1,7 +1,7 @@
 package ee.schimke.livery.publisher
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
@@ -10,10 +10,8 @@ import kotlin.test.assertFailsWith
  * the same files byte for byte — the blobs always (they are the captured `.rc` bytes, content
  * addressed), and the manifest once its clock is fixed.
  */
-class ReproducibleBuildTest {
-  private val sample = File(requireNotNull(System.getProperty("livery.samples")) { "run through Gradle: gradle/sample-catalogs.gradle.kts" }).canonicalFile
-
-  @Test fun twoBuildsAtOneSourceDateEpochAreIdentical() {
+val ReproducibleBuildTest by testSuite {
+  test("two builds at one source date epoch are identical") {
     val clock = buildClock("1700000000")
     val first = CatalogBuilder(now = clock).build(sample, Layout.Static)
     Thread.sleep(5)
@@ -25,14 +23,16 @@ class ReproducibleBuildTest {
     assertEquals(1_700_000_000_000, first.manifest.generatedAtEpochMs)
   }
 
-  @Test fun withoutSourceDateEpochTheClockIsTheWallClock() {
+  test("without source date epoch the clock is the wall clock") {
     val before = System.currentTimeMillis()
     val now = buildClock(null)()
     assert(now >= before)
     assertEquals(buildClock("")().let { it >= before }, true)
   }
 
-  @Test fun aMalformedSourceDateEpochIsAnError() {
+  test("a malformed source date epoch is an error") {
     assertFailsWith<IllegalArgumentException> { buildClock("yesterday") }
   }
 }
+
+private val sample by lazy { File(requireNotNull(System.getProperty("livery.samples")) { "run through Gradle: gradle/sample-catalogs.gradle.kts" }).canonicalFile }

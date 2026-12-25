@@ -1,9 +1,9 @@
 package ee.schimke.livery.a2ui
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.livery.protocol.Contract
 import ee.schimke.livery.protocol.ValueType
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -18,22 +18,8 @@ import kotlinx.serialization.json.put
  * ones to come) gives an agent the same components and turns the same A2UI values into the same
  * datasets and events. Regenerate with `-Plivery.conformance.update=true`.
  */
-class A2uiConformanceTest {
-  private val root = File(System.getProperty("user.dir")).resolve("..").canonicalFile
-  private val dir = File(root, "conformance")
-  private val update = System.getProperty("livery.conformance.update") == "true"
-  private val json = Json { prettyPrint = true; encodeDefaults = false; prettyPrintIndent = "  " }
-  private val read = Json { ignoreUnknownKeys = true }
-
-  private fun contract(path: String) = read.decodeFromString(Contract.serializer(), File(root, path).readText())
-
-  private val banner = contract("samples/catalog/contracts/promo-banner.json")
-  private val poll = contract("samples/catalog/contracts/poll.json")
-  private val tile = contract("samples/catalog/contracts/status-tile.json")
-  private val article = contract("samples/catalog/contracts/feed-article.json")
-  private val quantity = contract("samples/two-way/contracts/quantity.json")
-
-  @Test fun a2ui() {
+val A2uiConformanceTest by testSuite {
+  test("a2ui") {
     val contracts = listOf(banner, poll, tile, article, quantity)
     val fixture = buildJsonObject {
       put("note", "Livery in A2UI's terms (docs/A2UI.md): the component each contract becomes, and the data and events that cross between A2UI and Livery.")
@@ -90,7 +76,7 @@ class A2uiConformanceTest {
     check("a2ui.json", fixture)
   }
 
-  @Test fun theCatalogSchemaIsTheComponentsAtTheirNewestMinor() {
+  test("the catalog schema is the components at their newest minor") {
     val newer = banner.copy(minor = 1, inputs = banner.inputs + ("badge" to banner.inputs.getValue("cta").copy(required = false, since = 1)))
     val schema = LiveryA2ui.catalogSchema("https://example.com/a2ui/v1", listOf(banner, newer, poll))
     assertEquals(JsonPrimitive("https://example.com/a2ui/v1"), schema["catalogId"])
@@ -98,12 +84,33 @@ class A2uiConformanceTest {
     assertEquals(setOf("PromoBanner", "SocialPoll"), components.keys)
     assertEquals(LiveryA2ui.component(newer).schema(), components["PromoBanner"])
   }
+}
 
-  private fun check(name: String, actual: JsonElement) {
-    val file = File(dir, name)
-    val text = json.encodeToString(JsonElement.serializer(), actual) + "\n"
-    if (update || !file.isFile) { dir.mkdirs(); file.writeText(text); return }
-    assertEquals(file.readText(), text, "conformance/$name drifted: rerun with -Plivery.conformance.update=true if intended")
-  }
+private val root by lazy { File(System.getProperty("user.dir")).resolve("..").canonicalFile }
 
+private val dir = File(root, "conformance")
+
+private val update by lazy { System.getProperty("livery.conformance.update") == "true" }
+
+private val json = Json { prettyPrint = true; encodeDefaults = false; prettyPrintIndent = "  " }
+
+private val read = Json { ignoreUnknownKeys = true }
+
+private fun contract(path: String) = read.decodeFromString(Contract.serializer(), File(root, path).readText())
+
+private val banner = contract("samples/catalog/contracts/promo-banner.json")
+
+private val poll = contract("samples/catalog/contracts/poll.json")
+
+private val tile = contract("samples/catalog/contracts/status-tile.json")
+
+private val article = contract("samples/catalog/contracts/feed-article.json")
+
+private val quantity = contract("samples/two-way/contracts/quantity.json")
+
+private fun check(name: String, actual: JsonElement) {
+  val file = File(dir, name)
+  val text = json.encodeToString(JsonElement.serializer(), actual) + "\n"
+  if (update || !file.isFile) { dir.mkdirs(); file.writeText(text); return }
+  assertEquals(file.readText(), text, "conformance/$name drifted: rerun with -Plivery.conformance.update=true if intended")
 }

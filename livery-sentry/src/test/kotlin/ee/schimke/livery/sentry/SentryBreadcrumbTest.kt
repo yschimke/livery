@@ -1,13 +1,13 @@
 package ee.schimke.livery.sentry
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.livery.protocol.TemplateEvent
 import io.sentry.Breadcrumb
 import io.sentry.SentryLevel
-import kotlin.test.Test
 import kotlin.test.assertEquals
 
-class SentryBreadcrumbTest {
-  @Test fun tapsAreUserClicksAndFailuresAreRaised() {
+val SentryBreadcrumbTest by testSuite {
+  test("taps are user clicks and failures are raised") {
     val crumbs = mutableListOf<Breadcrumb>()
     val sink = SentryBreadcrumbEventSink { crumbs += it }
     sink.emit(TemplateEvent(TemplateEvent.Type.Action, 1, "home.top", designId = "card", action = "expand", args = mapOf("section" to "specs")))
@@ -21,7 +21,7 @@ class SentryBreadcrumbTest {
     assertEquals(SentryLevel.ERROR, error.level)
   }
 
-  @Test fun aFailingSdkDoesNotThrow() {
+  test("a failing sdk does not throw") {
     SentryBreadcrumbEventSink { error("not initialised") }.emit(TemplateEvent(TemplateEvent.Type.Impression, 1))
   }
 }

@@ -15,6 +15,7 @@ plugins {
   alias(libs.plugins.androidx.baselineprofile) apply false
   alias(libs.plugins.maven.publish) apply false
   alias(libs.plugins.tapmoc) apply false
+  alias(libs.plugins.testballoon) apply false
 }
 
 // A release sets -Plivery.version (the tag without its v); everything else builds a snapshot.
@@ -115,6 +116,24 @@ subprojects {
   }
   configurations.matching { it.name in jvmTestConfigurations }.configureEach {
     project.dependencies.add(name, project.dependencies.platform(junitBom))
+  }
+}
+
+// A module that applies the TestBalloon plugin writes its tests as suites, beside any `kotlin.test`
+// classes it has (the Robolectric ones). On Android it runs them through JUnit 4, so host tests need
+// the vintage engine: without it the suites are silently skipped.
+val testBalloon = libs.testballoon.framework.core
+val junit4 = libs.junit4
+val junitVintage = libs.junit.vintage.engine
+subprojects {
+  pluginManager.withPlugin("de.infix.testBalloon") {
+    configurations.matching { it.name == "testImplementation" || it.name == "commonTestImplementation" }
+      .configureEach { project.dependencies.add(name, testBalloon) }
+    val androidHostTest = if (pluginManager.hasPlugin("com.android.library")) "test" else "androidHostTest"
+    configurations.matching { it.name == "${androidHostTest}Implementation" }
+      .configureEach { project.dependencies.add(name, junit4) }
+    configurations.matching { it.name == "${androidHostTest}RuntimeOnly" }
+      .configureEach { project.dependencies.add(name, junitVintage) }
   }
 }
 

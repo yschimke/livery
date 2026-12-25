@@ -1,10 +1,10 @@
 package ee.schimke.livery.projection
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.livery.projection.cel.CelCompileResult
 import ee.schimke.livery.projection.cel.CelEnvironment
 import ee.schimke.livery.projection.cel.CelLimits
 import ee.schimke.livery.projection.cel.CelResult
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -13,42 +13,32 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /** A catalog's expressions run on the device over data from the network: each is bounded. */
-class CelLimitsTest {
-  private val env = CelEnvironment(setOf("value"))
-
-  private fun eval(source: String, value: JsonObject = JsonObject(emptyMap())): CelResult =
-    (env.compile(source) as CelCompileResult.Ok).program.eval(mapOf("value" to value))
-
-  @Test
-  fun deepNestingDoesNotCompile() {
+val CelLimitsTest by testSuite {
+  test("deep nesting does not compile") {
     val source = "(".repeat(200) + "1" + ")".repeat(200)
     val r = env.compile(source)
     assertIs<CelCompileResult.Invalid>(r)
     assertTrue("nests deeper" in r.message, r.message)
   }
 
-  @Test
-  fun longSourceDoesNotCompile() {
+  test("long source does not compile") {
     assertIs<CelCompileResult.Invalid>(env.compile("1 + ".repeat(2000) + "1"))
   }
 
-  @Test
-  fun nestedComprehensionsRunOutOfSteps() {
+  test("nested comprehensions run out of steps") {
     val big = JsonObject(mapOf("l" to JsonArray(List(2000) { JsonPrimitive(it) })))
     val r = eval("value.l.map(x, value.l.map(y, x + y)).size()", big)
     assertIs<CelResult.Error>(r)
     assertTrue("steps" in r.message, r.message)
   }
 
-  @Test
-  fun stringsCantGrowPastTheLimit() {
+  test("strings cant grow past the limit") {
     val small = CelEnvironment(setOf("value"), CelLimits(maxStringLength = 16))
     val r = (small.compile("'0123456789' + '0123456789'") as CelCompileResult.Ok).program.eval(emptyMap())
     assertIs<CelResult.Error>(r)
   }
 
-  @Test
-  fun replaceAndJoinStopBeforeTheyGrowPastTheLimit() {
+  test("replace and join stop before they grow past the limit") {
     val small = CelEnvironment(setOf("value"), CelLimits(maxStringLength = 64))
     fun run(source: String) = (small.compile(source) as CelCompileResult.Ok).program.eval(emptyMap())
     // Each input is within the limit; the result would not be.
@@ -58,15 +48,13 @@ class CelLimitsTest {
     assertEquals(CelResult.Ok(JsonPrimitive("ba")), run("'aa'.replace('a', 'b', 1)"))
   }
 
-  @Test
-  fun listsCantGrowPastTheLimit() {
+  test("lists cant grow past the limit") {
     val small = CelEnvironment(setOf("value"), CelLimits(maxListSize = 3))
     val r = (small.compile("[1, 2] + [3, 4]") as CelCompileResult.Ok).program.eval(emptyMap())
     assertIs<CelResult.Error>(r)
   }
 
-  @Test
-  fun sharedValuesCantExpandPastTheLimit() {
+  test("shared values cant expand past the limit") {
     // Each map doubles what the result would write out while the list stays two long and each
     // step costs a handful of evaluation steps: 100 of them would be 2^100 elements as JSON.
     val doubling = "[1, 2]" + ".map(x, [x, x])".repeat(100)
@@ -84,16 +72,14 @@ class CelLimitsTest {
     assertIs<CelResult.Ok>(eval("[1, 2]" + ".map(x, [x, x])".repeat(10)))
   }
 
-  @Test
-  fun anEmptyPatternReplacementCanFillTheLimitExactly() {
+  test("an empty pattern replacement can fill the limit exactly") {
     val small = CelEnvironment(setOf("value"), CelLimits(maxStringLength = 7))
     fun run(source: String) = (small.compile(source) as CelCompileResult.Ok).program.eval(emptyMap())
     assertEquals(CelResult.Ok(JsonPrimitive("-a-b-c-")), run("'abc'.replace('', '-')"))
     assertIs<CelResult.Error>(run("'abcd'.replace('', '-')"))
   }
 
-  @Test
-  fun searchesStayLinearOnRepetitiveText() {
+  test("searches stay linear on repetitive text") {
     // A naive search compares most of the needle at every position here: about 10^9 steps.
     val text = "a".repeat(65_000)
     val needle = "a".repeat(32_000) + "b"
@@ -105,8 +91,7 @@ class CelLimitsTest {
     assertEquals(CelResult.Ok(JsonPrimitive(65_000L)), eval("value.text.replace(value.needle, '').size()", value))
   }
 
-  @Test
-  fun deepInputFailsTheExpressionInsteadOfTheStack() {
+  test("deep input fails the expression instead of the stack") {
     var deep: kotlinx.serialization.json.JsonElement = JsonPrimitive(1)
     repeat(100_000) { deep = JsonArray(listOf(deep)) }
     val r = eval("'Read'", JsonObject(mapOf("deep" to deep)))
@@ -117,8 +102,7 @@ class CelLimitsTest {
     assertEquals(CelResult.Ok(JsonPrimitive("Read")), eval("'Read'", JsonObject(mapOf("deep" to shallow))))
   }
 
-  @Test
-  fun largeMapsCompareInLinearTime() {
+  test("large maps compare in linear time") {
     val keys = (0 until 4096).map { "k$it" }
     val forward = JsonObject(keys.associateWith { JsonPrimitive(it) })
     val backward = JsonObject(keys.reversed().associateWith { JsonPrimitive(it) })
@@ -126,8 +110,7 @@ class CelLimitsTest {
     assertEquals(CelResult.Ok(JsonPrimitive(true)), eval("value.items.all(i, value.a == value.b)", value))
   }
 
-  @Test
-  fun aComprehensionStopsOnceItsResultPassesTheSizeLimit() {
+  test("a comprehension stops once its result passes the size limit") {
     // Each item makes a new 4 KiB string; the result would be 4 MiB, so it stops near 1 MiB.
     val small = CelEnvironment(setOf("value"), CelLimits(maxValueSize = 64 * 1024))
     val value = JsonObject(mapOf("text" to JsonPrimitive("a".repeat(4096)), "items" to JsonArray(List(1000) { JsonPrimitive(it) })))
@@ -140,8 +123,7 @@ class CelLimitsTest {
     assertEquals(CelResult.Ok(JsonPrimitive(10L)), fits.eval(mapOf("value" to value)))
   }
 
-  @Test
-  fun inputReturnedAsIsIsHeldToTheSameLimits() {
+  test("input returned as is is held to the same limits") {
     val small = CelEnvironment(setOf("value"), CelLimits(maxListSize = 3, maxValueSize = 64))
     fun run(source: String, value: JsonObject) = (small.compile(source) as CelCompileResult.Ok).program.eval(mapOf("value" to value))
     val long = JsonObject(mapOf("items" to JsonArray(List(4) { JsonPrimitive(it) })))
@@ -152,11 +134,15 @@ class CelLimitsTest {
     assertIs<CelResult.Ok>(run("value.items[0]", long))
   }
 
-  @Test
-  fun aProgramIsReusable() {
+  test("a program is reusable") {
     val program = (env.compile("value.n * 2") as CelCompileResult.Ok).program
     repeat(3) { n ->
       assertEquals(CelResult.Ok(JsonPrimitive(n * 2L)), program.eval(mapOf("value" to JsonObject(mapOf("n" to JsonPrimitive(n))))))
     }
   }
 }
+
+private val env = CelEnvironment(setOf("value"))
+
+private fun eval(source: String, value: JsonObject = JsonObject(emptyMap())): CelResult =
+  (env.compile(source) as CelCompileResult.Ok).program.eval(mapOf("value" to value))

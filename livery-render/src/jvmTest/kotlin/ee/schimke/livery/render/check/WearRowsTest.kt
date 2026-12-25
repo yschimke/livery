@@ -1,5 +1,6 @@
 package ee.schimke.livery.render.check
 
+import de.infix.testBalloon.framework.core.testSuite
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ImageBitmap
@@ -15,7 +16,6 @@ import ee.schimke.livery.render.WearFrames
 import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import okio.ByteString
@@ -25,29 +25,8 @@ import okio.ByteString.Companion.toByteString
  * [TextFit] and [CurvedEdge] on `samples/wear`: rows that fit every container a watch gives them,
  * and the same rows with a label cut by its column and an avatar past the curve.
  */
-class WearRowsTest {
-  private val samples = File(requireNotNull(System.getProperty("livery.samples.wear")) { "run through Gradle: gradle/sample-catalogs.gradle.kts" })
-  private val keep = System.getProperty("livery.render.out")?.let { File(it, "wear") }
-  /** Its translations are `LocalesTest`'s. */
-  private val cases by lazy { CatalogPreviews.cases(samples, WearFrames.Review, fontScales = WearFrames.FontScales).cases.filter { it.locale == null } }
-  private val checks = listOf(TextFit, CurvedEdge())
-
-  private fun document(c: PreviewCase): ByteString = samples.resolve("designs/${c.design}/${c.template}.rc").readBytes().toByteString()
-
-  /** What the checks find in [design]'s cases in a host's container, by case and only where they find something. */
-  private fun errors(design: String, checks: List<TemplateCheck> = this.checks): Map<String, List<Finding>> =
-    cases.filter { it.design == design && it.frame != null }.associate { c ->
-      val drawn = CatalogPreviews.draw(c, document(c), checks = checks)
-      keep?.resolve(CatalogPreviews.id(c) + ".png")?.apply { parentFile.mkdirs() }?.writeBytes(drawn.png.toByteArray())
-      where(c) to drawn.findings.filter { it.severity == Severity.Error }
-    }.filterValues { it.isNotEmpty() }
-
-  private fun where(c: PreviewCase) = CatalogPreviews.id(c).substringAfter('/')
-
-  private fun case(design: String, frame: String, example: String = "default", fontScale: Float = 1f) =
-    cases.single { it.design == design && it.template == "wear-large" && it.frame == frame && it.example == example && it.fontScale == fontScale }
-
-  @Test fun everyContainerIsDrawnAtEveryTextSize() {
+val WearRowsTest by testSuite {
+  test("every container is drawn at every text size") {
     val large = listOf("pixel-204dp", "pixel", "galaxy-216dp", "galaxy", "compact-204dp", "compact", "rectangle", "tile")
     fun frames(template: String) = cases.filter { it.design == "rows" && it.template == template && it.example == "long" && it.fontScale == 1.3f }.map { it.frame }
     assertEquals(large, frames("wear-large"))
@@ -61,10 +40,12 @@ class WearRowsTest {
     assertEquals("rows/wear-large/default/dark/galaxy/font-130", CatalogPreviews.id(case("rows", "galaxy", fontScale = 1.3f)))
   }
 
-  @Test fun rowsThatFitPassInEveryContainer() = assertEquals(emptyMap(), errors("rows"))
+  test("rows that fit pass in every container") {
+    assertEquals(emptyMap(), errors("rows"))
+  }
 
   /** A picture behind the rows and artwork along the edge are the design's own, and so is a row it hides. */
-  @Test fun aBackgroundAndEdgeArtworkPass() {
+  test("a background and edge artwork pass") {
     assertEquals(emptyMap(), errors("rows-artwork"))
     val hidden = case("rows-artwork", "galaxy-216dp")
     val spec = RenderSpec(hidden.widthDp, hidden.heightDp)
@@ -73,14 +54,14 @@ class WearRowsTest {
   }
 
   /** A title at its contract's limit ends in "…", which the design chose: a warning, never an error. */
-  @Test fun anEllipsisStaysAWarning() {
+  test("an ellipsis stays a warning") {
     val c = case("rows", "galaxy", example = "long")
-    val findings = CatalogPreviews.check(c, document(c), checks)
+    val findings = CatalogPreviews.check(c, document(c), allChecks)
     assertEquals(3, findings.size, findings.toString())
     assertTrue(findings.all { it.check == "text-fit" && it.severity == Severity.Warning }, findings.toString())
   }
 
-  @Test fun aLabelItsColumnCutsIsClipped() {
+  test("a label its column cuts is clipped") {
     val found = errors("rows-clipped").getValue("wear-large/default/dark/galaxy")
     assertEquals(listOf("text-fit"), found.map { it.check }, found.toString())
     assertEquals("Hall 1", found.single().node?.text?.text)
@@ -88,7 +69,7 @@ class WearRowsTest {
     assertTrue(found.single().node!!.bottom <= 136 - 16, found.toString())
   }
 
-  @Test fun anAvatarPastTheCurveIsFound() {
+  test("an avatar past the curve is found") {
     val found = errors("rows-edge").getValue("wear-large/default/dark/galaxy")
     assertEquals(listOf("an image reaches the curved edge at the bottom left"), found.map { it.message })
     assertEquals("curved-edge", found.single().check)
@@ -98,7 +79,7 @@ class WearRowsTest {
   }
 
   /** The two pictures a reviewer would compare: only the labels' words differ, so what changed is their ink. */
-  @Test fun theClippedLabelLosesPixelRows() {
+  test("the clipped label loses pixel rows") {
     fun bands(design: String): List<Int> {
       val c = case(design, "galaxy")
       fun draw(label: String): BufferedImage {
@@ -122,7 +103,7 @@ class WearRowsTest {
   }
 
   /** A picture with transparent edges counts only where it shows: here the side of it that is inside the curve. */
-  @Test fun anImagesTransparencyIsNotContent() {
+  test("an images transparency is not content") {
     val c = case("rows-edge", "galaxy")
     val dot = RcImageLoader { _ -> ImageBitmap(160, 160).also { Canvas(it).drawCircle(Offset(150f, 80f), 10f, Paint()) } }
     val far = CatalogPreviews.check(c, document(c), listOf(CurvedEdge()), images = dot)
@@ -132,10 +113,34 @@ class WearRowsTest {
   }
 
   /** The clearance is a design's own: rows that stay off the curve can still be nearer it than one asks for. */
-  @Test fun clearanceIsConfigurable() {
+  test("clearance is configurable") {
     val c = case("rows", "galaxy")
     assertEquals(emptyList(), CatalogPreviews.check(c, document(c), TemplateChecks.named("curved-edge:4")))
     val far = CatalogPreviews.check(c, document(c), TemplateChecks.named("curved-edge:20"))
     assertTrue(far.any { it.message.startsWith("an image is closer than 20 dp to the curved edge at the ") }, far.toString())
   }
 }
+
+private val samples by lazy { File(requireNotNull(System.getProperty("livery.samples.wear")) { "run through Gradle: gradle/sample-catalogs.gradle.kts" }) }
+
+private val keep by lazy { System.getProperty("livery.render.out")?.let { File(it, "wear") } }
+
+/** Its translations are `LocalesTest`'s. */
+private val cases by lazy { CatalogPreviews.cases(samples, WearFrames.Review, fontScales = WearFrames.FontScales).cases.filter { it.locale == null } }
+
+private val allChecks = listOf(TextFit, CurvedEdge())
+
+private fun document(c: PreviewCase): ByteString = samples.resolve("designs/${c.design}/${c.template}.rc").readBytes().toByteString()
+
+/** What the checks find in [design]'s cases in a host's container, by case and only where they find something. */
+private fun errors(design: String, checks: List<TemplateCheck> = allChecks): Map<String, List<Finding>> =
+  cases.filter { it.design == design && it.frame != null }.associate { c ->
+    val drawn = CatalogPreviews.draw(c, document(c), checks = checks)
+    keep?.resolve(CatalogPreviews.id(c) + ".png")?.apply { parentFile.mkdirs() }?.writeBytes(drawn.png.toByteArray())
+    where(c) to drawn.findings.filter { it.severity == Severity.Error }
+  }.filterValues { it.isNotEmpty() }
+
+private fun where(c: PreviewCase) = CatalogPreviews.id(c).substringAfter('/')
+
+private fun case(design: String, frame: String, example: String = "default", fontScale: Float = 1f) =
+  cases.single { it.design == design && it.template == "wear-large" && it.frame == frame && it.example == example && it.fontScale == fontScale }

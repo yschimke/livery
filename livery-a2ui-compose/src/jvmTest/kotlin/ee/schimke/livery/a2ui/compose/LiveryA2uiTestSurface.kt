@@ -43,7 +43,6 @@ import java.awt.image.BufferedImage
 import java.io.File
 import java.nio.file.Files
 import javax.imageio.ImageIO
-import kotlin.test.AfterTest
 import kotlin.test.assertNotNull
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -61,7 +60,7 @@ import kotlinx.coroutines.runBlocking
  * rc-players' Compose player.
  */
 @OptIn(ExperimentalTestApi::class)
-abstract class LiveryA2uiSurfaceTest(private val documents: DocumentAdmission? = null, private val decider: ee.schimke.livery.client.Decider? = null) {
+open class LiveryA2uiTestSurface(private val documents: DocumentAdmission? = null, private val decider: ee.schimke.livery.client.Decider? = null) {
   private val samples = File(requireNotNull(System.getProperty("livery.samples")) { "run through Gradle: gradle/sample-catalogs.gradle.kts" })
 
   /** The sample catalog with the two-way one's contracts and designs added (it needs level 7). */
@@ -78,16 +77,16 @@ abstract class LiveryA2uiSurfaceTest(private val documents: DocumentAdmission? =
    * Changes the catalog source tree before it is built. Runs during construction: it may use only
    * [tree], not the subclass's own properties.
    */
-  protected open fun prepare(tree: File) {}
+  open fun prepare(tree: File) {}
 
   /** Livery's events: impressions, actions, errors. */
-  protected val events = mutableListOf<TemplateEvent>()
+  val events = mutableListOf<TemplateEvent>()
 
   /** What the client sent the agent: A2UI events and errors. */
-  protected val outbound = mutableListOf<A2uiClientToServerMessage>()
+  val outbound = mutableListOf<A2uiClientToServerMessage>()
 
   /** What the app's own handlers received, by action kind, for actions the agent didn't wire. */
-  protected val appHandled = mutableListOf<Pair<String, Map<String, String>>>()
+  val appHandled = mutableListOf<Pair<String, Map<String, String>>>()
 
   private val repository = TemplateRepository(
     StaticSource("https://catalog.invalid/"),
@@ -122,7 +121,7 @@ abstract class LiveryA2uiSurfaceTest(private val documents: DocumentAdmission? =
     localeProvider = A2uiLocaleProvider.Default,
   )
 
-  protected val catalog: A2uiCatalog = LiveryA2uiCompose.catalog(CATALOG_ID, basic, host, runBlocking { LiveryA2uiCompose.playableContracts(repository, caps) })
+  val catalog: A2uiCatalog = LiveryA2uiCompose.catalog(CATALOG_ID, basic, host, runBlocking { LiveryA2uiCompose.playableContracts(repository, caps) })
 
   private val processor = A2uiMessageProcessor(catalogs = listOf(catalog))
   private val parser = A2uiMessageParser()
@@ -134,17 +133,17 @@ abstract class LiveryA2uiSurfaceTest(private val documents: DocumentAdmission? =
     scope.launch(start = CoroutineStart.UNDISPATCHED) { processor.outboundEvents.collect { outbound += it } }
   }
 
-  @AfterTest fun close() = scope.cancel()
+  fun close() = scope.cancel()
 
-  protected val create = """{"version":"v0.9","createSurface":{"surfaceId":"$SURFACE","catalogId":"$CATALOG_ID"}}"""
+  val create = """{"version":"v0.9","createSurface":{"surfaceId":"$SURFACE","catalogId":"$CATALOG_ID"}}"""
 
   /** Applies agent messages, in order. */
-  protected fun send(vararg messages: String) = messages.forEach { processor.processMessage(parser.parse(it)) }
+  fun send(vararg messages: String) = messages.forEach { processor.processMessage(parser.parse(it)) }
 
-  protected fun surface(): A2uiSurfaceModel = assertNotNull(processor.activeSurfaces.value.firstOrNull { it.id == SURFACE })
+  fun surface(): A2uiSurfaceModel = assertNotNull(processor.activeSurfaces.value.firstOrNull { it.id == SURFACE })
 
   /** Draws the surface in a phone-width column and waits for the first Livery template's first frame. */
-  protected fun ComposeUiTest.show() {
+  fun ComposeUiTest.show() {
     val surface = surface()
     setContent {
       MaterialTheme {
@@ -160,17 +159,15 @@ abstract class LiveryA2uiSurfaceTest(private val documents: DocumentAdmission? =
   }
 
   /** The surface as drawn, kept under `-Plivery.render.out` as `<name>.png`. */
-  protected fun ComposeUiTest.capture(name: String): BufferedImage {
+  fun ComposeUiTest.capture(name: String): BufferedImage {
     val image = onNodeWithTag("surface").captureToImage().toAwtImage()
     System.getProperty("livery.render.out")?.let { ImageIO.write(image, "png", File(it).apply { mkdirs() }.resolve("$name.png")) }
     return image
   }
 
-  protected fun sameImage(a: BufferedImage, b: BufferedImage): Boolean =
+  fun sameImage(a: BufferedImage, b: BufferedImage): Boolean =
     a.width == b.width && a.height == b.height && (0 until a.width).all { x -> (0 until a.height).all { y -> a.getRGB(x, y) == b.getRGB(x, y) } }
-
-  companion object {
-    const val CATALOG_ID = "https://livery.example/a2ui/catalog/sample-v1"
-    const val SURFACE = "chat-1"
-  }
 }
+
+internal const val CATALOG_ID = "https://livery.example/a2ui/catalog/sample-v1"
+internal const val SURFACE = "chat-1"

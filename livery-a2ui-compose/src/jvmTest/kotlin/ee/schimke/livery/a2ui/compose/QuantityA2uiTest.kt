@@ -8,8 +8,8 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.livery.protocol.TemplateEvent
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -22,10 +22,70 @@ import kotlin.test.assertTrue
  * `/cart/qty` into its event, so the test sees the data model exactly as the agent would.
  */
 @OptIn(ExperimentalTestApi::class)
-class QuantityA2uiTest : LiveryA2uiSurfaceTest() {
-  private fun data(qty: Int) = """{"version":"v0.9","updateDataModel":{"surfaceId":"$SURFACE","path":"/cart","value":{"qty":$qty}}}"""
+val QuantityA2uiTest by testSuite {
+  testFixture { QuantitySurface() } closeWith { close() } asContextForEach {
+    test("the agent is told to bind the input a set writes") {
+      val schema = catalog.toJsonSchemaString()
+      assertTrue("Writes quantity back through its data-model path" in schema, "the schema says how to bind it")
+    }
 
-  private fun components(quantity: String = """{"path":"/cart/qty"}""") =
+    test("the templates controls write the data model and the document follows") {
+      runComposeUiTest {
+        send(create, data(1), components())
+        show()
+        val one = capture("quantity-1")
+        tap("+")
+        tap("+")
+        val three = capture("quantity-3")
+        assertFalse(sameImage(one, three), "the document shows the new quantity")
+        assertEquals(3, checkoutQuantity(), "written to /cart/qty, where the rest of the surface reads it")
+        tap("−")
+        assertEquals(2, checkoutQuantity())
+        assertEquals(3, events.count { it.type == TemplateEvent.Type.Action && it.action == "setQuantity" }, "each step is an Action event with its value")
+        assertEquals(1, events.count { it.type == TemplateEvent.Type.Impression }, "the same document throughout")
+      }
+    }
+
+    test("the agents own update is what the next step starts from") {
+      runComposeUiTest {
+        send(create, data(1), components())
+        show()
+        send(data(5))
+        waitForIdle()
+        tap("−")
+        assertEquals(4, checkoutQuantity(), "the document computed 5 − 1 from the value the agent sent")
+      }
+    }
+
+    test("a step past the contracts limit is refused") {
+      runComposeUiTest {
+        send(create, data(9), components())
+        show()
+        tap("+")
+        assertEquals(9, checkoutQuantity(), "10 is above quantity's max of 9: nothing is written")
+        assertTrue(events.any { it.type == TemplateEvent.Type.Error && it.action == "setQuantity" && "above" in (it.detail ?: "") }, events.toString())
+      }
+    }
+
+    test("a literal has nowhere to write and the agent is told") {
+      runComposeUiTest {
+        send(create, data(1), components(quantity = "1"))
+        show()
+        tap("+")
+        waitUntil(timeoutMillis = 5_000) { outbound.any { it is A2uiClientErrorMessage } }
+        val error = outbound.filterIsInstance<A2uiClientErrorMessage>().first()
+        assertTrue("not bound to a data-model path" in error.message, error.message)
+        assertTrue(events.any { it.type == TemplateEvent.Type.Error && it.action == "setQuantity" })
+      }
+    }
+  }
+}
+
+@OptIn(ExperimentalTestApi::class)
+private class QuantitySurface : LiveryA2uiTestSurface() {
+  fun data(qty: Int) = """{"version":"v0.9","updateDataModel":{"surfaceId":"$SURFACE","path":"/cart","value":{"qty":$qty}}}"""
+
+  fun components(quantity: String = """{"path":"/cart/qty"}""") =
     """
     {"version":"v0.9","updateComponents":{"surfaceId":"$SURFACE","components":[
       {"id":"root","component":"Column","children":["item","checkout"]},
@@ -37,62 +97,15 @@ class QuantityA2uiTest : LiveryA2uiSurfaceTest() {
     """.trimIndent()
 
   /** The quantity in the data model, as the agent's `checkout` event carries it. */
-  private fun ComposeUiTest.checkoutQuantity(): Int {
+  fun ComposeUiTest.checkoutQuantity(): Int {
     val before = outbound.count { it is A2uiClientEventMessage && it.type == "checkout" }
     onNodeWithText("Checkout").performClick()
     waitUntil(timeoutMillis = 5_000) { outbound.count { it is A2uiClientEventMessage && it.type == "checkout" } > before }
     return (outbound.filterIsInstance<A2uiClientEventMessage>().last { it.type == "checkout" }.context["qty"] as Number).toInt()
   }
 
-  private fun ComposeUiTest.tap(label: String) {
+  fun ComposeUiTest.tap(label: String) {
     onNodeWithText(label, useUnmergedTree = true).performClick()
     waitForIdle()
-  }
-
-  @Test fun theAgentIsToldToBindTheInputASetWrites() {
-    val schema = catalog.toJsonSchemaString()
-    assertTrue("Writes quantity back through its data-model path" in schema, "the schema says how to bind it")
-  }
-
-  @Test fun theTemplatesControlsWriteTheDataModelAndTheDocumentFollows() = runComposeUiTest {
-    send(create, data(1), components())
-    show()
-    val one = capture("quantity-1")
-    tap("+")
-    tap("+")
-    val three = capture("quantity-3")
-    assertFalse(sameImage(one, three), "the document shows the new quantity")
-    assertEquals(3, checkoutQuantity(), "written to /cart/qty, where the rest of the surface reads it")
-    tap("−")
-    assertEquals(2, checkoutQuantity())
-    assertEquals(3, events.count { it.type == TemplateEvent.Type.Action && it.action == "setQuantity" }, "each step is an Action event with its value")
-    assertEquals(1, events.count { it.type == TemplateEvent.Type.Impression }, "the same document throughout")
-  }
-
-  @Test fun theAgentsOwnUpdateIsWhatTheNextStepStartsFrom() = runComposeUiTest {
-    send(create, data(1), components())
-    show()
-    send(data(5))
-    waitForIdle()
-    tap("−")
-    assertEquals(4, checkoutQuantity(), "the document computed 5 − 1 from the value the agent sent")
-  }
-
-  @Test fun aStepPastTheContractsLimitIsRefused() = runComposeUiTest {
-    send(create, data(9), components())
-    show()
-    tap("+")
-    assertEquals(9, checkoutQuantity(), "10 is above quantity's max of 9: nothing is written")
-    assertTrue(events.any { it.type == TemplateEvent.Type.Error && it.action == "setQuantity" && "above" in (it.detail ?: "") }, events.toString())
-  }
-
-  @Test fun aLiteralHasNowhereToWriteAndTheAgentIsTold() = runComposeUiTest {
-    send(create, data(1), components(quantity = "1"))
-    show()
-    tap("+")
-    waitUntil(timeoutMillis = 5_000) { outbound.any { it is A2uiClientErrorMessage } }
-    val error = outbound.filterIsInstance<A2uiClientErrorMessage>().first()
-    assertTrue("not bound to a data-model path" in error.message, error.message)
-    assertTrue(events.any { it.type == TemplateEvent.Type.Error && it.action == "setQuantity" })
   }
 }

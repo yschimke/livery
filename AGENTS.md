@@ -49,9 +49,19 @@ Livery is a general toolkit for server-driven Remote Compose templates. Read
 - **Rendering never waits on the network** past that budget, and a chosen design that can't play falls back to the
   automatic one, never to nothing. Automatic selection never picks an `OnRequest` design that
   isn't installed.
-- **Tests run on JUnit 6** (set for every module in the root `build.gradle.kts`): write them with
-  `kotlin.test`, and Robolectric ones as `@ExtendWith(RobolectricExtension::class)` classes with no
-  JUnit 4 rules. Only instrumented tests and benchmarks (AndroidX's runner) and `livery play` use
+- **Write tests with TestBalloon**, asserting with `kotlin.test`: `val FooTest by testSuite { test("what it
+  does") { … } }`, in a module that applies `alias(libs.plugins.testballoon)` (the root `build.gradle.kts`
+  does the rest).
+  - Loop around `test`, not inside one, so each case is a test with its own name.
+  - What a test changes (a store, a server, a repository) goes in a fixture, new for each test:
+    `testFixture { object { … } } closeWith { … } asContextForEach { … }`. A file-level value is shared by
+    every test and set up while tests are discovered, where a failure stops the whole module: make one that
+    reads a file or a system property `by lazy`.
+  - A test has a minute unless its `testConfig` says otherwise.
+  - `--tests` and Gradle filters need a trailing wildcard: `'*FooTest*'`.
+- **Robolectric tests stay on JUnit 6** (set for every module in the root `build.gradle.kts`), as
+  `@ExtendWith(RobolectricExtension::class)` classes with no JUnit 4 rules: TestBalloon does not support
+  this Robolectric yet. Only instrumented tests and benchmarks (AndroidX's runner) and `livery play` use
   JUnit 4.
 - Git history attributes work only to the human committer: never an AI `Co-authored-by:` trailer
   or an agent author/committer identity. Session links and "Generated with" footers are fine.

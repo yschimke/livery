@@ -1,8 +1,8 @@
 package ee.schimke.livery.publisher
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import java.nio.file.Files
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
@@ -12,10 +12,8 @@ import kotlin.test.assertTrue
  * CEL compiles and every example projects into data that binds. It needs no client level: a client
  * that ignores projections draws what it always drew.
  */
-class ProjectionPublishTest {
-  private val sample = File(requireNotNull(System.getProperty("livery.samples")) { "run through Gradle: gradle/sample-catalogs.gradle.kts" }).canonicalFile
-
-  @Test fun theSampleProjectionIsPublished() {
+val ProjectionPublishTest by testSuite {
+  test("the sample projection is published") {
     val m = CatalogBuilder(now = { 0 }).build(sample, Layout.Static, serial = 1).manifest
     val p = m.projections.single()
     assertEquals("blog-entry-banner", p.id)
@@ -23,7 +21,7 @@ class ProjectionPublishTest {
     assertTrue(m.minClient < AUDIENCE_LEVEL, "projections need no level")
   }
 
-  @Test fun aBrokenProjectionIsRefused() {
+  test("a broken projection is refused") {
     val tree = Files.createTempDirectory("projection").toFile().also { sample.copyRecursively(it) }
     File(tree, "projections/blog-entry-banner.json").writeText(
       """{ "id": "bad", "kind": "k", "contract": "promo/banner@1",
@@ -52,3 +50,5 @@ class ProjectionPublishTest {
     )
   }
 }
+
+private val sample by lazy { File(requireNotNull(System.getProperty("livery.samples")) { "run through Gradle: gradle/sample-catalogs.gradle.kts" }).canonicalFile }

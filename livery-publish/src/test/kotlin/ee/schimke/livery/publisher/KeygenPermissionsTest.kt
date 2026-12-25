@@ -1,14 +1,14 @@
 package ee.schimke.livery.publisher
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermission
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-class KeygenPermissionsTest {
-  @Test fun privateKeyFileIsCreatedWithOwnerOnlyPermissions() {
+val KeygenPermissionsTest by testSuite {
+  test("private key file is created with owner only permissions") {
     val dir = Files.createTempDirectory("keygen-perms").toFile()
     val keyFile = File(dir, "publisher.key")
     val k = Signing.generate()
@@ -23,7 +23,7 @@ class KeygenPermissionsTest {
     )
   }
 
-  @Test fun overwritingBroadlyReadableKeyFileResetsPermissionsTo0600() {
+  test("overwriting broadly readable key file resets permissions to0600") {
     val dir = Files.createTempDirectory("keygen-perms-overwrite").toFile()
     val keyFile = File(dir, "existing.key")
     keyFile.writeText("old\n")

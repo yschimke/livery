@@ -1,5 +1,6 @@
 package ee.schimke.livery.capture.cmp
 
+import de.infix.testBalloon.framework.core.testSuite
 import androidx.compose.ui.graphics.Color
 import ee.schimke.composeai.rccreation.compose.layout.RemoteColumn
 import ee.schimke.composeai.rccreation.compose.layout.RemoteText
@@ -19,13 +20,12 @@ import ee.schimke.livery.render.RenderSpec
 import ee.schimke.livery.render.TemplateRenderer
 import javax.imageio.ImageIO
 import kotlin.math.abs
-import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 
 /** Where a played text says its letters are (`PlayedNode.letters`) is where its pixels are, however it is aligned. */
-class PlayedLettersTest {
-  @Test fun lettersAreWhereTheInkIs() {
+val PlayedLettersTest by testSuite {
+  test("letters are where the ink is") {
     for (align in listOf(RemoteTextAlign.Start, RemoteTextAlign.Center, RemoteTextAlign.End)) for (text in listOf("HEH", "HEEEEEEH HEH")) for (pad in listOf(0, 20)) {
       val template = runBlocking {
         LiveryCapture.capture(Target(Surfaces.IN_APP, 7, listOf("androidx")), 100, 60) {

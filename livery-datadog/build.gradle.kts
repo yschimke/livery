@@ -1,5 +1,6 @@
 plugins {
   alias(libs.plugins.android.library)
+  alias(libs.plugins.testballoon)
 }
 
 // Datadog RUM for Livery, optional: every Livery event as a RUM action or error, so a template tap

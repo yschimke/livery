@@ -1,12 +1,12 @@
 package ee.schimke.livery.compose
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class VisibilityTrackerTest {
-  @Test fun timeInViewAddsUpAcrossVisits() {
+val VisibilityTrackerTest by testSuite {
+  test("time in view adds up across visits") {
     val t = VisibilityTracker()
     assertEquals(0, t.inViewMs(100), "never shown")
     t.visible(true, 1_000)

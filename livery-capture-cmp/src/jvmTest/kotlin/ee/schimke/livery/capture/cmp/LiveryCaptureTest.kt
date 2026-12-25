@@ -1,5 +1,8 @@
 package ee.schimke.livery.capture.cmp
 
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testScope
+import de.infix.testBalloon.framework.core.testSuite
 import androidx.compose.runtime.remember
 import ee.schimke.composeai.rccreation.compose.action.combinedAction
 import ee.schimke.composeai.rccreation.compose.action.valueChangeAction
@@ -19,36 +22,14 @@ import ee.schimke.livery.protocol.Surfaces
 import ee.schimke.livery.protocol.Target
 import ee.schimke.livery.protocol.ValueType
 import java.nio.file.Files
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
 
-class LiveryCaptureTest {
-  private val contract = Contract(
-    "demo/card", 1,
-    inputs = mapOf(
-      "title" to InputSpec(ValueType.String, required = true, default = JsonPrimitive("Title")),
-      "is_on" to InputSpec(ValueType.Bool),
-      "theme.primary" to InputSpec(ValueType.Color, role = "primary"),
-    ),
-    actions = mapOf(
-      "open" to ActionSpec("navigate"),
-      "expand" to ActionSpec("track", args = mapOf("section" to InputSpec(ValueType.String, required = true))),
-    ),
-  )
-  private val launcher = Target(Surfaces.LAUNCHER_WIDGET, 7, listOf("widgets"))
-
-  private suspend fun card() = LiveryCapture.capture(launcher, 200, 100, source = mapOf("design" to "card")) {
-    val v = LiveryValues(contract)
-    RemoteColumn(RemoteModifier.fillMaxSize().clickable(v.action("open"))) {
-      RemoteText(v.string("title"), color = v.color("theme.primary"))
-    }
-  }
-
-  @Test fun capturesAndDescribesTheTemplate() = runBlocking {
+val LiveryCaptureTest by testSuite(testConfig = TestConfig.testScope(isEnabled = false)) {
+  test("captures and describes the template") {
     val t = card()
     assertEquals(listOf("theme.primary", "title"), t.reads)
     assertEquals(listOf("open"), t.emits)
@@ -57,7 +38,7 @@ class LiveryCaptureTest {
     assertTrue("\"reads\"" in t.sidecar() && "\"launcher-widget\"" in t.sidecar())
   }
 
-  @Test fun oneTapChangesLocalStateAndTracksIt() = runBlocking {
+  test("one tap changes local state and tracks it") {
     val t = LiveryCapture.capture(launcher, 200, 100) {
       val v = LiveryValues(contract)
       val expanded = remember { MutableRemoteBoolean(false) }
@@ -68,17 +49,17 @@ class LiveryCaptureTest {
     assertEquals(listOf("expand"), t.emits, "the track action is in the document beside the state change")
   }
 
-  @Test fun actionArgumentsAreChecked() {
-    assertEquals("demo/card@1 action 'expand' declares no arguments [note]", assertFailsWith<IllegalArgumentException> {
-      runBlocking { LiveryCapture.capture(launcher, 200, 100) { LiveryValues(contract).action("expand", mapOf("section" to "a", "note" to "x")) } }
-    }.message)
-    assertEquals("demo/card@1 action 'expand': missing argument 'section'", assertFailsWith<IllegalArgumentException> {
-      runBlocking { LiveryCapture.capture(launcher, 200, 100) { LiveryValues(contract).action("expand") } }
-    }.message)
-    Unit
+  test("action arguments are checked") {
+        assertEquals("demo/card@1 action 'expand' declares no arguments [note]", assertFailsWith<IllegalArgumentException> {
+    LiveryCapture.capture(launcher, 200, 100) { LiveryValues(contract).action("expand", mapOf("section" to "a", "note" to "x")) }
+      }.message)
+        assertEquals("demo/card@1 action 'expand': missing argument 'section'", assertFailsWith<IllegalArgumentException> {
+          runBlocking { LiveryCapture.capture(launcher, 200, 100) { LiveryValues(contract).action("expand") } }
+        }.message)
+        Unit
   }
 
-  @Test fun refusesWhatTheContractDoesntDeclare() {
+  test("refuses what the contract doesnt declare") {
     val v = LiveryValues(contract)
     assertEquals("demo/card@1 declares no value 'subtitle'", assertFailsWith<IllegalArgumentException> { v.string("subtitle") }.message)
     assertEquals("demo/card@1 declares 'is_on' as bool, not string", assertFailsWith<IllegalArgumentException> { v.string("is_on") }.message)
@@ -88,13 +69,13 @@ class LiveryCaptureTest {
     Unit
   }
 
-  @Test fun readsAContractFromACatalog() {
+  test("reads a contract from a catalog") {
     val c = CatalogContracts.contract(java.io.File("../samples/catalog"), "live/status-tile@1")
     assertEquals("toggle" in c.actions, true)
     assertFailsWith<IllegalArgumentException> { CatalogContracts.contract(java.io.File("../samples/catalog"), "live/nope@1") }
   }
 
-  @Test fun aDesignFolderStaysCurrent() = runBlocking {
+  test("a design folder stays current") {
     val dir = Files.createTempDirectory("design").toFile()
     val folder = DesignFolder(dir)
     val templates = mapOf("launcher" to card())
@@ -109,5 +90,27 @@ class LiveryCaptureTest {
     assertFailsWith<IllegalArgumentException> { folder.write(mapOf("design" to templates.getValue("launcher"))) }
     assertFailsWith<IllegalArgumentException> { folder.write(mapOf("../up" to templates.getValue("launcher"))) }
     Unit
+  }
+}
+
+private val contract = Contract(
+  "demo/card", 1,
+  inputs = mapOf(
+    "title" to InputSpec(ValueType.String, required = true, default = JsonPrimitive("Title")),
+    "is_on" to InputSpec(ValueType.Bool),
+    "theme.primary" to InputSpec(ValueType.Color, role = "primary"),
+  ),
+  actions = mapOf(
+    "open" to ActionSpec("navigate"),
+    "expand" to ActionSpec("track", args = mapOf("section" to InputSpec(ValueType.String, required = true))),
+  ),
+)
+
+private val launcher = Target(Surfaces.LAUNCHER_WIDGET, 7, listOf("widgets"))
+
+private suspend fun card() = LiveryCapture.capture(launcher, 200, 100, source = mapOf("design" to "card")) {
+  val v = LiveryValues(contract)
+  RemoteColumn(RemoteModifier.fillMaxSize().clickable(v.action("open"))) {
+    RemoteText(v.string("title"), color = v.color("theme.primary"))
   }
 }

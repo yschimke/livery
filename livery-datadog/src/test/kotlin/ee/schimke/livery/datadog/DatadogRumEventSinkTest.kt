@@ -1,23 +1,15 @@
 package ee.schimke.livery.datadog
 
+import de.infix.testBalloon.framework.core.testSuite
 import com.datadog.android.rum.RumActionType
 import com.datadog.android.rum.RumErrorSource
 import com.datadog.android.rum.RumMonitor
 import ee.schimke.livery.protocol.TemplateEvent
 import java.lang.reflect.Proxy
-import kotlin.test.Test
 import kotlin.test.assertEquals
 
-class DatadogRumEventSinkTest {
-  /** A RumMonitor that records the calls it gets. */
-  private class Recorded {
-    val calls = mutableListOf<Pair<String, List<Any?>>>()
-    val monitor = Proxy.newProxyInstance(RumMonitor::class.java.classLoader, arrayOf(RumMonitor::class.java)) { _, m, args ->
-      calls += m.name to args.orEmpty().toList(); null
-    } as RumMonitor
-  }
-
-  @Test fun tapsAreTapActionsAndFailuresAreErrors() {
+val DatadogRumEventSinkTest by testSuite {
+  test("taps are tap actions and failures are errors") {
     val r = Recorded()
     val sink = DatadogRumEventSink { r.monitor }
     sink.emit(TemplateEvent(TemplateEvent.Type.Action, 1, "home.top", designId = "card", action = "expand", args = mapOf("section" to "specs"), experiments = mapOf("look" to "b")))
@@ -32,7 +24,15 @@ class DatadogRumEventSinkTest {
     assertEquals("addAction" to listOf(RumActionType.CUSTOM, "livery_leave", mapOf("livery.design_id" to "card", "livery.duration_ms" to 1_200L)), leave)
   }
 
-  @Test fun noSdkNoProblem() {
+  test("no sdk no problem") {
     DatadogRumEventSink { error("Datadog isn't initialised") }.emit(TemplateEvent(TemplateEvent.Type.Impression, 1))
   }
+}
+
+/** A RumMonitor that records the calls it gets. */
+private class Recorded {
+  val calls = mutableListOf<Pair<String, List<Any?>>>()
+  val monitor = Proxy.newProxyInstance(RumMonitor::class.java.classLoader, arrayOf(RumMonitor::class.java)) { _, m, args ->
+    calls += m.name to args.orEmpty().toList(); null
+  } as RumMonitor
 }

@@ -1,5 +1,6 @@
 package ee.schimke.livery.compose.material3
 
+import de.infix.testBalloon.framework.core.testSuite
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
@@ -11,32 +12,33 @@ import ee.schimke.livery.protocol.Experiment
 import ee.schimke.livery.protocol.Manifest
 import ee.schimke.livery.protocol.NamedValue
 import ee.schimke.livery.protocol.ThemeRoles
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.milliseconds
 
-class LiveryMaterialThemeTest {
-  @Test fun dropsAThemeThatExpiredWhileLoadingFonts() = kotlinx.coroutines.test.runTest {
-    val time = kotlin.time.TestTimeSource()
-    val start = time.markNow()
-    val season = Experiment("winter", listOf(Arm("on", theme = "snow")), endEpochMs = 10)
-    val catalog = Manifest(catalog = "test", serial = 1, generatedAtEpochMs = 0, expiresAtEpochMs = 100,
-      experiments = listOf(season))
-    val experiments = Experiments({ catalog }, { DecisionContext(start.elapsedNow().inWholeMilliseconds, "android", "en", 1, "u") })
-    val seen = mutableListOf<String>()
-    observeThemes(experiments, { seen.add(it) }, time) { arm ->
-      time += 12.milliseconds
-      arm?.theme ?: "normal"
-    }
-    assertEquals(listOf("normal"), seen)
+val LiveryMaterialThemeTest by testSuite {
+  test("drops a theme that expired while loading fonts") {
+    kotlinx.coroutines.test.runTest {
+        val time = kotlin.time.TestTimeSource()
+        val start = time.markNow()
+        val season = Experiment("winter", listOf(Arm("on", theme = "snow")), endEpochMs = 10)
+        val catalog = Manifest(catalog = "test", serial = 1, generatedAtEpochMs = 0, expiresAtEpochMs = 100,
+          experiments = listOf(season))
+        val experiments = Experiments({ catalog }, { DecisionContext(start.elapsedNow().inWholeMilliseconds, "android", "en", 1, "u") })
+        val seen = mutableListOf<String>()
+        observeThemes(experiments, { seen.add(it) }, time) { arm ->
+          time += 12.milliseconds
+          arm?.theme ?: "normal"
+        }
+        assertEquals(listOf("normal"), seen)
+      }
   }
 
-  @Test fun everyMaterial3RoleInOrder() {
+  test("every material3 role in order") {
     val theme = lightColorScheme().toLiveryTheme()
     assertEquals(ThemeRoles.MATERIAL3, theme.values.keys.toList())
   }
 
-  @Test fun rolesAreTheSchemesColoursAsArgb() {
+  test("roles are the schemes colours as argb") {
     val scheme = lightColorScheme(primary = Color(0xFF6750A4), onSurfaceVariant = Color(0xFF49454F), surfaceContainerHigh = Color(0xFFECE6F0))
     val theme = scheme.toLiveryTheme().values
     assertEquals(NamedValue.Color(0xFF6750A4), theme[ThemeRoles.PRIMARY])
@@ -44,25 +46,25 @@ class LiveryMaterialThemeTest {
     assertEquals(NamedValue.Color(0xFFECE6F0), theme[ThemeRoles.SURFACE_CONTAINER_HIGH])
   }
 
-  @Test fun surfaceIsTheCardSurface() {
+  test("surface is the card surface") {
     val scheme = darkColorScheme(surface = Color(0xFF141218), surfaceContainerHigh = Color(0xFF2B2930))
     assertEquals(NamedValue.Color(0xFF2B2930), scheme.toLiveryTheme().values[ThemeRoles.SURFACE])
     assertEquals(NamedValue.Color(0xFF141218), scheme.toLiveryTheme(surface = scheme.surface).values[ThemeRoles.SURFACE])
   }
 
-  @Test fun translucentColoursKeepTheirAlpha() {
+  test("translucent colours keep their alpha") {
     val theme = lightColorScheme(scrim = Color(0x80000000)).toLiveryTheme().values
     assertEquals(NamedValue.Color(0x80000000), theme[ThemeRoles.SCRIM])
   }
 
-  @Test fun aSchemeRoundTripsThroughItsTheme() {
+  test("a scheme round trips through its theme") {
     val scheme = darkColorScheme(primary = Color(0xFF7F52FF), surface = Color(0xFF141218), surfaceContainerHigh = Color(0xFF2B2930))
     // With surface as the screen both ways, every role comes back.
     val theme = scheme.toLiveryTheme(surface = scheme.surface)
     assertEquals(theme, lightColorScheme().withLiveryTheme(theme, surfaceIsCard = false).toLiveryTheme(surface = scheme.surface))
   }
 
-  @Test fun aPackOfAFewRolesKeepsTheRest() {
+  test("a pack of a few roles keeps the rest") {
     val base = lightColorScheme()
     val pack = Bindings(mapOf(ThemeRoles.PRIMARY to NamedValue.Color(0xFF6B3CF0), ThemeRoles.ON_SURFACE to NamedValue.Color(0xFF19191C)))
     val themed = base.withLiveryTheme(pack)
@@ -72,7 +74,7 @@ class LiveryMaterialThemeTest {
     assertEquals(base.onPrimary, themed.onPrimary)
   }
 
-  @Test fun aPacksSurfaceIsTheCardsUnlessItIsTheScreens() {
+  test("a packs surface is the cards unless it is the screens") {
     val base = lightColorScheme()
     val pack = Bindings(mapOf(ThemeRoles.SURFACE to NamedValue.Color(0xFFEDDEE8)))
     assertEquals(Color(0xFFEDDEE8), base.withLiveryTheme(pack).surfaceContainerHigh)
@@ -81,13 +83,13 @@ class LiveryMaterialThemeTest {
     assertEquals(base.surfaceContainerHigh, base.withLiveryTheme(pack, surfaceIsCard = false).surfaceContainerHigh)
   }
 
-  @Test fun aNonColourValueIsIgnored() {
+  test("a non colour value is ignored") {
     val base = lightColorScheme()
     val themed = base.withLiveryTheme(Bindings(mapOf(ThemeRoles.PRIMARY to NamedValue.Str("not a colour"))))
     assertEquals(base.toLiveryTheme(), themed.toLiveryTheme())
   }
 
-  @Test fun shapesAndTypographyOverlayFromThemePack() {
+  test("shapes and typography overlay from theme pack") {
     val halloween = Bindings(
       mapOf(
         ThemeRoles.PRIMARY to NamedValue.Color(0xFFFF6D00),
@@ -113,7 +115,7 @@ class LiveryMaterialThemeTest {
     assertEquals(androidx.compose.ui.text.font.FontFamily.Serif, themedType.labelMedium.fontFamily)
   }
 
-  @Test fun liveryThemeStateAndHeadingFontFallback() {
+  test("livery theme state and heading font fallback") {
     val lightPack = ee.schimke.livery.protocol.ThemePack(
       id = "brand-light",
       title = "Brand Light",

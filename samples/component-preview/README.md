@@ -72,7 +72,7 @@ replays the action trace through `ActionRouter` into independent host states. It
 out-of-range, malformed and undeclared actions do not change either preview.
 
 ```sh
-./gradlew :livery-client:jvmTest --tests '*ComponentPreviewFixtureTest'
+./gradlew :livery-client:jvmTest --tests '*ComponentPreviewFixtureTest*'
 ```
 
 This is fixture validation, not proof of browser/native playback or production publication.

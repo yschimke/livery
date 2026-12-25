@@ -1,31 +1,19 @@
 package ee.schimke.livery.publisher
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import java.nio.file.Files
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /** Repository mode: seasons in the source tree, and what `livery check` tells a reviewer. */
-class RepositoryModeTest {
-  private val sample = File(requireNotNull(System.getProperty("livery.samples")) { "run through Gradle: gradle/sample-catalogs.gradle.kts" }).canonicalFile
-
-  private fun tree(): File = Files.createTempDirectory("repo-mode").toFile().also { sample.copyRecursively(it) }
-
-  private fun File.write(path: String, text: String) = File(this, path).apply { parentFile.mkdirs() }.writeText(text)
-
-  /** tile-retro shipped to everyone but drawn only by a season. */
-  private fun File.retroSeasonal() = write("designs/tile-retro/design.json", File(this, "designs/tile-retro/design.json").readText().replace("\"OnRequest\"", "\"Always\", \"automatic\": false"))
-
-  /** tile-retro shipped to everyone and automatic, as an experiment arm's design may be. */
-  private fun File.retroAlways() = write("designs/tile-retro/design.json", File(this, "designs/tile-retro/design.json").readText().replace("OnRequest", "Always"))
-
-  @Test fun aSeasonShipsAsAFullAllocationExperimentAheadOfTheOthers() {
+val RepositoryModeTest by testSuite {
+  test("a season ships as a full allocation experiment ahead of the others") {
     val src = tree().apply {
       retroSeasonal()
-      write("experiments/tile_look.json", """{ "id": "tile_look", "arms": [ { "id": "control" }, { "id": "retro", "designs": { "live/status-tile@1": "tile-retro" } } ] }""")
-      write("seasons/winter.json", """{ "id": "winter_2026", "start": "2026-12-01", "end": "2027-01-07T00:00:00+13:00", "designs": { "live/status-tile@1": "tile-retro" } }""")
+      writeRepositoryMode("experiments/tile_look.json", """{ "id": "tile_look", "arms": [ { "id": "control" }, { "id": "retro", "designs": { "live/status-tile@1": "tile-retro" } } ] }""")
+      writeRepositoryMode("seasons/winter.json", """{ "id": "winter_2026", "start": "2026-12-01", "end": "2027-01-07T00:00:00+13:00", "designs": { "live/status-tile@1": "tile-retro" } }""")
     }
     val m = CatalogBuilder(now = { 0 }).build(src, Layout.Static, serial = 1).manifest
     assertEquals(listOf("winter_2026", "tile_look"), m.experiments.map { it.id }, "a season comes first")
@@ -37,10 +25,10 @@ class RepositoryModeTest {
     assertEquals(AUTOMATIC_LEVEL, m.minClient, "an older client would draw the season's design all year")
   }
 
-  @Test fun outsideItsSeasonTheUsualDesignDraws() {
+  test("outside its season the usual design draws") {
     val src = tree().apply {
       retroSeasonal()
-      write("seasons/winter.json", """{ "id": "winter_2026", "start": "2026-12-01", "end": "2027-01-07", "designs": { "live/status-tile@1": "tile-retro" } }""")
+      writeRepositoryMode("seasons/winter.json", """{ "id": "winter_2026", "start": "2026-12-01", "end": "2027-01-07", "designs": { "live/status-tile@1": "tile-retro" } }""")
     }
     val m = CatalogBuilder(now = { 0 }).build(src, Layout.Static, serial = 1).manifest
     // Plain automatic selection, as a client draws when no season or experiment is running: the
@@ -57,21 +45,21 @@ class RepositoryModeTest {
     assertEquals("tile-retro", ee.schimke.livery.client.TemplateSelector.select(m, ee.schimke.livery.client.TemplateQuery("live/status-tile@1", inApp, designId = "tile-retro")) { true }?.designId)
   }
 
-  @Test fun aSeasonsDesignMustNotBeAutomatic() {
+  test("a seasons design must not be automatic") {
     val src = tree().apply {
       retroAlways()
-      write("seasons/winter.json", """{ "id": "winter_2026", "start": "2026-12-01", "end": "2027-01-07", "designs": { "live/status-tile@1": "tile-retro" } }""")
+      writeRepositoryMode("seasons/winter.json", """{ "id": "winter_2026", "start": "2026-12-01", "end": "2027-01-07", "designs": { "live/status-tile@1": "tile-retro" } }""")
     }
     val problems = assertFailsWith<CatalogProblems> { CatalogBuilder().build(src, Layout.Static) }.problems
     assertEquals(listOf("season winter_2026: design tile-retro is automatic, so it would show outside the season too; set \"automatic\": false on it"), problems)
   }
 
-  @Test fun seasonsAreChecked() {
+  test("seasons are checked") {
     val src = tree().apply {
-      write("seasons/a.json", """{ "id": "a_season", "start": "2026-12-01", "end": "2026-11-01", "designs": { "live/status-tile@1": "tile-retro" } }""")
-      write("seasons/b.json", """{ "id": "b_season", "start": "2026-12-01", "end": "2027-01-01", "designs": { "live/status-tile@1": "tile-retro" } }""")
-      write("seasons/c.json", """{ "id": "c_season", "start": "2026-12-15", "end": "2027-02-01", "designs": { "live/status-tile@1": "tile-default", "promo/banner@1": "nope" } }""")
-      write("seasons/d.json", """{ "id": "d_season", "start": "soon", "end": "2027-02-01", "designs": {} }""")
+      writeRepositoryMode("seasons/a.json", """{ "id": "a_season", "start": "2026-12-01", "end": "2026-11-01", "designs": { "live/status-tile@1": "tile-retro" } }""")
+      writeRepositoryMode("seasons/b.json", """{ "id": "b_season", "start": "2026-12-01", "end": "2027-01-01", "designs": { "live/status-tile@1": "tile-retro" } }""")
+      writeRepositoryMode("seasons/c.json", """{ "id": "c_season", "start": "2026-12-15", "end": "2027-02-01", "designs": { "live/status-tile@1": "tile-default", "promo/banner@1": "nope" } }""")
+      writeRepositoryMode("seasons/d.json", """{ "id": "d_season", "start": "soon", "end": "2027-02-01", "designs": {} }""")
     }
     val problems = assertFailsWith<CatalogProblems> { CatalogBuilder().build(src, Layout.Static) }.problems
     assertTrue(problems.any { "a_season: ends (2026-11-01) before it starts" in it }, problems.toString())
@@ -83,18 +71,18 @@ class RepositoryModeTest {
     assertTrue(problems.any { "d_season: names no design" in it }, problems.toString())
   }
 
-  @Test fun theReviewReportShowsExperimentSeasonAndRuleChanges() {
+  test("the review report shows experiment season and rule changes") {
     val before = tree().apply {
       retroSeasonal()
-      write("experiments/tile_look.json", """{ "id": "tile_look", "allocationBasisPoints": 5000, "arms": [ { "id": "control" }, { "id": "retro", "designs": { "live/status-tile@1": "tile-retro" } } ] }""")
+      writeRepositoryMode("experiments/tile_look.json", """{ "id": "tile_look", "allocationBasisPoints": 5000, "arms": [ { "id": "control" }, { "id": "retro", "designs": { "live/status-tile@1": "tile-retro" } } ] }""")
     }
     val after = Files.createTempDirectory("after").toFile().also { before.copyRecursively(it) }.apply {
       // The test moves to 20% with a re-weighted arm, a season starts and the banner rule ends earlier.
-      write("experiments/tile_look.json", """{ "id": "tile_look", "allocationBasisPoints": 2000, "arms": [ { "id": "control" }, { "id": "retro", "weight": 3, "designs": { "live/status-tile@1": "tile-retro" } } ] }""")
-      write("seasons/winter.json", """{ "id": "winter_2026", "start": "2026-12-01", "end": "2027-01-07", "designs": { "live/status-tile@1": "tile-retro" } }""")
-      write("placements/spring-trial.json", File(this, "placements/spring-trial.json").readText().replace("1800000000000", "1795000000000"))
+      writeRepositoryMode("experiments/tile_look.json", """{ "id": "tile_look", "allocationBasisPoints": 2000, "arms": [ { "id": "control" }, { "id": "retro", "weight": 3, "designs": { "live/status-tile@1": "tile-retro" } } ] }""")
+      writeRepositoryMode("seasons/winter.json", """{ "id": "winter_2026", "start": "2026-12-01", "end": "2027-01-07", "designs": { "live/status-tile@1": "tile-retro" } }""")
+      writeRepositoryMode("placements/spring-trial.json", File(this, "placements/spring-trial.json").readText().replace("1800000000000", "1795000000000"))
     }
-    after.write("designs/banner-bold/design.json", File(after, "designs/banner-bold/design.json").readText().replace("\"title\": \"", "\"revoked\": true, \"title\": \""))
+    after.writeRepositoryMode("designs/banner-bold/design.json", File(after, "designs/banner-bold/design.json").readText().replace("\"title\": \"", "\"revoked\": true, \"title\": \""))
     val r = CompatibilityCheck.compare(after, before, "main")
     assertEquals(listOf("banner-bold"), r.designs.map { it.id })
     assertTrue(r.designs.single().changes.single().startsWith("revoked: false -> true"), r.designs.toString())
@@ -112,3 +100,15 @@ class RepositoryModeTest {
     assertTrue("**Worth a look**" in md, md)
   }
 }
+
+private val sample by lazy { File(requireNotNull(System.getProperty("livery.samples")) { "run through Gradle: gradle/sample-catalogs.gradle.kts" }).canonicalFile }
+
+private fun tree(): File = Files.createTempDirectory("repo-mode").toFile().also { sample.copyRecursively(it) }
+
+private fun File.writeRepositoryMode(path: String, text: String) = File(this, path).apply { parentFile.mkdirs() }.writeText(text)
+
+/** tile-retro shipped to everyone but drawn only by a season. */
+private fun File.retroSeasonal() = writeRepositoryMode("designs/tile-retro/design.json", File(this, "designs/tile-retro/design.json").readText().replace("\"OnRequest\"", "\"Always\", \"automatic\": false"))
+
+/** tile-retro shipped to everyone and automatic, as an experiment arm's design may be. */
+private fun File.retroAlways() = writeRepositoryMode("designs/tile-retro/design.json", File(this, "designs/tile-retro/design.json").readText().replace("OnRequest", "Always"))

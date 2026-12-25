@@ -1,8 +1,8 @@
 package ee.schimke.livery.a2ui
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.livery.protocol.Contract
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
@@ -10,36 +10,27 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 
-class LiveryA2uiMessagesTest {
-  private val root = File(System.getProperty("user.dir")).resolve("..").canonicalFile
-  private val read = Json { ignoreUnknownKeys = true }
-  private val contracts = listOf("samples/catalog/contracts/promo-banner.json", "samples/two-way/contracts/quantity.json")
-    .map { read.decodeFromString(Contract.serializer(), File(root, it).readText()) }
-  private val promo = contracts.first { it.id == "promo/banner" }
-
-  private fun message(vararg components: String) = Json.parseToJsonElement(
-    """{"version":"v0.9","updateComponents":{"surfaceId":"s","components":[${components.joinToString(",")}]}}""",
-  )
-
-  private fun problems(m: JsonElement, data: String? = null, designs: Map<String, Set<String>>? = null) =
-    LiveryA2uiMessages.validate(m, contracts, data?.let(Json::parseToJsonElement), designs)
-
-  @Test fun queryAndNamedFormsAreValidatedBeforeRendering() {
+val LiveryA2uiMessagesTest by testSuite {
+  testSuite("query and named forms are validated before rendering") {
     for (template in listOf("""{"query":{"offer":"sale"}}""", """{"sha256":"${"a".repeat(64)}"}""")) {
-      assertEquals(emptyList(), problems(message("""{"id":"promo","component":"PromoBanner","headline":"Hi","cta":"Go","template":$template}""")))
+      test("$template") {
+        assertEquals(emptyList(), problems(message("""{"id":"promo","component":"PromoBanner","headline":"Hi","cta":"Go","template":$template}""")))
+      }
     }
     for (template in listOf("""{"query":42}""", """{"query":{},"url":"https://agent.invalid/"}""", """{"sha256":"bad"}""", """{"query":{},"inline":"eA=="}""")) {
-      assertTrue(problems(message("""{"id":"promo","component":"PromoBanner","headline":"Hi","cta":"Go","template":$template}""")).isNotEmpty())
+      test("$template") {
+        assertTrue(problems(message("""{"id":"promo","component":"PromoBanner","headline":"Hi","cta":"Go","template":$template}""")).isNotEmpty())
+      }
     }
   }
 
-  @Test fun aGoodComponentHasNoProblems() {
+  test("a good component has no problems") {
     val m = message("""{"id":"root","component":"Column","children":["promo"],"anything":1}""",
       """{"id":"promo","component":"PromoBanner","headline":{"path":"/t"},"cta":"Shop","actions":{"cta":{"event":{"name":"go"}}},"design":"banner-bold"}""")
     assertEquals(emptyList(), problems(m), "a basic component is A2UI's to check")
   }
 
-  @Test fun reportsWhatAClientWouldRefuse() {
+  test("reports what a client would refuse") {
     val p = problems(message("""{"id":"promo","component":"PromoBanner","headline":"${"x".repeat(200)}","colour":"red","actions":{"nope":{"event":{"name":"x"}},"cta":"go"},"design":3,"template":{"inline":"!!"}}"""))
       .map { it.property to it.message }
     val properties = p.map { it.first }.toSet()
@@ -47,7 +38,7 @@ class LiveryA2uiMessagesTest {
     assertTrue(p.all { it.second.isNotBlank() })
   }
 
-  @Test fun bindingsAreCheckedAgainstTheDataModelWhenGiven() {
+  test("bindings are checked against the data model when given") {
     val m = message("""{"id":"promo","component":"PromoBanner","headline":{"path":"/offer/title"},"cta":"Go"}""")
     assertEquals(emptyList(), problems(m), "without the data model a binding isn't judged")
     assertEquals(emptyList(), problems(m, """{"offer":{"title":"Spring sale"}}"""))
@@ -55,24 +46,26 @@ class LiveryA2uiMessagesTest {
     assertTrue(problems(m, """{"offer":{}}""").single().message.contains("nothing in the data model"))
   }
 
-  @Test fun designsAreCheckedWhenTheCatalogIsKnown() {
+  test("designs are checked when the catalog is known") {
     val m = message("""{"id":"promo","component":"PromoBanner","headline":"Hi","cta":"Go","design":"banner-nope"}""")
     assertEquals(listOf("design"), problems(m, designs = mapOf("promo/banner@1" to setOf("banner-bold"))).map { it.property })
   }
 
-  @Test fun aContractWithNoDesignsInAKnownCatalogTakesNone() {
+  test("a contract with no designs in a known catalog takes none") {
     val m = message("""{"id":"promo","component":"PromoBanner","headline":"Hi","cta":"Go","design":"feed-card"}""")
     assertEquals(listOf("design"), problems(m, designs = mapOf("feed/article@1" to setOf("feed-card"))).map { it.property })
   }
 
-  @Test fun aBindingPathIsAString() {
+  testSuite("a binding path is a string") {
     for (path in listOf("123", "false", "null")) {
-      val m = message("""{"id":"promo","component":"PromoBanner","headline":{"path":$path},"cta":"Go"}""")
-      assertEquals(listOf("headline"), problems(m).map { it.property }, path)
+      test("$path") {
+        val m = message("""{"id":"promo","component":"PromoBanner","headline":{"path":$path},"cta":"Go"}""")
+        assertEquals(listOf("headline"), problems(m).map { it.property }, path)
+      }
     }
   }
 
-  @Test fun aTemplateMayNameItsDocumentByHash() {
+  test("a template may name its document by hash") {
     fun named(template: String) = problems(message("""{"id":"promo","component":"PromoBanner","headline":"Hi","cta":"Go","template":$template}""")).map { it.property }
     val sha = "ab".repeat(32)
     assertEquals(emptyList(), named("""{"sha256":"$sha"}"""))
@@ -81,7 +74,7 @@ class LiveryA2uiMessagesTest {
     assertEquals(listOf("template"), named("""{"sha256":"$sha","url":"http://catalog.example/d.rc"}"""))
   }
 
-  @Test fun aSignatureNeedsStringFields() {
+  test("a signature needs string fields") {
     val doc = kotlin.io.encoding.Base64.encode(byteArrayOf(1, 2, 3))
     fun signed(signature: String) = problems(message(
       """{"id":"promo","component":"PromoBanner","headline":"Hi","cta":"Go","template":{"inline":"$doc","signature":$signature}}"""))
@@ -91,7 +84,7 @@ class LiveryA2uiMessagesTest {
     assertEquals(emptyList(), signed("""{"keyId":"main","signature":"c2ln","alg":"Ed25519"}"""))
   }
 
-  @Test fun theBuilderWritesWhatTheValidatorAccepts() {
+  test("the builder writes what the validator accepts") {
     val c = LiveryA2ui.componentJson("promo", promo) {
       path("headline", "/offer/title"); value("cta", "Shop now"); design("banner-bold")
       event("cta", "startTrial", context = mapOf("from" to "chat"))
@@ -104,3 +97,21 @@ class LiveryA2uiMessagesTest {
     assertEquals(1, problems(JsonArray(listOf(message(), message("""{"id":"p","component":"PromoBanner","cta":"Go"}""")))).size)
   }
 }
+
+private val root by lazy { File(System.getProperty("user.dir")).resolve("..").canonicalFile }
+
+private val read = Json { ignoreUnknownKeys = true }
+
+private val contracts by lazy {
+  listOf("samples/catalog/contracts/promo-banner.json", "samples/two-way/contracts/quantity.json")
+    .map { read.decodeFromString(Contract.serializer(), File(root, it).readText()) }
+}
+
+private val promo = contracts.first { it.id == "promo/banner" }
+
+private fun message(vararg components: String) = Json.parseToJsonElement(
+  """{"version":"v0.9","updateComponents":{"surfaceId":"s","components":[${components.joinToString(",")}]}}""",
+)
+
+private fun problems(m: JsonElement, data: String? = null, designs: Map<String, Set<String>>? = null) =
+  LiveryA2uiMessages.validate(m, contracts, data?.let(Json::parseToJsonElement), designs)

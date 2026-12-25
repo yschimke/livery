@@ -3,6 +3,7 @@ import org.gradle.api.tasks.bundling.Tar
 
 plugins {
   alias(libs.plugins.kotlin.jvm)
+  alias(libs.plugins.testballoon)
   application
 }
 

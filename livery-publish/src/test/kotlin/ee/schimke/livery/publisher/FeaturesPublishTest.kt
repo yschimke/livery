@@ -1,12 +1,12 @@
 package ee.schimke.livery.publisher
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcShaderData
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcWireLimits
 import java.io.File
 import java.nio.file.Files
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -15,16 +15,14 @@ import kotlin.test.assertTrue
  * PROTOCOL.md §5.1 in the publisher: a template's risky features are read from the document itself
  * and recorded in the manifest, and a catalog with any needs a client that gates on them (level 8).
  */
-class FeaturesPublishTest {
-  private val sample = File(requireNotNull(System.getProperty("livery.samples")) { "run through Gradle: gradle/sample-catalogs.gradle.kts" }).canonicalFile
-
-  @Test fun theSampleUsesNoRiskyFeature() {
+val FeaturesPublishTest by testSuite {
+  test("the sample uses no risky feature") {
     val m = CatalogBuilder(now = { 0 }).build(sample, Layout.Static, serial = 1).manifest
     assertTrue(m.templates.all { it.features.isEmpty() }, m.templates.filter { it.features.isNotEmpty() }.toString())
     assertTrue(m.minClient < FEATURES_LEVEL)
   }
 
-  @Test fun aShaderIsRecordedFromTheDocumentAndRaisesTheLevel() {
+  test("a shader is recorded from the document and raises the level") {
     val tree = Files.createTempDirectory("features").toFile().also { sample.copyRecursively(it) }
     val rc = File(tree, "designs/tile-default/in-app.rc")
     val d = RcDocumentCodec.decode(rc.readBytes(), RcWireLimits())
@@ -34,7 +32,7 @@ class FeaturesPublishTest {
     assertEquals(FEATURES_LEVEL, m.minClient, "an older client would play the shader where no app allowed it")
   }
 
-  @Test fun aTemplateThatGainsAFeatureIsNotedByTheCheck() {
+  test("a template that gains a feature is noted by the check") {
     val tree = Files.createTempDirectory("features").toFile().also { sample.copyRecursively(it) }
     val rc = File(tree, "designs/tile-default/in-app.rc")
     val d = RcDocumentCodec.decode(rc.readBytes(), RcWireLimits())
@@ -51,3 +49,5 @@ class FeaturesPublishTest {
     assertTrue(CompatibilityCheck.compare(tree, tree, "itself").templates.all { it.featuresAdded.isEmpty() }, "an unchanged feature isn't noted again")
   }
 }
+
+private val sample by lazy { File(requireNotNull(System.getProperty("livery.samples")) { "run through Gradle: gradle/sample-catalogs.gradle.kts" }).canonicalFile }

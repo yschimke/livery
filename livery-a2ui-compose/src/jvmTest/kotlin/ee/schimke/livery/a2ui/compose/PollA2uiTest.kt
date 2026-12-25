@@ -5,8 +5,8 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.livery.protocol.TemplateEvent
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -22,14 +22,80 @@ import kotlin.test.assertTrue
  * poll is never rebuilt, and only one `Impression` is ever reported.
  */
 @OptIn(ExperimentalTestApi::class)
-class PollA2uiTest : LiveryA2uiSurfaceTest() {
-  private data class Option(val label: String, val votes: Int)
+val PollA2uiTest by testSuite {
+  testFixture { PollSurface() } closeWith { close() } asContextForEach {
+    test("the poll is the contracts component") {
+      val promo = catalog.components["SocialPoll"] as LiveryA2uiComponent
+      assertEquals("social/poll@1", promo.contract.ref)
+    }
 
+    test("a vote goes to the agent and its results update the same document") {
+      runComposeUiTest {
+        send(create, pollData(), components())
+        show()
+        val before = capture("poll-open")
+
+        onNodeWithText("Swift", useUnmergedTree = true).performClick()
+        waitUntil(timeoutMillis = 5_000) { outbound.any { it is A2uiClientEventMessage } }
+        val vote = outbound.filterIsInstance<A2uiClientEventMessage>().single()
+        assertEquals("vote", vote.type)
+        assertEquals("poll", vote.componentId)
+        assertEquals("1", vote.context["option"], "the template's argument: Swift is option 1")
+        assertEquals("ui-language", vote.context["poll"], "the agent's own context")
+        assertTrue(events.any { it.type == TemplateEvent.Type.Action && it.action == "vote" && it.args == mapOf("option" to "1") }, "Livery's Action event, with the declared argument")
+
+        agentAnswersVotes()
+        waitForIdle()
+        val voted = capture("poll-voted")
+        assertFalse(sameImage(before, voted), "the new results and the ✓ draw")
+
+        // Other people keep voting: the agent streams results into the same data model.
+        options[0] = options[0].copy(votes = options[0].votes + 40)
+        send(pollData())
+        waitForIdle()
+        val later = capture("poll-later")
+        assertFalse(sameImage(voted, later), "the live results draw")
+
+        assertEquals(1, events.count { it.type == TemplateEvent.Type.Impression }, "one document the whole time: updated, never rebuilt")
+      }
+    }
+
+    test("a vote the agent didnt wire goes to the app") {
+      runComposeUiTest {
+        send(create, pollData(), components(wired = false))
+        show()
+        onNodeWithText("TypeScript", useUnmergedTree = true).performClick()
+        waitUntil(timeoutMillis = 5_000) { appHandled.isNotEmpty() }
+        assertEquals("app:vote" to mapOf("option" to "2"), appHandled.single(), "the app's handler for the kind, with the argument")
+        assertTrue(outbound.none { it is A2uiClientEventMessage }, "nothing went to the agent")
+      }
+    }
+
+    test("the document draws as many options as the data has") {
+      runComposeUiTest {
+        options.removeAt(2)
+        send(create, pollData(), components())
+        show()
+        val two = capture("poll-two-options")
+        options += Option("TypeScript", 27)
+        send(pollData())
+        waitForIdle()
+        val three = capture("poll-three-options")
+        assertTrue(three.height > two.height, "a third option's row appears: ${two.height} → ${three.height}")
+      }
+    }
+  }
+}
+
+@OptIn(ExperimentalTestApi::class)
+private data class Option(val label: String, val votes: Int)
+
+private class PollSurface : LiveryA2uiTestSurface() {
   /** The poll as the agent holds it: the data model is always rendered from this. */
-  private val options = mutableListOf(Option("Kotlin", 66), Option("Swift", 35), Option("TypeScript", 27))
-  private var chosen: Int? = null
+  val options = mutableListOf(Option("Kotlin", 66), Option("Swift", 35), Option("TypeScript", 27))
+  var chosen: Int? = null
 
-  private fun pollData(): String {
+  fun pollData(): String {
     val total = options.sumOf { it.votes }
     val items = options.mapIndexed { i, o ->
       val share = o.votes.toDouble() / total
@@ -40,7 +106,7 @@ class PollA2uiTest : LiveryA2uiSurfaceTest() {
       "question":"Which language do you write your UI in?","summary":"$summary","options":[${items.joinToString(",")}]}}}"""
   }
 
-  private fun components(wired: Boolean = true) =
+  fun components(wired: Boolean = true) =
     """
     {"version":"v0.9","updateComponents":{"surfaceId":"$SURFACE","components":[
       {"id":"root","component":"Column","children":["intro","poll"]},
@@ -52,7 +118,7 @@ class PollA2uiTest : LiveryA2uiSurfaceTest() {
     """.trimIndent()
 
   /** The agent's side: a `vote` event counts the vote and sends the new results. */
-  private fun agentAnswersVotes() {
+  fun agentAnswersVotes() {
     val votes = outbound.filterIsInstance<A2uiClientEventMessage>().filter { it.type == "vote" }
     for (vote in votes.drop(answered)) {
       val i = (vote.context["option"] as String).toInt()
@@ -63,60 +129,5 @@ class PollA2uiTest : LiveryA2uiSurfaceTest() {
     answered = votes.size
   }
 
-  private var answered = 0
-
-  @Test fun thePollIsTheContractsComponent() {
-    val promo = catalog.components["SocialPoll"] as LiveryA2uiComponent
-    assertEquals("social/poll@1", promo.contract.ref)
-  }
-
-  @Test fun aVoteGoesToTheAgentAndItsResultsUpdateTheSameDocument() = runComposeUiTest {
-    send(create, pollData(), components())
-    show()
-    val before = capture("poll-open")
-
-    onNodeWithText("Swift", useUnmergedTree = true).performClick()
-    waitUntil(timeoutMillis = 5_000) { outbound.any { it is A2uiClientEventMessage } }
-    val vote = outbound.filterIsInstance<A2uiClientEventMessage>().single()
-    assertEquals("vote", vote.type)
-    assertEquals("poll", vote.componentId)
-    assertEquals("1", vote.context["option"], "the template's argument: Swift is option 1")
-    assertEquals("ui-language", vote.context["poll"], "the agent's own context")
-    assertTrue(events.any { it.type == TemplateEvent.Type.Action && it.action == "vote" && it.args == mapOf("option" to "1") }, "Livery's Action event, with the declared argument")
-
-    agentAnswersVotes()
-    waitForIdle()
-    val voted = capture("poll-voted")
-    assertFalse(sameImage(before, voted), "the new results and the ✓ draw")
-
-    // Other people keep voting: the agent streams results into the same data model.
-    options[0] = options[0].copy(votes = options[0].votes + 40)
-    send(pollData())
-    waitForIdle()
-    val later = capture("poll-later")
-    assertFalse(sameImage(voted, later), "the live results draw")
-
-    assertEquals(1, events.count { it.type == TemplateEvent.Type.Impression }, "one document the whole time: updated, never rebuilt")
-  }
-
-  @Test fun aVoteTheAgentDidntWireGoesToTheApp() = runComposeUiTest {
-    send(create, pollData(), components(wired = false))
-    show()
-    onNodeWithText("TypeScript", useUnmergedTree = true).performClick()
-    waitUntil(timeoutMillis = 5_000) { appHandled.isNotEmpty() }
-    assertEquals("app:vote" to mapOf("option" to "2"), appHandled.single(), "the app's handler for the kind, with the argument")
-    assertTrue(outbound.none { it is A2uiClientEventMessage }, "nothing went to the agent")
-  }
-
-  @Test fun theDocumentDrawsAsManyOptionsAsTheDataHas() = runComposeUiTest {
-    options.removeAt(2)
-    send(create, pollData(), components())
-    show()
-    val two = capture("poll-two-options")
-    options += Option("TypeScript", 27)
-    send(pollData())
-    waitForIdle()
-    val three = capture("poll-three-options")
-    assertTrue(three.height > two.height, "a third option's row appears: ${two.height} → ${three.height}")
-  }
+  var answered = 0
 }

@@ -1,5 +1,6 @@
 package ee.schimke.livery.client
 
+import de.infix.testBalloon.framework.core.testSuite
 import okio.ByteString.Companion.toByteString
 import ee.schimke.livery.protocol.Contract
 import ee.schimke.livery.protocol.Design
@@ -14,12 +15,10 @@ import ee.schimke.livery.publisher.TemplateProcessor
 import ee.schimke.livery.publisher.TemplateSpec
 import java.io.File
 import java.security.MessageDigest
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
-import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -30,30 +29,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /** Keeps the experimental shared fixture tied to real capture bytes and Livery's existing gates. */
-class ComponentPreviewFixtureTest {
-  private val source = File("../samples")
-  // The two-way catalog as built: quantity-stepper's .rc is captured from Kotlin, never committed.
-  private val samples = File(requireNotNull(System.getProperty("livery.samples.two-way")) { "run through Gradle: gradle/sample-catalogs.gradle.kts" }).parentFile
-  private val json = Json { ignoreUnknownKeys = true }
-  private val descriptor = read("component-preview/preview.json", source)
-  private val cases = read("component-preview/cases.json", source)
-  private val contract = json.decodeFromJsonElement(Contract.serializer(), read("two-way/contracts/quantity.json"))
-  private val ref = json.decodeFromJsonElement(TemplateRef.serializer(), descriptor.getValue("template"))
-  private val data = descriptor.getValue("data").jsonObject
-  private val captured = File(samples, "two-way/designs/quantity-stepper/in-app.rc").readBytes().toByteString()
-  private val sidecar = read("two-way/designs/quantity-stepper/in-app.json")
-  // What the catalog publishes, and so what a preview pins: the captured document through the build's template
-  // processors (by default, its default animations turned off), under this design's sidecar and catalog.
-  private val bytes = TemplateProcessor.Defaults.fold(captured) { document, processor ->
-    processor.process(document, json.decodeFromJsonElement(TemplateSpec.serializer(), sidecar), json.decodeFromJsonElement(CatalogConfig.serializer(), read("two-way/catalog.json")))
-  }
-  private val target = json.decodeFromJsonElement(Target.serializer(), sidecar.getValue("target"))
-  private val entry = TemplateEntry(ref.sha256!!, bytes.size.toLong(), ref.designId!!, contract.ref, target)
-  private val design = Design(ref.designId!!, contract.ref, "Quantity stepper")
-
-  private fun read(path: String, root: File = samples): JsonObject = json.parseToJsonElement(File(root, path).readText()).jsonObject
-
-  @Test fun descriptorPinsTheRealEligibleArtifactAndBindsItsData() {
+val ComponentPreviewFixtureTest by testSuite {
+  test("descriptor pins the real eligible artifact and binds its data") {
     val actualHash = MessageDigest.getInstance("SHA-256").digest(bytes.toByteArray()).joinToString("") { "%02x".format(it) }
     assertEquals(actualHash, ref.sha256, "recapturing requires an intentional preview fixture revision")
     assertEquals(contract.ref, ref.contract)
@@ -67,16 +44,17 @@ class ComponentPreviewFixtureTest {
     assertNull(TemplateSelector.select(manifest, query.copy(widthDp = 100)))
   }
 
-  @Test fun fixtureDataUsesTheExistingBindingGate() {
+  testSuite("fixture data uses the existing binding gate") {
     for (element in cases.getValue("dataCases").jsonArray) {
       val case = element.jsonObject
-      assertEquals(case.getValue("accepted").jsonPrimitive.boolean,
-        ContractBinder.bind(contract, case.getValue("data").jsonObject) is BindResult.Ok,
-        case.getValue("name").jsonPrimitive.content)
+      test(case.getValue("name").jsonPrimitive.content) {
+        assertEquals(case.getValue("accepted").jsonPrimitive.boolean,
+          ContractBinder.bind(contract, case.getValue("data").jsonObject) is BindResult.Ok)
+      }
     }
   }
 
-  @Test fun actionTraceRejectsInvalidWritesAndKeepsPreviewsIndependent() = runTest {
+  test("action trace rejects invalid writes and keeps previews independent") {
     val states = mutableMapOf("a" to JsonObject(data.toMap()), "b" to JsonObject(data.toMap()))
     val events = mutableListOf<TemplateEvent>()
     for (element in cases.getValue("actionTrace").jsonArray) {
@@ -102,3 +80,40 @@ class ComponentPreviewFixtureTest {
     }
   }
 }
+
+private val source = File("../samples")
+
+// The two-way catalog as built: quantity-stepper's .rc is captured from Kotlin, never committed.
+private val samples by lazy { File(requireNotNull(System.getProperty("livery.samples.two-way")) { "run through Gradle: gradle/sample-catalogs.gradle.kts" }).parentFile }
+
+private val json = Json { ignoreUnknownKeys = true }
+
+private val descriptor = read("component-preview/preview.json", source)
+
+private val cases = read("component-preview/cases.json", source)
+
+private val contract by lazy { json.decodeFromJsonElement(Contract.serializer(), read("two-way/contracts/quantity.json")) }
+
+private val ref = json.decodeFromJsonElement(TemplateRef.serializer(), descriptor.getValue("template"))
+
+private val data = descriptor.getValue("data").jsonObject
+
+private val captured by lazy { File(samples, "two-way/designs/quantity-stepper/in-app.rc").readBytes().toByteString() }
+
+private val sidecar by lazy { read("two-way/designs/quantity-stepper/in-app.json") }
+
+// What the catalog publishes, and so what a preview pins: the captured document through the build's template
+// processors (by default, its default animations turned off), under this design's sidecar and catalog.
+private val bytes by lazy {
+  TemplateProcessor.Defaults.fold(captured) { document, processor ->
+    processor.process(document, json.decodeFromJsonElement(TemplateSpec.serializer(), sidecar), json.decodeFromJsonElement(CatalogConfig.serializer(), read("two-way/catalog.json")))
+  }
+}
+
+private val target by lazy { json.decodeFromJsonElement(Target.serializer(), sidecar.getValue("target")) }
+
+private val entry by lazy { TemplateEntry(ref.sha256!!, bytes.size.toLong(), ref.designId!!, contract.ref, target) }
+
+private val design by lazy { Design(ref.designId!!, contract.ref, "Quantity stepper") }
+
+private fun read(path: String, root: File = samples): JsonObject = json.parseToJsonElement(File(root, path).readText()).jsonObject

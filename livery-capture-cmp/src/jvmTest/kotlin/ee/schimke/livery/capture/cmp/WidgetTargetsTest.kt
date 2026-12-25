@@ -1,5 +1,8 @@
 package ee.schimke.livery.capture.cmp
 
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testScope
+import de.infix.testBalloon.framework.core.testSuite
 import androidx.compose.ui.graphics.Color
 import ee.schimke.composeai.rccreation.common.RcPlatformProfiles
 import ee.schimke.composeai.rccreation.common.RcProfiles
@@ -49,7 +52,6 @@ import ee.schimke.livery.instantiate.InstantiateResult
 import ee.schimke.livery.instantiate.TemplateInstantiator
 import kotlin.test.assertIs
 import okio.ByteString
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
@@ -57,29 +59,8 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 
 /** What a capture for a widget player is held to (`livery-verify`'s CapturedWidgetTest plays one). */
-class WidgetTargetsTest {
-  private val contract = CatalogContracts.contract(java.io.File(SampleCatalogs.source, "catalog"), "live/status-tile@1")
-  private val launcher = Target(Surfaces.LAUNCHER_WIDGET, 7, listOf("widgets"))
-  private val wear = Target(Surfaces.WEAR_WIDGET, 7, listOf("glance-wear"), container = "wear:small", theme = "baked:dark")
-  private val inApp = Target(Surfaces.IN_APP, 7, listOf("androidx"))
-
-  private fun tile(target: Target) = runBlocking {
-    LiveryCapture.capture(target, 200, 100) {
-      val v = LiveryValues(contract)
-      RemoteColumn(RemoteModifier.fillMaxSize().clickable(v.action("toggle"))) {
-        RemoteText(v.string("name"), color = Color.White.rc)
-        RemoteText(v.string("state"), color = v.color("theme.primary", Color(0xFFD0BCFF)))
-      }
-    }
-  }
-
-  private fun decode(bytes: ByteString): RcDocument = RcDocumentCodec.decode(bytes.toByteArray(), RcWireLimits())
-
-  private fun opcodes(bytes: ByteString) = decode(bytes).operations.map { it.opcode }
-
-  private fun header(bytes: ByteString) = decode(bytes).header.properties.associate { it.key to it.value }
-
-  @Test fun aTargetsProfilesChooseTheCaptureProfile() {
+val WidgetTargetsTest by testSuite(testConfig = TestConfig.testScope(isEnabled = false)) {
+  test("a targets profiles choose the capture profile") {
     assertSame(RcCaptureProfiles.launcherWidgets, launcher.captureProfile())
     assertSame(RcCaptureProfiles.launcherWidgets, Target(Surfaces.NOTIFICATION, 7, listOf("widgets")).captureProfile())
     assertSame(RcCaptureProfiles.wearWidgets, wear.captureProfile())
@@ -87,7 +68,7 @@ class WidgetTargetsTest {
     assertSame(RcCaptureProfiles.androidXExperimental, Target(Surfaces.IN_APP, 7, listOf("androidx", "experimental")).captureProfile())
   }
 
-  @Test fun aLauncherCaptureIsWrittenInWhatTheLauncherReads() {
+  test("a launcher capture is written in what the launcher reads") {
     val app = opcodes(tile(inApp).bytes)
     assertTrue(RcOpcodes.CORE_TEXT in app, "an app's player gets the text this API writes: $app")
     val widget = tile(launcher)
@@ -102,7 +83,7 @@ class WidgetTargetsTest {
   }
 
   /** The template reads named values and a density, which Android 16 only reads literal: the host's job, not the capture's. */
-  @Test fun aTemplateIsNotHeldToWhatItsHostMakesLiteral() {
+  test("a template is not held to what its host makes literal") {
     val padded = runBlocking {
       LiveryCapture.capture(launcher, 200, 100) {
         val v = LiveryValues(contract)
@@ -116,7 +97,7 @@ class WidgetTargetsTest {
     assertEquals(listOf("toggle"), padded.emits)
   }
 
-  @Test fun aWearCaptureIsWrittenForGlanceWear() {
+  test("a wear capture is written for glance wear") {
     val widget = tile(wear)
     assertEquals(listOf("toggle"), widget.emits)
     assertEquals(RcHeaderValue.IntValue(RcProfiles.PROFILE_WEAR_WIDGETS), header(widget.bytes)[14])
@@ -128,7 +109,7 @@ class WidgetTargetsTest {
    * column's or row's `spacedBy` reads the density; Glance Wear's player reads only a literal there.
    * Instantiating for a watch writes the spacing for its display, so the document still plays.
    */
-  @Test fun aSpacedWearCaptureIsInstantiatedWithLiteralSpacing() = runBlocking {
+  test("a spaced wear capture is instantiated with literal spacing") {
     val spaced = LiveryCapture.capture(wear, 200, 100) {
       val v = LiveryValues(contract)
       RemoteColumn(RemoteModifier.fillMaxSize().clickable(v.action("toggle")), verticalArrangement = RemoteArrangement.spacedBy(1.rdp)) {
@@ -146,21 +127,7 @@ class WidgetTargetsTest {
     assertEquals(listOf(2f, 12f), spacings(decode(ok.bytes)).map { it.value }, "1 dp and 6 dp at the watch's density")
   }
 
-  private fun spacings(d: RcDocument): List<RcFloatWord> = d.operations.mapNotNull {
-    when (it) {
-      is RcColumnLayout -> it.spacedBy
-      is RcRowLayout -> it.spacedBy
-      else -> null
-    }
-  }
-
-  private fun message(block: () -> Unit): String? {
-    var cause: Throwable = assertFailsWith<Throwable> { block() }
-    while (cause.cause != null) cause = cause.cause!!
-    return cause.message
-  }
-
-  @Test fun whatAWidgetPlayerCantPlayIsRefusedByTheWriter() {
+  test("what a widget player cant play is refused by the writer") {
     // Glance Wear's player has no touch-down operation.
     val touchDown = message {
       runBlocking {
@@ -179,16 +146,11 @@ class WidgetTargetsTest {
     assertEquals("Operation 240 is not supported for this version", flow(launcher))
   }
 
-  @Test fun aFlowRowCapturesForATargetThatDeclaresExperimental() {
+  test("a flow row captures for a target that declares experimental") {
     val experimental = Target(Surfaces.IN_APP, 7, listOf("androidx", "experimental"))
     val t = runBlocking { LiveryCapture.capture(experimental, 200, 100) { RemoteFlowRow(RemoteModifier.fillMaxSize()) { RemoteText(LiveryValues(contract).string("name")) } } }
     assertTrue(RcOpcodes.LAYOUT_FLOW in opcodes(t.bytes))
     assertEquals(RcHeaderValue.IntValue(RcProfiles.PROFILE_ANDROIDX or RcProfiles.PROFILE_EXPERIMENTAL), header(t.bytes)[14])
-  }
-
-  private fun relativeTime(target: Target, profile: ee.schimke.composeai.rccreation.common.Profile? = null) = runBlocking {
-    val content: @androidx.compose.runtime.Composable () -> Unit = { RemoteText(LiveryValues(contract).string("name").substring(1)) }
-    if (profile == null) LiveryCapture.capture(target, 200, 100, content = content) else LiveryCapture.capture(target, 200, 100, profile = profile, content = content)
   }
 
   /**
@@ -196,7 +158,7 @@ class WidgetTargetsTest {
    * (182): a template that cuts a named string fails the capture rather than the launcher. A level 7
    * launcher takes it (`systemThemedLauncherWidgets`, or the level 7 table less what Android 16 lacks).
    */
-  @Test fun aSubstringNeedsALevelSevenLauncher() {
+  test("a substring needs a level seven launcher") {
     assertEquals("Operation 182 is not supported for this version", message { relativeTime(launcher) })
     val systemThemed = relativeTime(launcher, RcCaptureProfiles.systemThemedLauncherWidgets)
     assertTrue(RcOpcodes.TEXT_SUBTEXT in opcodes(systemThemed.bytes))
@@ -207,24 +169,12 @@ class WidgetTargetsTest {
   }
 
   /** `drawWithContent` writes a `DrawContent` into the component's canvas operations, which Android 16's player paints until the launcher dies. */
-  @Test fun aDrawWithContentIsRefusedForAnAndroid16Launcher() {
+  test("a draw with content is refused for an android16 launcher") {
     fun capture(target: Target) = runBlocking { LiveryCapture.capture(target, 200, 100) { RemoteBox(RemoteModifier.fillMaxSize().drawWithContent { drawContent() }) { RemoteText(LiveryValues(contract).string("name")) } } }
     val e = assertFailsWith<IllegalStateException> { capture(launcher) }
     assertTrue(e.message!!.startsWith("the capture wouldn't play as widgets on launcher-widget: "), e.message)
     // Nothing else reads it recursively: an app's player takes it.
     assertTrue(RcOpcodes.DRAW_CONTENT in opcodes(capture(inApp).bytes))
-  }
-
-  /** Where each text named `wght` is: its index in the document and how many containers deep. */
-  private fun axisNames(bytes: ByteString): List<Pair<Int, Int>> {
-    var depth = 0
-    val found = ArrayList<Pair<Int, Int>>()
-    for ((i, op) in decode(bytes).operations.withIndex()) {
-      if (op is RcTextData && op.text == "wght") found += i to depth
-      if (op.opcode in RcOpcodes.CONTAINER_STARTS) depth++
-      if (op.opcode == RcOpcodes.CONTAINER_END) depth--
-    }
-    return found
   }
 
   /**
@@ -233,7 +183,7 @@ class WidgetTargetsTest {
    * alpha23 writes none). A launcher host has to play that: `livery-verify`'s CapturedWidgetTest
    * does, on Android 16's player.
    */
-  @Test fun aLauncherProfileDeclaresTheFontAxisInTheFirstCanvasOnly() {
+  test("a launcher profile declares the font axis in the first canvas only") {
     fun twoCanvases(target: Target) = runBlocking {
       LiveryCapture.capture(target, 200, 100) {
         RemoteColumn(RemoteModifier.fillMaxSize()) {
@@ -248,4 +198,59 @@ class WidgetTargetsTest {
     assertTrue(axes.single().second > 0, "inside a canvas, not ahead of the layout: $axes")
     assertEquals(emptyList(), axisNames(twoCanvases(inApp).bytes), "a profile with CoreText names no axis")
   }
+}
+
+private val contract = CatalogContracts.contract(java.io.File(SampleCatalogs.source, "catalog"), "live/status-tile@1")
+
+private val launcher = Target(Surfaces.LAUNCHER_WIDGET, 7, listOf("widgets"))
+
+private val wear = Target(Surfaces.WEAR_WIDGET, 7, listOf("glance-wear"), container = "wear:small", theme = "baked:dark")
+
+private val inApp = Target(Surfaces.IN_APP, 7, listOf("androidx"))
+
+private fun tile(target: Target) = runBlocking {
+  LiveryCapture.capture(target, 200, 100) {
+    val v = LiveryValues(contract)
+    RemoteColumn(RemoteModifier.fillMaxSize().clickable(v.action("toggle"))) {
+      RemoteText(v.string("name"), color = Color.White.rc)
+      RemoteText(v.string("state"), color = v.color("theme.primary", Color(0xFFD0BCFF)))
+    }
+  }
+}
+
+private fun decode(bytes: ByteString): RcDocument = RcDocumentCodec.decode(bytes.toByteArray(), RcWireLimits())
+
+private fun opcodes(bytes: ByteString) = decode(bytes).operations.map { it.opcode }
+
+private fun header(bytes: ByteString) = decode(bytes).header.properties.associate { it.key to it.value }
+
+private fun spacings(d: RcDocument): List<RcFloatWord> = d.operations.mapNotNull {
+  when (it) {
+    is RcColumnLayout -> it.spacedBy
+    is RcRowLayout -> it.spacedBy
+    else -> null
+  }
+}
+
+private fun message(block: () -> Unit): String? {
+  var cause: Throwable = assertFailsWith<Throwable> { block() }
+  while (cause.cause != null) cause = cause.cause!!
+  return cause.message
+}
+
+private fun relativeTime(target: Target, profile: ee.schimke.composeai.rccreation.common.Profile? = null) = runBlocking {
+  val content: @androidx.compose.runtime.Composable () -> Unit = { RemoteText(LiveryValues(contract).string("name").substring(1)) }
+  if (profile == null) LiveryCapture.capture(target, 200, 100, content = content) else LiveryCapture.capture(target, 200, 100, profile = profile, content = content)
+}
+
+/** Where each text named `wght` is: its index in the document and how many containers deep. */
+private fun axisNames(bytes: ByteString): List<Pair<Int, Int>> {
+  var depth = 0
+  val found = ArrayList<Pair<Int, Int>>()
+  for ((i, op) in decode(bytes).operations.withIndex()) {
+    if (op is RcTextData && op.text == "wght") found += i to depth
+    if (op.opcode in RcOpcodes.CONTAINER_STARTS) depth++
+    if (op.opcode == RcOpcodes.CONTAINER_END) depth--
+  }
+  return found
 }

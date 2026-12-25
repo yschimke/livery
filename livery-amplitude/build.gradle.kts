@@ -1,5 +1,6 @@
 plugins {
   alias(libs.plugins.android.library)
+  alias(libs.plugins.testballoon)
 }
 
 // Amplitude for Livery, optional: Livery events as Amplitude events in AnalyticsEvents' shape, and each
