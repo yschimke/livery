@@ -394,7 +394,9 @@ class ReviewPreviews(
     fun before(app: App) = was?.let { given(app, it.output, there) }
 
     val all = here + there
-    fun <T> kinds(of: (TemplateEntry) -> Collection<T>) = (all.map { of(it).toSet() } + listOf(all.flatMap(of).toSet())).distinct()
+    // Every union of what the templates ask for: an app may have any of them together.
+    fun kinds(of: (TemplateEntry) -> Collection<String>): Set<Set<String>> =
+      all.map { of(it).toSet() }.distinct().fold(setOf(emptySet())) { sets, more -> sets + sets.map { it + more } }
     val apps = all.map { it.requiresMinor }.distinct().flatMap { minor ->
       all.map { it.target.rcApiLevel }.distinct().flatMap { level ->
         kinds { it.target.profiles }.flatMap { profiles -> kinds { it.features }.map { App(minor, level, profiles, it) } }

@@ -285,6 +285,29 @@ class ReviewPreviewsTest {
     assertEquals("minor 1, level 7" to "minor 0, level 7", tile.needs to older.needs)
   }
 
+  @Test fun anAppWithSomeOfTheProfilesIsAnAppToo() {
+    // Three templates, each for a profile of its own and a tighter size than the last. The second
+    // comes to need a newer minor: only an older app with the first two profiles moves, to the first.
+    fun tree(second: String) = withRicherTile { d ->
+      val sidecar = File(d, "in-app.json").readText()
+      fun write(name: String, profile: String, from: Int, reads: String = "") = File(d, "$name.json").writeText(
+        sidecar.replace("\"profiles\": [\"androidx\"]", "\"profiles\": [\"$profile\"], \"size\": { \"minWidthDp\": $from }").replaceFirst("\"reads\": [", "\"reads\": [$reads"),
+      )
+      File(d.parentFile.parentFile, "contracts/status-tile.json").let { f ->
+        f.writeText(f.readText().replace("\"major\": 1,", "\"major\": 1, \"minor\": 1,").replaceFirst("\"available\": {", "\"extra\": { \"type\": \"string\", \"since\": 1 }, \"available\": {"))
+      }
+      write("in-app", "a", 1)
+      write("in-app-rich", "b", 2, second)
+      File(d, "in-app.rc").copyTo(File(d, "in-app-third.rc"))
+      write("in-app-third", "c", 3)
+    }
+    val c = CompatibilityCheck.compareTrees(tree("\"extra\", "), tree(""), "main")
+    val tile = ReviewPreviews(temp("previews")).render(c).single { it.design == "tile-default" }
+    assertNull(tile.failure, tile.toString())
+    val moved = tile.older.single { !it.unchanged }
+    assertEquals("minor 0, a, b", moved.needs, tile.toString())
+  }
+
   @Test fun aTemplateNoAppIsGivenIsNoOlderVersion() {
     // The same target twice over, one with a tighter size: every app that plays the other is given it.
     val tree = withRicherTile { d -> File(d, "in-app-rich.json").let { it.writeText(it.readText().replace(", \"experimental\"", "")) } }
