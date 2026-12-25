@@ -37,6 +37,8 @@ export class RcCanvasPlayer implements LiveryPlayer {
   private latest = 0;
   /** Last root layout height, in dp, after applying named values. */
   measuredHeightDp?: number;
+  /** The canvas size and density last applied, so the same size again draws nothing. */
+  private sized?: string;
   private disposed = false;
   private epoch = 0;
   /** Documents loaded and values set, for tests and debugging. */
@@ -72,6 +74,20 @@ export class RcCanvasPlayer implements LiveryPlayer {
   }
 
   private async apply(documentKey: string, document: Uint8Array, values: Record<string, HostValue>, widthPx: number, heightPx: number, density: number): Promise<void> {
+    // Loading, sizing and each value draw on their own; held, they draw once, settled, on release.
+    const release = this.handle.player.holdFrames?.();
+    try {
+      if (!(await this.change(documentKey, document, values, widthPx, heightPx, density))) return;
+      this.handle.player.repaint();
+    } finally {
+      release?.();
+    }
+    const measured = this.handle.player.measureSize();
+    this.measuredHeightDp = measured ? measured.height / density : undefined;
+  }
+
+  /** Loads [document] if it isn't the one playing, and sets what changed; false when a newer call took over. */
+  private async change(documentKey: string, document: Uint8Array, values: Record<string, HostValue>, widthPx: number, heightPx: number, density: number): Promise<boolean> {
     const geometry = `${widthPx}/${heightPx}/${density}`;
     // Some documents retain stale click regions after reflow; hosts may opt into reloading.
     if (documentKey !== this.key || (this.options.reloadOnResize && geometry !== this.geometry)) {
@@ -79,10 +95,10 @@ export class RcCanvasPlayer implements LiveryPlayer {
       this.handle.player.setDensity(density);
       // Sized before the load too: the player fixes its touch mapping from the canvas a document
       // loads into, so a document loaded at the default 256 px missed taps past it.
-      this.resize(widthPx, heightPx, density);
+      this.applySize(widthPx, heightPx, density);
       await this.handle.loadFromArrayBuffer(document.slice().buffer);
-      if (this.disposed) { this.handle.destroy(); return; }
-      if (epoch !== this.epoch) return;
+      if (this.disposed) { this.handle.destroy(); return false; }
+      if (epoch !== this.epoch) return false;
       // The vendor host observes document replacement on a 50ms timer. Bind a fresh host
       // now, while the new document is present, so show() never loses an immediate tap.
       this.host.dispose();
@@ -91,7 +107,7 @@ export class RcCanvasPlayer implements LiveryPlayer {
       this.geometry = geometry;
       this.values.clear();
       this.stats.loads++;
-      this.resize(widthPx, heightPx, density);
+      this.applySize(widthPx, heightPx, density);
     }
     // A document's variables are in Remote Compose's `USER:` domain; set each by the name it declares.
     const declared = this.host.variables();
@@ -104,14 +120,18 @@ export class RcCanvasPlayer implements LiveryPlayer {
       this.values.set(name, text);
       this.stats.sets++;
     }
-    this.handle.player.repaint();
-    const measured = this.handle.player.measureSize();
-    this.measuredHeightDp = measured ? measured.height / density : undefined;
+    return true;
   }
 
   /** The canvas at [widthPx] × [heightPx] CSS pixels. */
   resize(widthPx: number, heightPx: number, density: number): void {
-    if (!this.disposed && widthPx > 0 && heightPx > 0) this.handle.resize(Math.round(widthPx * density), Math.round(heightPx * density));
+    if (this.sized !== sizeOf(widthPx, heightPx, density)) this.applySize(widthPx, heightPx, density);
+  }
+
+  private applySize(widthPx: number, heightPx: number, density: number): void {
+    if (this.disposed || widthPx <= 0 || heightPx <= 0) return;
+    this.sized = sizeOf(widthPx, heightPx, density);
+    this.handle.resize(Math.round(widthPx * density), Math.round(heightPx * density));
   }
 
   /** Forgets the document playing, so the next [show] loads its document again. */
@@ -132,6 +152,9 @@ export class RcCanvasPlayer implements LiveryPlayer {
     void this.queue.then(() => this.handle.destroy(), () => this.handle.destroy());
   }
 }
+
+const sizeOf = (widthPx: number, heightPx: number, density: number): string =>
+  `${Math.round(widthPx * density)}/${Math.round(heightPx * density)}/${density}`;
 
 function valueTypeOf(value: unknown): NamedAction['valueType'] {
   if (value === undefined || value === null) return 'none';
