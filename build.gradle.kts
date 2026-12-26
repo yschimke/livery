@@ -103,6 +103,7 @@ subprojects {
   }
 }
 
+// test-only: begin
 // Every test task runs on JUnit 6 (JUnit Platform), which `kotlin.test` maps to. The BOM lifts the
 // JUnit 5 that kotlin-test-junit5 asks for. Robolectric tests are Jupiter classes too, with
 // `@ExtendWith(RobolectricExtension::class)`. Instrumented tests stay on JUnit 4, as AndroidX's
@@ -136,6 +137,7 @@ subprojects {
       .configureEach { project.dependencies.add(name, junitVintage) }
   }
 }
+// test-only: end
 
 subprojects {
   val (title, about) = published[path] ?: return@subprojects

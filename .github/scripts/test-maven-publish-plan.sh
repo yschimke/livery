@@ -26,18 +26,31 @@ val published = mapOf(
   ":livery-c" to ("C" to "c"),
   ":livery-bom" to ("BOM" to "bom"),
 )
+
+// test-only: begin
+fun junit(libs: Any) = add("testImplementation", find(libs, "junit-bom"))
+// test-only: end
+fun configureTests() {
+  tasks.withType<Test>().configureEach { useJUnit() }
+  tasks.withType<Test>().configureEach {
+    systemProperty("history", "true")
+  }
+}
 EOF
 mkdir -p gradle livery-a/src/commonMain livery-b/src/commonMain livery-c/src/commonMain livery-c/src/commonTest livery-tool livery-bom
 cat > gradle/libs.versions.toml <<'EOF'
 [versions]
+junit-bom = "6.0.0"
 okio = "3.0.0"
 
 [libraries]
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junit-bom" }
 okio = { module = "com.squareup.okio:okio", version.ref = "okio" }
 EOF
 echo 'dependencies { }' > livery-a/build.gradle.kts
 echo 'dependencies { api(project(":livery-a")) }' > livery-b/build.gradle.kts
 echo 'dependencies { implementation(libs.okio) }' > livery-c/build.gradle.kts
+printf '%s\n' 'dependencies {' '  testImplementation(libs.junit.bom)' '}' >> livery-c/build.gradle.kts
 echo 'dependencies { }' > livery-tool/build.gradle.kts
 echo 'plugins { `java-platform` }' > livery-bom/build.gradle.kts
 for m in a b c; do echo "val $m = 1" > "livery-$m/src/commonMain/$m.kt"; done
@@ -119,4 +132,63 @@ manifest 1.0.1 1.0.1 1.0.1
 printf '%s\n' "val c3 = 3" >> livery-c/src/commonMain/c.kt
 git commit -qam "case"
 expect "livery-a livery-b livery-c" "a sibling's sources named by a ../ literal: the module that reads them, and its dependents"
+# Test wiring in shared build files. compose-ai-tools' move to JUnit 6 (2.115.4) changed no artifact and
+# would have published all 32 modules. What is between `// test-only: begin` and `// test-only: end`
+# is left out of the comparison; anything in doubt still publishes everything.
+manifest 1.0.0 1.0.0 1.0.0
+test_wiring() { # expected, label; the edit is on stdin
+  git checkout -q -B case v1.0.0
+  mkdir -p build-logic/src/main/kotlin
+  bash -euo pipefail
+  git add -A && git commit -qm "case"
+  expect "$1" "$2"
+}
+test_wiring "" "an edit inside a test-only region: nothing" <<'EDIT'
+sed -i 's/"testImplementation"/"testRuntimeOnly"/' build.gradle.kts
+EDIT
+test_wiring "" "new wiring between markers, beside code that stays: nothing" <<'EDIT'
+printf '%s\n' '// test-only: begin' 'fun launcher() = add("testRuntimeOnly", "launcher")' '// test-only: end' >> build.gradle.kts
+EDIT
+test_wiring "" "a new build-logic file that is all test wiring: nothing" <<'EDIT'
+printf '%s\n' '// test-only: begin' 'package conventions' 'class JUnitPlugin { fun x() = 1 }' '// test-only: end' > build-logic/src/main/kotlin/JUnitPlugin.kt
+EDIT
+test_wiring "" "markers put around wiring that was already there: nothing" <<'EDIT'
+sed -i -e 's|^  tasks.withType<Test>().configureEach {$|  // test-only: begin\n&|' -e 's|^  }$|&\n  // test-only: end|' build.gradle.kts
+EDIT
+test_wiring "" "the one-line JUnit choice going, with its import: nothing" <<'EDIT'
+sed -i -e '/useJUnit()/d' build.gradle.kts
+EDIT
+test_wiring "" "a catalog entry only a test-only region uses: nothing" <<'EDIT'
+sed -i 's/junit-bom = "6.0.0"/junit-bom = "6.1.0"/' gradle/libs.versions.toml
+EDIT
+test_wiring "livery-a livery-b livery-c" "test wiring changed outside the markers: everything" <<'EDIT'
+sed -i 's/"history", "true"/"history", "false"/' build.gradle.kts
+EDIT
+test_wiring "livery-a livery-b livery-c" "a test-only edit beside a real one: everything" <<'EDIT'
+sed -i 's/"testImplementation"/"testRuntimeOnly"/' build.gradle.kts && echo 'val x = 1' >> build.gradle.kts
+EDIT
+test_wiring "livery-a livery-b livery-c" "a region with no end: everything" <<'EDIT'
+printf '%s\n' '// test-only: begin' 'val x = 1' >> build.gradle.kts
+EDIT
+test_wiring "livery-a livery-b livery-c" "a region that sets compiler options: everything" <<'EDIT'
+printf '%s\n' '// test-only: begin' 'fun flags() = compilerOptions.add("-X")' '// test-only: end' >> build.gradle.kts
+EDIT
+test_wiring "livery-a livery-b livery-c" "a region that adds a dependency modules ship: everything" <<'EDIT'
+printf '%s\n' '// test-only: begin' 'fun dep() = add("implementation", "okio")' '// test-only: end' >> build.gradle.kts
+EDIT
+test_wiring "livery-a livery-b livery-c" "a region that splits a block: everything" <<'EDIT'
+printf '%s\n' '// test-only: begin' 'fun open() {' '// test-only: end' '}' >> build.gradle.kts
+EDIT
+test_wiring "livery-a livery-b livery-c" "code moved out of a region: everything" <<'EDIT'
+sed -i -e '/^\/\/ test-only: /d' -e 's/"testImplementation"/"api"/' build.gradle.kts
+EDIT
+test_wiring "" "a module's build script gaining a test framework and a test dependency: nothing publishes" <<'EDIT'
+printf '%s\n' 'alias(libs.plugins.testballoon)' 'testImplementation(kotlin("test"))' 'commonTestImplementation(libs.okio)' >> livery-c/build.gradle.kts
+EDIT
+test_wiring "livery-c" "the same beside a dependency the module ships: it publishes" <<'EDIT'
+printf '%s\n' 'testImplementation(kotlin("test"))' 'implementation(kotlin("reflect"))' >> livery-c/build.gradle.kts
+EDIT
+test_wiring "livery-c" "a dependency of test fixtures, which are published: it publishes" <<'EDIT'
+echo 'testFixturesImplementation(kotlin("test"))' >> livery-c/build.gradle.kts
+EDIT
 exit $failed
