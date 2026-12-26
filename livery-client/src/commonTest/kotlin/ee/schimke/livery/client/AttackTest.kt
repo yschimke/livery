@@ -275,7 +275,7 @@ val AttackTest by testSuite {
       stillServesAndRecovers(host, r, r.refresh(force = true))
     }
 
-    test("a scoped key cannot sign global sections or out of scope contracts") {
+    testSuite("a scoped key") {
       val adsBase = Manifest(
         catalog = "ads",
         serial = 5,
@@ -284,11 +284,11 @@ val AttackTest by testSuite {
         contracts = listOf(Contract(id = "ads/banner", major = 1)),
         designs = listOf(Design("ad-1", "ads/banner@1", "Ad", install = InstallPolicy.Always)),
       )
-      val scopedKeys = listOf(TrustedKey("k", key, contractPrefixes = setOf("ads/")))
+      val scope = setOf("ads/")
 
-      // Baseline: an in-scope manifest with no global sections is accepted.
-      val okRepo = repo(Host(adsBase), keys = scopedKeys)
-      assertEquals(RefreshResult.Updated(5), okRepo.refresh())
+      test("signs an in-scope manifest with no global sections") {
+        assertEquals(RefreshResult.Updated(5), repo(Host(adsBase), keys = listOf(TrustedKey("k", key, contractPrefixes = scope))).refresh())
+      }
 
       val cases = listOf(
         "imageProxy" to adsBase.copy(imageProxy = ImageProxy("https://img.example/{url}")),
@@ -298,12 +298,12 @@ val AttackTest by testSuite {
         "projections" to adsBase.copy(projections = listOf(Projection("p", "kind", "ads/banner@1"))),
         "contracts" to adsBase.copy(contracts = listOf(Contract(id = "live/status-tile", major = 1))),
       )
-      for ((name, badManifest) in cases) {
+      for ((name, badManifest) in cases) test("cannot sign $name of its own or out of its scope") {
         val r = TemplateRepository(
           StaticSource("https://cdn.example/ads/$name"), Host(badManifest), FakeCrypto,
-          TrustPolicy.Signed(scopedKeys), MemoryBlobStore(), MemoryKeyValueStore(), { now }, listOf(Fx.inApp),
+          TrustPolicy.Signed(listOf(TrustedKey("k", key, contractPrefixes = scope))), MemoryBlobStore(), MemoryKeyValueStore(), { now }, listOf(Fx.inApp),
         )
-        val res = assertIs<RefreshResult.Failed>(r.refresh(), "scoped key must reject $name")
+        val res = assertIs<RefreshResult.Failed>(r.refresh(), name)
         assertTrue("may not sign" in res.reason, "$name: ${res.reason}")
       }
     }

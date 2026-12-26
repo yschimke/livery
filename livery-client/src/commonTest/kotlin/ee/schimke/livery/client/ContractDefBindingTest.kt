@@ -11,9 +11,12 @@ import kotlin.test.assertIs
 
 /** A [ContractDef]'s examples and datasets pass the one gate, `ContractBinder`, as declared. */
 val ContractDefBindingTest by testSuite {
-  test("every example binds") {
+  for ((name, data) in Session.toContract().examples) test("the example $name binds") {
+    assertIs<BindResult.Ok>(ContractBinder.bind(Session.toContract(), data))
+  }
+
+  test("examples bind to their values and defaults") {
     val contract = Session.toContract()
-    contract.examples.forEach { (name, data) -> assertIs<BindResult.Ok>(ContractBinder.bind(contract, data), name) }
     val ok = assertIs<BindResult.Ok>(ContractBinder.bind(contract, contract.examples.getValue("default")))
     assertEquals(NamedValue.Color(0xFF6750A4), ok.bindings.values["accent"])
     assertEquals(NamedValue.I(120), ok.bindings.values["seats"])

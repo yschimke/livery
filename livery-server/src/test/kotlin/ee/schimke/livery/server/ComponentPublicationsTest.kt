@@ -60,34 +60,33 @@ val ComponentPublicationsTest by testSuite {
       }
     }
 
-    test("HEAD works without an optional application plugin on every public representation") {
+    for (path in listOf(
+      "/p/quantity/r/one/", "/p/quantity/r/one/embed/", "/p/quantity/r/one/preview.json",
+      "/p/quantity/r/one/thumbnail.png", "/p/quantity/r/one/catalog/manifest.json",
+      "/p/quantity/r/one/catalog/templates/{hash}.rc",
+      "/assets/livery-preview/viewer.js", "/assets/livery-preview/viewer.css",
+    )) test("HEAD works without an optional application plugin on $path") {
       testApplication {
         fixture.bundle()
         mount()
-        for (url in listOf(
-          "/p/quantity/r/one/", "/p/quantity/r/one/embed/", "/p/quantity/r/one/preview.json",
-          "/p/quantity/r/one/thumbnail.png", "/p/quantity/r/one/catalog/manifest.json",
-          "/p/quantity/r/one/catalog/templates/${fixture.templateHash}.rc",
-          "/assets/livery-preview/viewer.js", "/assets/livery-preview/viewer.css",
-        )) {
-          val get = client.fetch(url)
-          val bytes = get.body<ByteArray>()
-          assertEquals(HttpStatusCode.OK, get.status, url)
-          assertTrue(bytes.isNotEmpty(), url)
-          val expectedType = when {
-            url.endsWith("/preview.json") -> "application/vnd.livery.preview+json"
-            url.endsWith("/thumbnail.png") -> "image/png"
-            url.endsWith("/catalog/manifest.json") -> "application/json"
-            else -> null
-          }
-          if (expectedType != null) assertEquals(expectedType, get.headers[HttpHeaders.ContentType], url)
-          val head = client.fetch(url, HttpMethod.Head)
-          assertEquals(HttpStatusCode.OK, head.status, url)
-          assertEquals(get.headers[HttpHeaders.ContentType], head.headers[HttpHeaders.ContentType], url)
-          assertEquals(get.headers[HttpHeaders.ETag], head.headers[HttpHeaders.ETag], url)
-          assertEquals(bytes.size.toString(), head.headers[HttpHeaders.ContentLength], url)
-          assertEquals(0, head.body<ByteArray>().size, url)
+        val url = path.replace("{hash}", fixture.templateHash)
+        val get = client.fetch(url)
+        val bytes = get.body<ByteArray>()
+        assertEquals(HttpStatusCode.OK, get.status)
+        assertTrue(bytes.isNotEmpty())
+        val expectedType = when {
+          url.endsWith("/preview.json") -> "application/vnd.livery.preview+json"
+          url.endsWith("/thumbnail.png") -> "image/png"
+          url.endsWith("/catalog/manifest.json") -> "application/json"
+          else -> null
         }
+        if (expectedType != null) assertEquals(expectedType, get.headers[HttpHeaders.ContentType])
+        val head = client.fetch(url, HttpMethod.Head)
+        assertEquals(HttpStatusCode.OK, head.status)
+        assertEquals(get.headers[HttpHeaders.ContentType], head.headers[HttpHeaders.ContentType])
+        assertEquals(get.headers[HttpHeaders.ETag], head.headers[HttpHeaders.ETag])
+        assertEquals(bytes.size.toString(), head.headers[HttpHeaders.ContentLength])
+        assertEquals(0, head.body<ByteArray>().size)
       }
     }
 
@@ -135,13 +134,13 @@ val ComponentPublicationsTest by testSuite {
       }
     }
 
-    test("missing or damaged publication returns uncached unavailable responses including HEAD") {
-      testApplication {
-        val bundle = fixture.bundle()
-        mount()
-        Files.writeString(bundle.resolve("preview.json"), "changed without inventory")
-        for (method in listOf(HttpMethod.Get, HttpMethod.Head)) {
-          for (url in listOf("/p/quantity/r/one/", "/p/missing/r/one/", "/p/quantity/r/one/thumbnail.png")) {
+    for (method in listOf(HttpMethod.Get, HttpMethod.Head)) {
+      for (url in listOf("/p/quantity/r/one/", "/p/missing/r/one/", "/p/quantity/r/one/thumbnail.png")) {
+        test("${method.value} $url of a missing or damaged publication is not found and not cached") {
+          testApplication {
+            val bundle = fixture.bundle()
+            mount()
+            Files.writeString(bundle.resolve("preview.json"), "changed without inventory")
             val response = client.fetch(url, method)
             assertEquals(HttpStatusCode.NotFound, response.status)
             assertEquals("no-store", response.headers[HttpHeaders.CacheControl])

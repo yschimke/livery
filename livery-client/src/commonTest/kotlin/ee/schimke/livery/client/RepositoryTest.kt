@@ -247,44 +247,42 @@ val RepositoryTest by testSuite {
       assertTrue(reopened.manifest()!!.designs.filter { it.id != "tile-default" }.all { it.revoked })
     }
 
-    test("withdrawals for content absent from the active catalog still apply to the bundle") { execution -> execution.testScope.run {
-      for (design in listOf(false, true)) {
-        val original = Fx.manifest()
-        val active = if (design) original.copy(serial = 2,
-          designs = original.designs.filter { it.id != "tile-default" }.map { it.copy(install = ee.schimke.livery.protocol.InstallPolicy.Always) },
-          templates = original.templates.filter { it.designId != "tile-default" }) else replacement()
-        val host = Host(active)
-        val store = MemoryBlobStore()
-        val values = MemoryKeyValueStore()
-        val bundled = TemplateRepository.Bundled(original) { sha ->
-          listOf("default-v7", "default-v8", "default-launcher").map(Fx::blob).firstOrNull { FakeCrypto.sha(it) == sha }
-        }
-        fun open() = TemplateRepository(StaticSource("https://cdn.example/catalog/main"), host, FakeCrypto,
-          TrustPolicy.Signed(listOf(TrustedKey("k", key))), store, values, { now }, listOf(Fx.inApp), bundled)
-        val r = open()
-        assertEquals(RefreshResult.Updated(2), r.refresh())
-        val oldHash = FakeCrypto.sha(Fx.blob("default-v7"))
-        assertNotNull(r.bundledTemplate(oldHash, q))
-        host.manifest = active.copy(serial = 3,
-          designs = active.designs + if (design) listOf(original.design("tile-default")!!.copy(revoked = true)) else emptyList(),
-          templates = active.templates.map { it.copy(sha256 = FakeCrypto.sha(Fx.blob("missing"))) } +
-            if (!design) original.templates.filter { it.designId == "tile-default" }.map { it.copy(revoked = true) } else emptyList())
-        host.blobRequested = CompletableDeferred()
-        host.resumeBlobs = CompletableDeferred()
-        val before = r.revision.value
-        val refreshing = async { r.refresh(force = true) }
-        host.blobRequested!!.await()
-        assertEquals(before + 1, r.revision.value, "bundle-only withdrawal must replan slots before downloads finish")
-        assertNull(r.bundledTemplate(oldHash, q))
-        host.resumeBlobs!!.complete(Unit)
-        assertIs<RefreshResult.Failed>(refreshing.await())
-        assertNull(r.bundledTemplate(oldHash, q))
-        assertNull(open().bundledTemplate(oldHash, q), "bundle-only withdrawals survive restart")
-        if (design) {
-          now = original.expiresAtEpochMs + TemplateRepository.STALE_GRACE_MS + 1
-          assertFalse(open().automaticallySelectable("tile-default"))
-          now = 1_000
-        }
+    for (design in listOf(false, true)) test("a withdrawn ${if (design) "design" else "template"} absent from the active catalog still applies to the bundle") { execution -> execution.testScope.run {
+      val original = Fx.manifest()
+      val active = if (design) original.copy(serial = 2,
+        designs = original.designs.filter { it.id != "tile-default" }.map { it.copy(install = ee.schimke.livery.protocol.InstallPolicy.Always) },
+        templates = original.templates.filter { it.designId != "tile-default" }) else replacement()
+      val host = Host(active)
+      val store = MemoryBlobStore()
+      val values = MemoryKeyValueStore()
+      val bundled = TemplateRepository.Bundled(original) { sha ->
+        listOf("default-v7", "default-v8", "default-launcher").map(Fx::blob).firstOrNull { FakeCrypto.sha(it) == sha }
+      }
+      fun open() = TemplateRepository(StaticSource("https://cdn.example/catalog/main"), host, FakeCrypto,
+        TrustPolicy.Signed(listOf(TrustedKey("k", key))), store, values, { now }, listOf(Fx.inApp), bundled)
+      val r = open()
+      assertEquals(RefreshResult.Updated(2), r.refresh())
+      val oldHash = FakeCrypto.sha(Fx.blob("default-v7"))
+      assertNotNull(r.bundledTemplate(oldHash, q))
+      host.manifest = active.copy(serial = 3,
+        designs = active.designs + if (design) listOf(original.design("tile-default")!!.copy(revoked = true)) else emptyList(),
+        templates = active.templates.map { it.copy(sha256 = FakeCrypto.sha(Fx.blob("missing"))) } +
+          if (!design) original.templates.filter { it.designId == "tile-default" }.map { it.copy(revoked = true) } else emptyList())
+      host.blobRequested = CompletableDeferred()
+      host.resumeBlobs = CompletableDeferred()
+      val before = r.revision.value
+      val refreshing = async { r.refresh(force = true) }
+      host.blobRequested!!.await()
+      assertEquals(before + 1, r.revision.value, "bundle-only withdrawal must replan slots before downloads finish")
+      assertNull(r.bundledTemplate(oldHash, q))
+      host.resumeBlobs!!.complete(Unit)
+      assertIs<RefreshResult.Failed>(refreshing.await())
+      assertNull(r.bundledTemplate(oldHash, q))
+      assertNull(open().bundledTemplate(oldHash, q), "bundle-only withdrawals survive restart")
+      if (design) {
+        now = original.expiresAtEpochMs + TemplateRepository.STALE_GRACE_MS + 1
+        assertFalse(open().automaticallySelectable("tile-default"))
+        now = 1_000
       }
     } }
 

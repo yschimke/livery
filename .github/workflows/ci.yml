@@ -54,6 +54,11 @@ jobs:
           # pull request's runs reuse them, rebuilding and retesting only what the change touches.
           ./gradlew build :livery-publish:installDist :livery-mcp:installDist --max-workers=2 -Pkotlin.daemon.jvmargs=-Xmx4g --build-cache
           livery-publish/build/install/livery/bin/livery build livery-capture-cmp/build/samples/catalog build/sample-catalog
+      # Gradle stays green when it finds no tests, or only some of them: see the script's header.
+      - name: Every test suite ran
+        run: |
+          python3 scripts/test-assert-suites-ran.py
+          python3 scripts/assert-suites-ran.py --all-modules-except ""
       - name: Nothing generated lands in tracked files
         run: |
           git status --porcelain --untracked-files=all
