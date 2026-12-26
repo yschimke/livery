@@ -334,16 +334,15 @@ val ConformanceTest by testSuite(testConfig = TestConfig.testScope(isEnabled = f
     assertEquals(1L, repo.current()?.serial)
   }
 
-  test("theme selection") {
+  testSuite("theme selection") {
     val fixture = json.decodeFromString(ThemeFixture.serializer(), File(dir, "themes.json").readText())
     val repo = TemplateRepository(
       StaticSource("https://catalog.invalid/"), Fetcher { _, _ -> error("no network") }, FakeCrypto,
       TrustPolicy.AllowUnsigned, MemoryBlobStore(), MemoryKeyValueStore(), Clock { 1_000 }, listOf(Fx.inApp),
       TemplateRepository.Bundled(fixture.manifest) { null },
     )
-    for (c in fixture.cases) {
-      val got = repo.resolveTheme(c.mode, theme = c.theme, facts = c.facts)?.pack?.id
-      assertEquals(c.expect, got, c.name)
+    for (c in fixture.cases) test(c.name) {
+      assertEquals(c.expect, repo.resolveTheme(c.mode, theme = c.theme, facts = c.facts)?.pack?.id)
     }
   }
 

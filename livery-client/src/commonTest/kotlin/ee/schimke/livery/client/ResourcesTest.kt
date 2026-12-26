@@ -69,15 +69,18 @@ val ResourcesTest by testSuite {
 }
 
 val RemoteHostTest by testSuite {
-  test("the allowlist checks the real host") {
-    val allow = setOf("trusted.example")
+  val allow = setOf("trusted.example")
+
+  for (url in
     listOf(
       "https://trusted.example:443@attacker.example/image.png",
       "https://trusted.example@attacker.example/image.png",
       "https://attacker.example\\@trusted.example/image.png",
       "https://attacker.example#@trusted.example/image.png",
       "https://trusted.example.attacker.example/image.png",
-    ).forEach { assertNull(ImageResolver.remoteUrl(null, allow, it, 10, 10), it) }
+    )) test("the allowlist refuses $url") { assertNull(ImageResolver.remoteUrl(null, allow, url, 10, 10)) }
+
+  test("the allowlist checks the real host") {
     assertEquals("https://TRUSTED.example:443/a.png", ImageResolver.remoteUrl(null, allow, "https://TRUSTED.example:443/a.png", 10, 10))
     assertEquals("[::1]", ImageResolver.remoteHost("https://[::1]:8443/a"))
   }

@@ -9,6 +9,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
@@ -24,13 +25,12 @@ val PublicationStoreTest by testSuite {
       val store = PublicationStore(fixture.root)
     }
   } closeWith { fixture.close() } asContextForEach {
-    test("installer and store share publication identity metadata and UTF-8 boundaries") {
+    // The cases that the installer's tests read too: identity, metadata and UTF-8 boundaries.
+    testSuite("installer and store agree") {
       val file = Path.of(checkNotNull(System.getProperty("livery.publication.cases")))
       val cases = Json.parseToJsonElement(Files.readString(file)).jsonObject
-      assertEquals(1, cases.getValue("formatVersion").jsonPrimitive.int)
-      for (element in cases.getValue("cases").jsonArray) {
-        val row = element.jsonObject
-        val name = row.getValue("name").jsonPrimitive.content
+      test("on the format of the cases") { assertEquals(1, cases.getValue("formatVersion").jsonPrimitive.int) }
+      for (row in cases.getValue("cases").jsonArray.map { it.jsonObject }) test(row.getValue("name").jsonPrimitive.content) {
         val field = row.getValue("field").jsonPrimitive.content
         val value = row.getValue("text").jsonPrimitive.content.repeat(row["repeat"]?.jsonPrimitive?.int ?: 1)
         val id = if (field == "publicationId") value else "quantity"
@@ -48,12 +48,12 @@ val PublicationStoreTest by testSuite {
         if (field == "descriptorBytes") {
           val size = row.getValue("bytes").jsonPrimitive.int
           bytes += " ".repeat(size - bytes.toByteArray(Charsets.UTF_8).size)
-          assertEquals(size, bytes.toByteArray(Charsets.UTF_8).size, name)
-          assertTrue(bytes.length < size, "fixture must exercise multibyte UTF-8: $name")
+          assertEquals(size, bytes.toByteArray(Charsets.UTF_8).size)
+          assertTrue(bytes.length < size, "fixture must exercise multibyte UTF-8")
         }
         Files.writeString(path.resolve("preview.json"), bytes)
         fixture.seal(path)
-        assertEquals(row.getValue("accepted").jsonPrimitive.boolean, store.read(id, revision) is PublicationResult.Ready, name)
+        assertEquals(row.getValue("accepted").jsonPrimitive.boolean, store.read(id, revision) is PublicationResult.Ready)
       }
     }
 
@@ -122,30 +122,26 @@ val PublicationStoreTest by testSuite {
       assertEquals(PublicationResult.Unavailable, PublicationStore(alias).read("quantity", "one"))
     }
 
-    test("inventory cannot authorize scripts traversal or its own operator marker") {
+    // Scripts, traversal and the operator's own marker.
+    for (name in listOf("../private.json", "catalog/action.js", "publication-files.json", "catalog/%2e%2e/private.json")) test("inventory cannot authorize $name") {
       val path = fixture.bundle()
       val inventoryFile = path.resolve("publication-files.json")
       val original = Json.parseToJsonElement(Files.readString(inventoryFile)).jsonObject
-      for (name in listOf("../private.json", "catalog/action.js", "publication-files.json", "catalog/%2e%2e/private.json")) {
-        Files.writeString(inventoryFile, JsonObject(original + (name to JsonPrimitive("a".repeat(64)))).toString())
-        assertEquals(PublicationResult.Unavailable, store.read("quantity", "one"), name)
-      }
+      Files.writeString(inventoryFile, JsonObject(original + (name to JsonPrimitive("a".repeat(64)))).toString())
+      assertEquals(PublicationResult.Unavailable, store.read("quantity", "one"))
     }
 
-    test("descriptor must refer to its own identity relative URLs and inventoried template pin") {
+    for ((field, value) in listOf<Pair<String, (JsonObject) -> JsonElement>>(
+      "publicationId" to { JsonPrimitive("other") },
+      "revision" to { JsonPrimitive("other") },
+      "canonicalUrl" to { JsonPrimitive("https://other.example/") },
+      "catalog" to { JsonObject(mapOf("manifestUrl" to JsonPrimitive("../catalog/manifest.json"))) },
+      "template" to { JsonObject(it.getValue("template").jsonObject + ("sha256" to JsonPrimitive("b".repeat(64)))) },
+    )) test("a descriptor with another publication's $field is refused") {
       val path = fixture.bundle()
       val original = fixture.descriptor(path)
-      val rejected = listOf(
-        JsonObject(original + ("publicationId" to JsonPrimitive("other"))),
-        JsonObject(original + ("revision" to JsonPrimitive("other"))),
-        JsonObject(original + ("canonicalUrl" to JsonPrimitive("https://other.example/"))),
-        JsonObject(original + ("catalog" to JsonObject(mapOf("manifestUrl" to JsonPrimitive("../catalog/manifest.json"))))),
-        JsonObject(original + ("template" to JsonObject(original.getValue("template").jsonObject + ("sha256" to JsonPrimitive("b".repeat(64)))))),
-      )
-      for (descriptor in rejected) {
-        fixture.writeDescriptor(path, descriptor)
-        assertEquals(PublicationResult.Unavailable, store.read("quantity", "one"))
-      }
+      fixture.writeDescriptor(path, JsonObject(original + (field to value(original))))
+      assertEquals(PublicationResult.Unavailable, store.read("quantity", "one"))
     }
 
     test("catalog JSON retains its one MiB budget independently of the descriptor limit") {

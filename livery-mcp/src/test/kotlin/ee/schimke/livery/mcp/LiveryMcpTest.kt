@@ -204,11 +204,9 @@ val LiveryMcpTest by testSuite {
       }
     }
 
-    test("bad arguments are tool errors not a crash") {
+    for (bad in listOf("width_dp" to 0, "height_dp" to 4097, "density" to 5)) test("a ${bad.first} of ${bad.second} is a tool error not a crash") {
       runBlocking<Unit> {
-        for (bad in listOf("width_dp" to 0, "height_dp" to 4097, "density" to 5)) {
-          assertTrue(call("render_preview", "design" to "tile-default", "template" to "in-app", bad).isError(), "$bad")
-        }
+        assertTrue(call("render_preview", "design" to "tile-default", "template" to "in-app", bad).isError())
       }
     }
 
