@@ -156,22 +156,23 @@ class Smoke:
         show = f"am broadcast -a com.google.android.wearable.app.DEBUG_SYSUI --es operation show-tile --ei index {index.group(1)}"
         shown = ""
 
-        def look():
+        def front():
+            # The broadcast says it worked even when something else, such as a first boot's charging
+            # screen, is on top: go home and ask again.
             nonlocal shown
+            d.shell("input keyevent KEYCODE_WAKEUP; input keyevent KEYCODE_HOME")
+            time.sleep(0 if WAIT == 0 else 1)
+            shown = d.shell(show)
+
+        def look():
             for _ in range(8):
                 if avatars(d.screen()) > 200:
                     return True
                 time.sleep(0 if WAIT == 0 else 1)
-            # The broadcast says it worked even when something else, such as a first boot's charging
-            # screen, is on top: go home and ask again.
-            d.shell("input keyevent KEYCODE_WAKEUP; input keyevent KEYCODE_HOME")
-            time.sleep(0 if WAIT == 0 else 1)
-            shown = d.shell(show)
+            front()
             return False
 
-        d.shell("input keyevent KEYCODE_WAKEUP; input keyevent KEYCODE_HOME")
-        time.sleep(0 if WAIT == 0 else 1)
-        shown = d.shell(show)
+        front()
         seen, took = until(90, look, pause=0)
         self.keep("first-content")
         if not self.step("first-content", seen, f"the rows are drawn after {took} s" if seen else f"nothing of the template in {took} s: {shown[-200:]}"):
@@ -184,7 +185,13 @@ class Smoke:
             text, tree = nodes(d)
             (self.out / "accessibility.xml").write_text(text)
             said = " ".join(f"{n.get('text')} {n.get('content-desc')}" for n in tree)
-            return all(w in said for w in WORDS)
+            if all(w in said for w in WORDS):
+                return True
+            # The charging screen can also slide over a widget that was already drawn.
+            if avatars(d.screen()) <= 200:
+                front()
+                until(10, lambda: avatars(d.screen()) > 200)
+            return False
 
         read_out, _ = until(20, read, pause=2)
         self.step("accessibility", read_out, f"{' and '.join(WORDS)} are read out" if read_out else f"not all of {WORDS} in {len(tree)} nodes")
