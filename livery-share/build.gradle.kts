@@ -52,7 +52,7 @@ kotlin {
     getByName("androidHostTest").dependencies {
       implementation(kotlin("test-junit5"))
       implementation(libs.robolectric.tests)
-      implementation(libs.robolectric.junit.platform)
+      implementation(libs.testballoon.integration.robolectric)
     }
   }
 }
@@ -73,5 +73,7 @@ val prepareRobolectricSdk by tasks.registering(Sync::class) {
 tasks.withType<Test>().matching { it.name.contains("Android") }.configureEach {
   dependsOn(prepareRobolectricSdk)
   systemProperty("robolectric.offline", "true")
+  // For every suite: TestBalloon has no graphics mode of its own.
+  systemProperty("robolectric.graphicsMode", "NATIVE")
   systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric-sdk").get().asFile.absolutePath)
 }

@@ -1,5 +1,6 @@
 plugins {
   alias(libs.plugins.android.library)
+  alias(libs.plugins.testballoon)
 }
 
 // Launcher AppWidgets: Livery templates instantiated per widget size and handed to the launcher as
@@ -27,7 +28,7 @@ dependencies {
   implementation(libs.kotlinx.coroutines.android)
   testImplementation(kotlin("test-junit5"))
   testImplementation(libs.robolectric.tests)
-  testImplementation(libs.robolectric.junit.platform)
+  testImplementation(libs.testballoon.integration.robolectric)
 }
 
 // Resolve the pre-draw-instructions launcher SDK with Gradle, as in livery-capture.
@@ -43,5 +44,7 @@ val prepareRobolectricSdk by tasks.registering(Sync::class) {
 tasks.withType<Test>().configureEach {
   dependsOn(prepareRobolectricSdk)
   systemProperty("robolectric.offline", "true")
+  // For every suite: TestBalloon has no graphics mode of its own.
+  systemProperty("robolectric.graphicsMode", "NATIVE")
   systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric-sdk").get().asFile.absolutePath)
 }

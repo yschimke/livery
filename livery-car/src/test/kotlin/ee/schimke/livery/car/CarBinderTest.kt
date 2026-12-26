@@ -1,8 +1,12 @@
 package ee.schimke.livery.car
 
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
+import de.infix.testBalloon.integration.robolectric.RobolectricTestSuiteContent
+import de.infix.testBalloon.integration.robolectric.robolectric
+import de.infix.testBalloon.integration.robolectric.robolectricTestSuite
 import ee.schimke.livery.protocol.Contract
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
@@ -10,9 +14,6 @@ import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.annotation.Config
-import org.robolectric.junit.jupiter.RobolectricExtension
 
 @OptIn(ExperimentalLiveryCar::class)
 internal object CarSamples {
@@ -28,10 +29,13 @@ internal object CarSamples {
 }
 
 @OptIn(ExperimentalLiveryCar::class)
-@ExtendWith(RobolectricExtension::class)
-@Config(sdk = [35])
-class CarBinderTest {
-  @Test fun oneDatasetInTwoLayouts() {
+val CarBinderTest by testSuite {
+  robolectricTestSuite<CarBinderTestContent>("API 35", testConfig = TestConfig.robolectric { sdk = 35 })
+}
+
+@OptIn(ExperimentalLiveryCar::class)
+internal class CarBinderTestContent : RobolectricTestSuiteContent({
+  test("one dataset in two layouts") {
     val list = CarSamples.content(CarSamples.list)
     assertEquals("Home", list.title)
     assertEquals(listOf("Garage door", "Gate", "Porch light", "Kitchen", "Heating"), list.sections.single().items.map { it.title })
@@ -42,7 +46,7 @@ class CarBinderTest {
     assertEquals(listOf(CarSection.Style.Grid to 2, CarSection.Style.List to 3), arriving.sections.map { it.style to it.items.size })
   }
 
-  @Test fun anItemCanReadItsIndexAndTheAppsContext() {
+  test("an item can read its index and the apps context") {
     val section = CarSection(each = "value.controls", item = CarSection.Item("string(index + 1) + '. ' + item.name", text = "context.place"))
     val layout = CarSamples.list.copy(sections = listOf(section))
     val result = CarBinder.bind(listOf(layout), CarSamples.contract, CarSamples.data, JsonObject(mapOf("place" to JsonPrimitive("Nearby"))))
@@ -50,7 +54,7 @@ class CarBinderTest {
     assertEquals(CarContent.Item("2. Gate", "Nearby", null, null), second)
   }
 
-  @Test fun aBadLayoutFallsBackToTheNextOne() {
+  run {
     fun item(edit: CarSection.Item.() -> CarSection.Item) =
       CarSamples.list.copy(id = "new", sections = CarSamples.list.sections.map { it.copy(item = it.item.edit()) })
     val bad = mapOf(
@@ -63,7 +67,7 @@ class CarBinderTest {
       "sections[0].item.title: no value" to item { copy(title = "''") },
       "title:" to CarSamples.list.copy(id = "new", title = "value."),
     )
-    for ((why, layout) in bad) {
+    for ((why, layout) in bad) test("a layout with '$why' falls back to the next one") {
       val result = assertIs<CarResult.Ok>(CarBinder.bind(listOf(layout, CarSamples.list), CarSamples.contract, CarSamples.data), why)
       assertEquals("controls-list", result.content.layoutId)
       assertTrue(why in result.problems.single(), "$why: ${result.problems}")
@@ -71,12 +75,12 @@ class CarBinderTest {
     }
   }
 
-  @Test fun dataThatBreaksTheContractIsRefused() {
+  test("data that breaks the contract is refused") {
     val data = JsonObject(CarSamples.data - "title")
     assertIs<CarResult.Failed>(CarBinder.bind(listOf(CarSamples.list), CarSamples.contract, data))
   }
 
-  @Test fun aLayoutWithAFieldThisVersionLacksIsNotRead() {
+  test("a layout with a field this version lacks is not read") {
     assertFailsWith<IllegalArgumentException> { CarLayout.parse("""{"id":"x","contract":"a/b@1","title":"'x'","sections":[],"map":true}""") }
   }
-}
+})
