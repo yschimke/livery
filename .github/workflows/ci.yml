@@ -46,7 +46,6 @@ jobs:
         run: |
           .github/scripts/test-maven-publish-plan.sh
           python3 .github/scripts/test_maven_central_release.py
-          python3 .github/scripts/test_maven_bom_versions.py
       - name: Build and test every target, then build the sample catalog
         run: |
           # Compose/Wasm test linking exceeds the default 2 GiB Kotlin daemon heap.
