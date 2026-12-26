@@ -10,6 +10,14 @@ on:
 permissions:
   contents: read
 
+# The modules that are apps, or run on one. They have no unit tests, and their dexing, R8 and lint were
+# 40% of the task time of a `Build and test` with nothing from the cache. `apps` builds them and
+# `build` everything else, so a module missing from this list is still built and tested.
+env:
+  APP_MODULES: >-
+    livery-wear-smoke livery-baselineprofile-host livery-baselineprofile livery-benchmark
+    samples-a2ui-desktop samples-a2ui-android samples-car
+
 # A pull request cancels its own superseded runs; a push to `main` never cancels anything (each
 # push run is a group of one), so every commit on `main` gets a completed run.
 concurrency:
@@ -47,7 +55,7 @@ jobs:
           .github/scripts/test-maven-publish-plan.sh
           python3 .github/scripts/test_maven_central_release.py
           python3 .github/scripts/test_maven_upload_report.py
-      - name: Build and test every target, then build the sample catalog
+      - name: Build and test every library target, then build the sample catalog
         run: |
           # Compose/Wasm test linking exceeds the default 2 GiB Kotlin daemon heap.
           # Keep parallel work bounded while giving that compiler a dedicated 4 GiB heap.
@@ -55,7 +63,8 @@ jobs:
           # livery-capture-cmp/build/samples (:livery-capture-cmp:sampleCatalogs): their .rc are build output.
           # --build-cache: main's runs save task outputs (setup-gradle writes its cache only there) and a
           # pull request's runs reuse them, rebuilding and retesting only what the change touches.
-          ./gradlew build :livery-publish:installDist :livery-mcp:installDist --max-workers=2 -Pkotlin.daemon.jvmargs=-Xmx4g --build-cache
+          # The app modules are the `apps` job's.
+          ./gradlew build $(printf -- '-x :%s:build ' $APP_MODULES) :livery-publish:installDist :livery-mcp:installDist --max-workers=2 -Pkotlin.daemon.jvmargs=-Xmx4g --build-cache
           livery-publish/build/install/livery/bin/livery build livery-capture-cmp/build/samples/catalog build/sample-catalog
       # Gradle stays green when it finds no tests, or only some of them: see the script's header.
       - name: Every test suite ran
@@ -120,6 +129,35 @@ jobs:
         with:
           name: test-reports
           path: '**/build/reports/tests/'
+
+  # The apps (see APP_MODULES), beside `build` rather than in it.
+  apps:
+    name: Sample and benchmark apps
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            17
+      - uses: yschimke/renovate-config/.github/actions/gradle-central-mirror@main # zizmor: ignore[unpinned-uses]
+        with:
+          coo-maven-url: ${{ vars.COO_MAVEN_URL }}
+          coo-maven-user: ${{ vars.COO_MAVEN_USER }}
+          coo-maven-token: ${{ secrets.COO_MAVEN_TOKEN }}
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      # compileSdk 37.1 (Compose Multiplatform 1.13, OkHttp 5); the runner image may not carry it yet.
+      - name: Android SDK platform
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" > /dev/null
+      - name: Build every app
+        run: >-
+          ./gradlew $(printf ':%s:build ' $APP_MODULES)
+          --max-workers=2 -Pkotlin.daemon.jvmargs=-Xmx4g --build-cache
 
   # Which parts of the repository a change touches. macOS runners are scarce on the shared pool, so
   # the Swift job runs (and gates merging) only for changes that can affect it.
@@ -328,7 +366,7 @@ jobs:
   # The one check the `Protect Main` ruleset requires (yschimke/renovate-config `repo-policy/`).
   # Add a job to `needs` instead of to the ruleset, so adding or renaming a job never wedges PRs.
   gradle:
-    needs: [changes, build, swift, catalog-review, catalog-review-base, catalog-publish, web, repo-policy]
+    needs: [changes, build, apps, swift, catalog-review, catalog-review-base, catalog-publish, web, repo-policy]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
@@ -338,6 +376,7 @@ jobs:
         env:
           CHANGES: ${{ needs.changes.result }}
           BUILD: ${{ needs.build.result }}
+          APPS: ${{ needs.apps.result }}
           SWIFT: ${{ needs.swift.result }}
           SWIFT_NEEDED: ${{ needs.changes.outputs.swift }}
           REVIEW: ${{ needs.catalog-review.result }}
@@ -349,6 +388,7 @@ jobs:
           ok=true
           [ "$CHANGES" = success ] || ok=false
           [ "$BUILD" = success ] || ok=false
+          [ "$APPS" = success ] || ok=false
           [ "$REVIEW" = success ] || ok=false
           [ "$REVIEW_BASE" = success ] || ok=false
           [ "$PUBLISH" = success ] || ok=false
@@ -356,5 +396,5 @@ jobs:
           [ "$REPO_POLICY" = success ] || ok=false
           if [ "$SWIFT_NEEDED" = true ]; then [ "$SWIFT" = success ] || ok=false
           else [ "$SWIFT" = success ] || [ "$SWIFT" = skipped ] || ok=false; fi
-          echo "changes=$CHANGES build=$BUILD swift=$SWIFT (needed: $SWIFT_NEEDED) review=$REVIEW publish=$PUBLISH web=$WEB repo-policy=$REPO_POLICY"
+          echo "changes=$CHANGES build=$BUILD apps=$APPS swift=$SWIFT (needed: $SWIFT_NEEDED) review=$REVIEW publish=$PUBLISH web=$WEB repo-policy=$REPO_POLICY"
           $ok || { echo "::error::A gated job did not succeed"; exit 1; }
