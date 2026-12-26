@@ -54,7 +54,7 @@ internal class CarBinderTestContent : RobolectricTestSuiteContent({
     assertEquals(CarContent.Item("2. Gate", "Nearby", null, null), second)
   }
 
-  test("a bad layout falls back to the next one") {
+  run {
     fun item(edit: CarSection.Item.() -> CarSection.Item) =
       CarSamples.list.copy(id = "new", sections = CarSamples.list.sections.map { it.copy(item = it.item.edit()) })
     val bad = mapOf(
@@ -67,7 +67,7 @@ internal class CarBinderTestContent : RobolectricTestSuiteContent({
       "sections[0].item.title: no value" to item { copy(title = "''") },
       "title:" to CarSamples.list.copy(id = "new", title = "value."),
     )
-    for ((why, layout) in bad) {
+    for ((why, layout) in bad) test("a layout with '$why' falls back to the next one") {
       val result = assertIs<CarResult.Ok>(CarBinder.bind(listOf(layout, CarSamples.list), CarSamples.contract, CarSamples.data), why)
       assertEquals("controls-list", result.content.layoutId)
       assertTrue(why in result.problems.single(), "$why: ${result.problems}")

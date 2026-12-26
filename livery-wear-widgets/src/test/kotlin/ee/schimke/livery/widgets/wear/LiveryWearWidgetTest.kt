@@ -99,14 +99,13 @@ val LiveryWearWidgetTest by testSuite {
 @OptIn(ExperimentalRemotePlayerApi::class)
 internal class LiveryWearWidgetTestContent : RobolectricTestSuiteContent({
   testFixture { SampleRows() } asContextForEach {
-    test("an ordinary container is planned and captured at the size it reports") {
-      for (params in listOf(pixel, galaxy)) {
-        val widget = Rows()
-        val drawn = document(capture(widget, params))
-        assertEquals(params.widthDp to params.heightDp, widget.slots.single().frame.let { it.widthDp to it.heightDp })
-        assertEquals((params.widthDp * 2).toInt() to (params.heightDp * 2).toInt(), drawn.size())
-        assertEquals(LiveryWearWidget.frameOf(params), LiveryWearWidget.canvasOf(params))
-      }
+    for (name in listOf("pixel", "galaxy")) test("the $name container is planned and captured at the size it reports") {
+      val params = container(name)
+      val widget = Rows()
+      val drawn = document(capture(widget, params))
+      assertEquals(params.widthDp to params.heightDp, widget.slots.single().frame.let { it.widthDp to it.heightDp })
+      assertEquals((params.widthDp * 2).toInt() to (params.heightDp * 2).toInt(), drawn.size())
+      assertEquals(LiveryWearWidget.frameOf(params), LiveryWearWidget.canvasOf(params))
     }
 
     /** What it plans, lays out and writes in the header is the whole tile the host paints, widened once. */
@@ -128,14 +127,13 @@ internal class LiveryWearWidgetTestContent : RobolectricTestSuiteContent({
     }
 
     /** The rows each container has room for, `WearRows` counting 30 dp a row, 2 dp between them and the padding. */
-    test("every text is there on the first draw") {
+    for ((name, room) in mapOf("pixel" to 2, "galaxy" to 3, "tile" to 3)) test("every text with room is there on the first draw on $name") {
       val rows = listOf("First", "Second", "Third")
-      for ((name, params, room) in listOf(Triple("pixel", pixel, 2), Triple("galaxy", galaxy, 3), Triple("tile", tile, 3))) {
-        val all = Played(capture(Rows(), params)).keep(name)
-        fun ink(text: String) = all.differs(Played(capture(Rows(data = without(text)), params)))
-        for (text in rows.take(room) + "Hall 1") assertTrue(ink(text) > 20, "$name: \"$text\" isn't on the first draw")
-        for (text in rows.drop(room)) assertEquals(0, ink(text), "$name has no room for \"$text\"")
-      }
+      val params = container(name)
+      val all = Played(capture(Rows(), params)).keep(name)
+      fun ink(text: String) = all.differs(Played(capture(Rows(data = without(text)), params)))
+      for (text in rows.take(room) + "Hall 1") assertTrue(ink(text) > 20, "\"$text\" isn't on the first draw")
+      for (text in rows.drop(room)) assertEquals(0, ink(text), "there is no room for \"$text\"")
     }
 
     test("every tap has its intent") {
@@ -144,17 +142,17 @@ internal class LiveryWearWidgetTestContent : RobolectricTestSuiteContent({
       assertEquals(setOf("0"), intents?.keySet())
     }
 
-    /** A renderer too old for the template asks to be updated, in operations it has; a newer one draws the template. */
-    test("a template the renderer is too old for asks to update it") {
-      val template = runBlocking { faded.captureRawContent(context, galaxy.renderedBy(newest), false) }.rcDocument.toByteString()
-      val small = params(ContainerInfo.CONTAINER_TYPE_SMALL, 200f, 60f, 8f, 8f, 26f)
-      for ((name, params) in listOf("pixel" to pixel, "galaxy" to galaxy, "tile" to tile, "small" to small)) {
-        val prompt = capture(Rows(template), params)
-        assertTrue(asksToUpdate in textOf(prompt), name)
-        val listed = RendererVersion.SAFE_FALLBACK_SUPPORTED_OPERATIONS
-        assertEquals(emptyList(), document(prompt).operations.map { it.opcode }.filter { it !in listed }, name)
-        Played(prompt).keep("update-$name")
-      }
+    /** A renderer too old for the template asks to be updated, in operations it has. */
+    for (name in listOf("pixel", "galaxy", "tile", "small")) test("a template the renderer is too old for asks to update it on $name") {
+      val prompt = capture(Rows(fadedTemplate()), container(name))
+      assertTrue(asksToUpdate in textOf(prompt))
+      val listed = RendererVersion.SAFE_FALLBACK_SUPPORTED_OPERATIONS
+      assertEquals(emptyList(), document(prompt).operations.map { it.opcode }.filter { it !in listed })
+      Played(prompt).keep("update-$name")
+    }
+
+    test("a renderer new enough for the template draws it") {
+      val template = fadedTemplate()
       val drawn = capture(Rows(template), galaxy.renderedBy(newest))
       assertTrue("Faded" in textOf(drawn) && asksToUpdate !in textOf(drawn))
       assertTrue(document(drawn).operations.any { it.opcode == RcOpcodes.MODIFIER_GRAPHICS_LAYER })
@@ -248,6 +246,10 @@ private class SampleRows {
 
   /** As API 37's compatibility tile reports it on a 240 dp round watch. */
   val tile = params(ContainerInfo.CONTAINER_TYPE_TILE_COMPAT, 165.6f, 114.2272f, 8f, 8f, 26f)
+  val small = params(ContainerInfo.CONTAINER_TYPE_SMALL, 200f, 60f, 8f, 8f, 26f)
+
+  /** By name, for a test made for several of them. */
+  fun container(name: String) = mapOf("pixel" to pixel, "galaxy" to galaxy, "tile" to tile, "small" to small).getValue(name)
 
   fun document(raw: WearWidgetRawContent): RcDocument = RcDocumentCodec.decode(raw.rcDocument, RcWireLimits())
   fun RcDocument.size() = header.width to header.height
@@ -343,6 +345,9 @@ private class SampleRows {
   val faded = WearWidgetDocument(WearWidgetBrush.Companion) { RemoteText("Faded".rs, modifier = RemoteModifier.alpha(0.5f.rf), color = Color.White.rc) }
 
   val newest = RendererVersion.MAX_RENDERER_VERSION
+
+  /** A template holding an operation an old renderer lacks. */
+  fun fadedTemplate() = runBlocking { faded.captureRawContent(context, galaxy.renderedBy(newest), false) }.rcDocument.toByteString()
   fun textOf(raw: WearWidgetRawContent) = String(raw.rcDocument, Charsets.ISO_8859_1)
   val asksToUpdate = "ProtoLayout Renderer"
 

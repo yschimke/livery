@@ -159,7 +159,9 @@ val captureSamples by tasks.registering(Test::class) {
   val unitTest = tasks.named<Test>("testDebugUnitTest")
   testClassesDirs = files(unitTest.map { it.testClassesDirs })
   classpath = files(unitTest.map { it.classpath })
-  filter { includeTestsMatching("ee.schimke.livery.capture.SampleDesignsTest") }
+  // A suite's tests are below it, so its name needs the wildcard. A filter that matches none of them
+  // still passes, hence the check at the end.
+  filter { includeTestsMatching("ee.schimke.livery.capture.SampleDesignsTest*") }
   // The contracts the captures check against, read from the source tree.
   inputs.dir(samplesSource.dir("catalog/contracts")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("catalogContracts")
   inputs.dir(samplesSource.dir("two-way/contracts")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("twoWayContracts")
@@ -168,6 +170,7 @@ val captureSamples by tasks.registering(Test::class) {
   systemProperty("livery.capture.out", out.absolutePath)
   // DesignFolder.write removes what it no longer captures, but only in a design it still captures.
   doFirst { out.deleteRecursively() }
+  doLast { check(!out.list().isNullOrEmpty()) { "SampleDesignsTest captured nothing into $out" } }
 }
 
 val androidxSampleCapturesElements by configurations.creating {

@@ -58,6 +58,7 @@ import ee.schimke.livery.client.BindResult
 import ee.schimke.livery.client.ContractBinder
 import ee.schimke.livery.instantiate.InstantiateResult
 import ee.schimke.livery.instantiate.TemplateInstantiator
+import ee.schimke.livery.protocol.Contract
 import ee.schimke.livery.protocol.SizeRange
 import ee.schimke.livery.protocol.Surfaces
 import ee.schimke.livery.protocol.Target
@@ -122,18 +123,16 @@ internal class CapturedWidgetTestContent : RobolectricTestSuiteContent({
       }
     }
 
-    test("it draws what the androidx capture draws") {
-      val report = StringBuilder()
-      for (example in contract.examples.keys) for (density in listOf(1f, 2f)) {
+    test("the contract has examples") { assertTrue(StatusTile.contract.examples.isNotEmpty()) }
+
+    for (example in StatusTile.contract.examples.keys) for (density in listOf(1f, 2f)) {
+      test("example '$example' at ${density}x draws what the androidx capture draws") {
         val cmp = played(cmpTile(), example, density)
         val androidx = played(androidxTile(), example, density)
         val text = androidx.count { it == 0xFFFFFFFF.toInt() }
-        assertTrue(text > 20, "$example @${density}x: the AndroidX capture drew its white text ($text pixels)")
-        val differing = cmp.indices.count { cmp[it] != androidx[it] }
-        report.appendLine("$example @${density}x: $differing of ${cmp.size} pixels differ ($text white text pixels)")
-        assertEquals(0, differing, "$example @${density}x: the two captures draw differently on the platform player\n$report")
+        assertTrue(text > 20, "the AndroidX capture drew its white text ($text pixels)")
+        assertEquals(0, cmp.indices.count { cmp[it] != androidx[it] }, "of ${cmp.size} pixels draw differently on the platform player")
       }
-      print(report)
     }
 
     /**
@@ -161,7 +160,7 @@ internal class CapturedWidgetTestContent : RobolectricTestSuiteContent({
      * in the first canvas that paints, and later canvases read it. A launcher's player has to draw
      * the second canvas too, as it is handed over and after `rc-widget-launcher`'s recovery.
      */
-    test("a second canvas plays on the platform player") {
+    for (recover in listOf(true, false)) test("a second canvas plays on the platform player with recover=$recover") {
       runBlocking {
         val template = runBlocking {
           LiveryCapture.capture(launcher, 200, 100) {
@@ -176,21 +175,25 @@ internal class CapturedWidgetTestContent : RobolectricTestSuiteContent({
         }
         val bindings = assertIs<BindResult.Ok>(ContractBinder.bind(contract, contract.examples.getValue("on"))).bindings
         val document = assertIs<InstantiateResult.Ok>(TemplateInstantiator { _, _, _ -> null }.instantiate(template.bytes, bindings, 400, 200, numericActions = true)).bytes
-        for (recover in listOf(true, false)) {
-          val outcome = assertIs<PlatformWidgetPlayer.Outcome.Played>(PlatformWidgetPlayer.play(activity, document.toByteArray(), 400, 200, recover = recover), "recover=$recover plays")
-          val pixels = IntArray(400 * 200).also { outcome.image.getPixels(it, 0, 400, 0, 0, 400, 200) }
-          val red = pixels.count { it == 0xFFFF0000.toInt() }
-          val green = pixels.count { it == 0xFF00FF00.toInt() }
-          assertTrue(red > 4000 && green > 4000, "recover=$recover: both canvases draw (red $red, green $green)")
-        }
+        val outcome = assertIs<PlatformWidgetPlayer.Outcome.Played>(PlatformWidgetPlayer.play(activity, document.toByteArray(), 400, 200, recover = recover))
+        val pixels = IntArray(400 * 200).also { outcome.image.getPixels(it, 0, 400, 0, 0, 400, 200) }
+        val red = pixels.count { it == 0xFFFF0000.toInt() }
+        val green = pixels.count { it == 0xFF00FF00.toInt() }
+        assertTrue(red > 4000 && green > 4000, "both canvases draw (red $red, green $green)")
 
       }
     }
   }
 })
 
-private val samples = File("../samples/catalog")
-private val contract by lazy { CatalogContracts.contract(samples, "live/status-tile@1") }
+/** In an object, as the suite reads it while its tests are registered. */
+private object StatusTile {
+  val samples: File = File("../samples/catalog")
+  val contract: Contract = CatalogContracts.contract(samples, "live/status-tile@1")
+}
+
+private val samples: File get() = StatusTile.samples
+private val contract: Contract get() = StatusTile.contract
 private val launcher by lazy { Target(Surfaces.LAUNCHER_WIDGET, 7, listOf("widgets"), size = SizeRange(minWidthDp = 200, minHeightDp = 100)) }
 
 private fun cmpTile(): CapturedTemplate = runBlocking {
