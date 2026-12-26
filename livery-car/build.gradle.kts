@@ -1,6 +1,7 @@
 plugins {
   alias(libs.plugins.android.library)
   alias(libs.plugins.kotlin.serialization)
+  alias(libs.plugins.testballoon)
 }
 
 // Experimental, and not published: car screens (Android Auto, Android Automotive OS) from a layout an
@@ -31,7 +32,7 @@ dependencies {
   implementation(libs.kotlinx.serialization.json)
   testImplementation(kotlin("test-junit5"))
   testImplementation(libs.robolectric.tests)
-  testImplementation(libs.robolectric.junit.platform)
+  testImplementation(libs.testballoon.integration.robolectric)
   testImplementation(libs.androidx.car.app.testing)
 }
 
@@ -48,5 +49,7 @@ val prepareRobolectricSdk by tasks.registering(Sync::class) {
 tasks.withType<Test>().configureEach {
   dependsOn(prepareRobolectricSdk)
   systemProperty("robolectric.offline", "true")
+  // For every suite: TestBalloon has no graphics mode of its own.
+  systemProperty("robolectric.graphicsMode", "NATIVE")
   systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric-sdk").get().asFile.absolutePath)
 }

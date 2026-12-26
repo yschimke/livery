@@ -4,6 +4,7 @@ import com.android.build.api.variant.LibraryAndroidComponentsExtension
 plugins {
   alias(libs.plugins.android.library)
   alias(libs.plugins.compose.compiler)
+  alias(libs.plugins.testballoon)
 }
 
 // Authoring templates in Compose with AndroidX's own remote-creation-compose: named values typed by
@@ -122,7 +123,7 @@ dependencies {
   testImplementation(project(":livery-instantiate"))
   testImplementation(kotlin("test-junit5"))
   testImplementation(libs.robolectric.tests)
-  testImplementation(libs.robolectric.junit.platform)
+  testImplementation(libs.testballoon.integration.robolectric)
   testImplementation(libs.kotlinx.coroutines.core)
 }
 
@@ -142,6 +143,8 @@ val prepareRobolectricSdk by tasks.registering(Sync::class) {
 tasks.withType<Test>().configureEach {
   dependsOn(prepareRobolectricSdk)
   systemProperty("robolectric.offline", "true")
+  // For every suite: TestBalloon has no graphics mode of its own.
+  systemProperty("robolectric.graphicsMode", "NATIVE")
   systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric-sdk").get().asFile.absolutePath)
 }
 
@@ -156,7 +159,9 @@ val captureSamples by tasks.registering(Test::class) {
   val unitTest = tasks.named<Test>("testDebugUnitTest")
   testClassesDirs = files(unitTest.map { it.testClassesDirs })
   classpath = files(unitTest.map { it.classpath })
-  filter { includeTestsMatching("ee.schimke.livery.capture.SampleDesignsTest") }
+  // A suite's tests are below it, so its name needs the wildcard. A filter that matches none of them
+  // still passes, hence the check at the end.
+  filter { includeTestsMatching("ee.schimke.livery.capture.SampleDesignsTest*") }
   // The contracts the captures check against, read from the source tree.
   inputs.dir(samplesSource.dir("catalog/contracts")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("catalogContracts")
   inputs.dir(samplesSource.dir("two-way/contracts")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("twoWayContracts")
@@ -165,6 +170,7 @@ val captureSamples by tasks.registering(Test::class) {
   systemProperty("livery.capture.out", out.absolutePath)
   // DesignFolder.write removes what it no longer captures, but only in a design it still captures.
   doFirst { out.deleteRecursively() }
+  doLast { check(!out.list().isNullOrEmpty()) { "SampleDesignsTest captured nothing into $out" } }
 }
 
 val androidxSampleCapturesElements by configurations.creating {
