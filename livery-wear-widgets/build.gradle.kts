@@ -2,6 +2,7 @@ plugins {
   alias(libs.plugins.android.library)
   // Glance Wear's empty-container capture, whose header a widget's document takes, is composable.
   alias(libs.plugins.compose.compiler)
+  alias(libs.plugins.testballoon)
 }
 
 // Glance Wear widgets: Livery templates instantiated per widget container on the watch, through
@@ -36,7 +37,7 @@ dependencies {
 
   testImplementation(kotlin("test-junit5"))
   testImplementation(libs.robolectric.tests)
-  testImplementation(libs.robolectric.junit.platform)
+  testImplementation(libs.testballoon.integration.robolectric)
   // The app's own text rasterizer, and AndroidX's player, which draws what was captured.
   testImplementation(libs.rc.player.compose)
   testImplementation(libs.compose.remote.core)
@@ -64,6 +65,8 @@ val prepareRobolectricSdk by tasks.registering(Sync::class) {
 tasks.withType<Test>().configureEach {
   dependsOn(prepareRobolectricSdk)
   systemProperty("robolectric.offline", "true")
+  // For every suite: TestBalloon has no graphics mode of its own.
+  systemProperty("robolectric.graphicsMode", "NATIVE")
   systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric-sdk").get().asFile.absolutePath)
   // -Plivery.render.out=<dir> keeps what the player drew, to look at it.
   providers.gradleProperty("livery.render.out").orNull?.let { systemProperty("livery.render.out", it) }

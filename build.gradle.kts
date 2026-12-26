@@ -103,10 +103,9 @@ subprojects {
   }
 }
 
-// Every test task runs on JUnit 6 (JUnit Platform), which `kotlin.test` maps to. The BOM lifts the
-// JUnit 5 that kotlin-test-junit5 asks for. Robolectric tests are Jupiter classes too, with
-// `@ExtendWith(RobolectricExtension::class)`. Instrumented tests stay on JUnit 4, as AndroidX's
-// runner does.
+// Every test task runs on the JUnit Platform, which TestBalloon and `kotlin.test` map to. The BOM
+// lifts the JUnit 5 that kotlin-test-junit5 asks for. Instrumented tests stay on JUnit 4, as
+// AndroidX's runner does.
 val junitBom = libs.junit.bom
 val jvmTestConfigurations = setOf("testImplementation", "jvmTestImplementation", "androidHostTestImplementation")
 subprojects {
@@ -119,8 +118,7 @@ subprojects {
   }
 }
 
-// A module that applies the TestBalloon plugin writes its tests as suites, beside any `kotlin.test`
-// classes it has (the Robolectric ones). On Android it runs them through JUnit 4, so host tests need
+// A module that applies the TestBalloon plugin writes its tests as suites. On Android it runs them through JUnit 4, so host tests need
 // the vintage engine: without it the suites are silently skipped.
 val testBalloon = libs.testballoon.framework.core
 val junit4 = libs.junit4

@@ -59,10 +59,13 @@ Livery is a general toolkit for server-driven Remote Compose templates. Read
     reads a file or a system property `by lazy`.
   - A test has a minute unless its `testConfig` says otherwise.
   - `--tests` and Gradle filters need a trailing wildcard: `'*FooTest*'`.
-- **Robolectric tests stay on JUnit 6** (set for every module in the root `build.gradle.kts`), as
-  `@ExtendWith(RobolectricExtension::class)` classes with no JUnit 4 rules: TestBalloon does not support
-  this Robolectric yet. Only instrumented tests and benchmarks (AndroidX's runner) and `livery play` use
-  JUnit 4.
+- **Robolectric tests are TestBalloon suites too:** `robolectricTestSuite<FooTestContent>("API 35",
+  testConfig = TestConfig.robolectric { sdk = 35 })` inside the suite, with the tests in
+  `class FooTestContent : RobolectricTestSuiteContent({ … })`.
+  - The application is new for each test: read it inside one.
+  - Don't read a file-level value while registering tests, which would set the file's suites up again
+    inside Robolectric's sandbox: put it in an `object`.
+  - Only instrumented tests and benchmarks (AndroidX's runner) and `livery play` use JUnit 4.
 - Git history attributes work only to the human committer: never an AI `Co-authored-by:` trailer
   or an agent author/committer identity. Session links and "Generated with" footers are fine.
   Install the hooks once per clone: `scripts/install-git-hooks.sh`.

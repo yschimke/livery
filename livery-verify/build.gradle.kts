@@ -2,6 +2,7 @@ plugins {
   alias(libs.plugins.android.library)
   // For the tests, which author a widget template through both capture bindings.
   alias(libs.plugins.compose.compiler)
+  alias(libs.plugins.testballoon)
 }
 
 // Plays templates on the players apps ship them to, under Robolectric, and fails on what a device
@@ -40,7 +41,7 @@ dependencies {
 
   testImplementation(kotlin("test-junit5"))
   testImplementation(libs.robolectric.tests)
-  testImplementation(libs.robolectric.junit.platform)
+  testImplementation(libs.testballoon.integration.robolectric)
   // CapturedWidgetTest: a launcher widget captured through each binding, on the platform's player.
   testImplementation(project(":livery-capture-cmp"))
   testImplementation(project(":livery-capture"))
@@ -65,6 +66,8 @@ tasks.withType<Test>().configureEach {
   javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
   dependsOn(prepareRobolectricSdk)
   systemProperty("robolectric.offline", "true")
+  // For every suite: TestBalloon has no graphics mode of its own.
+  systemProperty("robolectric.graphicsMode", "NATIVE")
   systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric-sdk").get().asFile.absolutePath)
   // Robolectric's Android 16 shares memory through FileDescriptor internals JDK 17+ hides.
   jvmArgs("--add-opens=java.base/java.io=ALL-UNNAMED", "--add-exports=java.base/jdk.internal.access=ALL-UNNAMED")

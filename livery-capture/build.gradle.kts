@@ -4,6 +4,7 @@ import com.android.build.api.variant.LibraryAndroidComponentsExtension
 plugins {
   alias(libs.plugins.android.library)
   alias(libs.plugins.compose.compiler)
+  alias(libs.plugins.testballoon)
 }
 
 // Authoring templates in Compose with AndroidX's own remote-creation-compose: named values typed by
@@ -122,7 +123,7 @@ dependencies {
   testImplementation(project(":livery-instantiate"))
   testImplementation(kotlin("test-junit5"))
   testImplementation(libs.robolectric.tests)
-  testImplementation(libs.robolectric.junit.platform)
+  testImplementation(libs.testballoon.integration.robolectric)
   testImplementation(libs.kotlinx.coroutines.core)
 }
 
@@ -142,6 +143,8 @@ val prepareRobolectricSdk by tasks.registering(Sync::class) {
 tasks.withType<Test>().configureEach {
   dependsOn(prepareRobolectricSdk)
   systemProperty("robolectric.offline", "true")
+  // For every suite: TestBalloon has no graphics mode of its own.
+  systemProperty("robolectric.graphicsMode", "NATIVE")
   systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric-sdk").get().asFile.absolutePath)
 }
 

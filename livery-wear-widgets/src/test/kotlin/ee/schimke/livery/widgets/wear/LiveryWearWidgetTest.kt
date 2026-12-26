@@ -36,6 +36,11 @@ import androidx.glance.wear.core.RendererVersion
 import androidx.glance.wear.core.WearWidgetParams
 import androidx.glance.wear.core.WearWidgetRawContent
 import androidx.glance.wear.core.WidgetInstanceId
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
+import de.infix.testBalloon.integration.robolectric.RobolectricTestSuiteContent
+import de.infix.testBalloon.integration.robolectric.robolectric
+import de.infix.testBalloon.integration.robolectric.robolectricTestSuite
 import ee.schimke.composeai.rcplayer.compose.RcComposeTextRasterizer
 import ee.schimke.composeai.rcplayer.edit.RcTargetProfiles
 import ee.schimke.composeai.rcplayer.edit.validateFor
@@ -69,7 +74,6 @@ import ee.schimke.livery.protocol.TemplateEntry
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -80,37 +84,175 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
-import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
-import org.robolectric.junit.jupiter.RobolectricExtension
 
 /** `samples/wear`'s rows as a watch asks a [LiveryWearWidget] for them: planned, captured, and drawn once by AndroidX's Compose player. */
-@ExtendWith(RobolectricExtension::class)
-@Config(sdk = [35], qualifiers = "w240dp-h240dp-round-xhdpi")
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @OptIn(ExperimentalRemotePlayerApi::class)
-class LiveryWearWidgetTest {
-  private val context: Context = RuntimeEnvironment.getApplication()
-  private val samples = File(requireNotNull(System.getProperty("livery.samples.wear")) { "run through Gradle: gradle/sample-catalogs.gradle.kts" })
-  private val contract = Json { ignoreUnknownKeys = true }.decodeFromString(Contract.serializer(), File(samples, "contracts/rows.json").readText())
-  private val template = File(samples, "designs/rows/wear-large.rc").readBytes().toByteString()
+val LiveryWearWidgetTest by testSuite {
+  robolectricTestSuite<LiveryWearWidgetTestContent>(
+    "API 35",
+    testConfig = TestConfig.robolectric { sdk = 35; qualifiers = "w240dp-h240dp-round-xhdpi" },
+  )
+}
 
-  private fun params(type: Int, width: Float, height: Float, horizontal: Float, vertical: Float, radius: Float) =
+@OptIn(ExperimentalRemotePlayerApi::class)
+internal class LiveryWearWidgetTestContent : RobolectricTestSuiteContent({
+  testFixture { SampleRows() } asContextForEach {
+    test("an ordinary container is planned and captured at the size it reports") {
+      for (params in listOf(pixel, galaxy)) {
+        val widget = Rows()
+        val drawn = document(capture(widget, params))
+        assertEquals(params.widthDp to params.heightDp, widget.slots.single().frame.let { it.widthDp to it.heightDp })
+        assertEquals((params.widthDp * 2).toInt() to (params.heightDp * 2).toInt(), drawn.size())
+        assertEquals(LiveryWearWidget.frameOf(params), LiveryWearWidget.canvasOf(params))
+      }
+    }
+
+    /** What it plans, lays out and writes in the header is the whole tile the host paints, widened once. */
+    test("a compatibility tile is planned and captured at the size it is painted") {
+      val widget = Rows()
+      val raw = capture(widget, tile)
+      val slot = widget.slots.single()
+      assertEquals(181.6f, slot.frame.widthDp, 0.001f)
+      assertEquals(130.2272f, slot.frame.heightDp, 0.001f)
+      assertEquals(slot.frame, LiveryWearWidget.canvasOf(tile))
+      assertEquals(181 to 130, slot.query(contract.ref).let { it.widthDp to it.heightDp })
+      // The same document as an ordinary container of that size gets: layout, constants and header.
+      val whole = params(ContainerInfo.CONTAINER_TYPE_LARGE, tile.widthDp + 16f, tile.heightDp + 16f, 8f, 8f, 26f)
+      assertContentEquals(capture(Rows(), whole).rcDocument, raw.rcDocument)
+
+      // The app's fallback is drawn over the whole tile too.
+      val fallback = capture(Rows().also { it.fails = true }, tile)
+      assertEquals(document(raw).size(), document(fallback).size())
+    }
+
+    /** The rows each container has room for, `WearRows` counting 30 dp a row, 2 dp between them and the padding. */
+    test("every text is there on the first draw") {
+      val rows = listOf("First", "Second", "Third")
+      for ((name, params, room) in listOf(Triple("pixel", pixel, 2), Triple("galaxy", galaxy, 3), Triple("tile", tile, 3))) {
+        val all = Played(capture(Rows(), params)).keep(name)
+        fun ink(text: String) = all.differs(Played(capture(Rows(data = without(text)), params)))
+        for (text in rows.take(room) + "Hall 1") assertTrue(ink(text) > 20, "$name: \"$text\" isn't on the first draw")
+        for (text in rows.drop(room)) assertEquals(0, ink(text), "$name has no room for \"$text\"")
+      }
+    }
+
+    test("every tap has its intent") {
+      val raw = capture(Rows(), galaxy)
+      @Suppress("DEPRECATION") val intents = raw.extras.getParcelable<Bundle>(LiveryWearWidget.PENDING_INTENTS)
+      assertEquals(setOf("0"), intents?.keySet())
+    }
+
+    /** A renderer too old for the template asks to be updated, in operations it has; a newer one draws the template. */
+    test("a template the renderer is too old for asks to update it") {
+      val template = runBlocking { faded.captureRawContent(context, galaxy.renderedBy(newest), false) }.rcDocument.toByteString()
+      val small = params(ContainerInfo.CONTAINER_TYPE_SMALL, 200f, 60f, 8f, 8f, 26f)
+      for ((name, params) in listOf("pixel" to pixel, "galaxy" to galaxy, "tile" to tile, "small" to small)) {
+        val prompt = capture(Rows(template), params)
+        assertTrue(asksToUpdate in textOf(prompt), name)
+        val listed = RendererVersion.SAFE_FALLBACK_SUPPORTED_OPERATIONS
+        assertEquals(emptyList(), document(prompt).operations.map { it.opcode }.filter { it !in listed }, name)
+        Played(prompt).keep("update-$name")
+      }
+      val drawn = capture(Rows(template), galaxy.renderedBy(newest))
+      assertTrue("Faded" in textOf(drawn) && asksToUpdate !in textOf(drawn))
+      assertTrue(document(drawn).operations.any { it.opcode == RcOpcodes.MODIFIER_GRAPHICS_LAYER })
+      // One that lists what it has is held to that, as the Play Store's 1.6.5 does.
+      val listed = RendererVersion.SAFE_FALLBACK_SUPPORTED_OPERATIONS
+      val updated = RendererVersion(1, 6, 5, MutableIntSet().apply { addAll(listed); add(RcOpcodes.MODIFIER_GRAPHICS_LAYER) })
+      assertTrue(asksToUpdate !in textOf(capture(Rows(template), galaxy.renderedBy(updated))))
+      assertTrue(asksToUpdate in textOf(capture(Rows(template), galaxy.renderedBy(RendererVersion(1, 6, 5, listed)))))
+      // Core text isn't listed either, and the old renderer draws it.
+      assertTrue(asksToUpdate !in textOf(capture(Rows(), galaxy)))
+    }
+
+    /** Glance Wear throws for a fallback the renderer is too old for; any other failure is the app's to hear of. */
+    test("a fallback the renderer is too old for asks to update it") {
+      assertTrue(asksToUpdate in textOf(capture(Failing(faded), galaxy)))
+      assertTrue("Faded" in textOf(capture(Failing(faded), galaxy.renderedBy(newest))))
+      val broken = object : WearWidgetData {
+        override suspend fun captureRawContent(context: Context, params: WearWidgetParams, isPreview: Boolean): WearWidgetRawContent = error("the app's own")
+      }
+      assertEquals("the app's own", assertFailsWith<IllegalStateException> { capture(Failing(broken), galaxy) }.message)
+    }
+
+    /** Text drawn as images keeps its taps, extras and words; what can't be drawn, or won't fit, leaves the widget as it was. */
+    test("text can be drawn with the apps fonts") {
+      val rasterizer = RcComposeTextRasterizer(context)
+      val plain = capture(Rows(), galaxy)
+      val drawn = capture(DrawnText({ WidgetTextImages(rasterizer) { it.text == "First" } }), galaxy)
+      val before = document(plain).operations.groupingBy { it.opcode }.eachCount()
+      val after = document(drawn).operations.groupingBy { it.opcode }.eachCount()
+      assertEquals((before[RcOpcodes.DATA_BITMAP] ?: 0) + 1, after[RcOpcodes.DATA_BITMAP], "one text, one image")
+      assertEquals(before[RcOpcodes.HOST_NAMED_ACTION], after[RcOpcodes.HOST_NAMED_ACTION])
+      assertEquals(emptyList(), document(drawn).validateFor(RcTargetProfiles.WEAR_WIDGETS))
+      assertEquals(document(plain).header, document(drawn).header)
+      assertEquals(plain.extras.keySet(), drawn.extras.keySet())
+      assertEquals(plain.widgetTitle, drawn.widgetTitle)
+      assertTrue("First" in String(drawn.rcDocument, Charsets.ISO_8859_1), "a screen reader still has the words")
+      val missing = Played(capture(Rows(data = without("First")), galaxy))
+      assertTrue(Played(drawn).keep("galaxy-drawn-text").differs(missing) > 20, "the drawn text is on the first draw")
+
+      // By default only a font of the catalog's own is drawn, and these rows name none.
+      assertContentEquals(plain.rcDocument, capture(DrawnText({ WidgetTextImages(rasterizer) }), galaxy).rcDocument)
+      assertContentEquals(plain.rcDocument, capture(DrawnText({ WidgetTextImages({ null }) { true } }), galaxy).rcDocument, "no font to draw it with")
+      assertContentEquals(plain.rcDocument, capture(DrawnText({ error("no fonts") }), galaxy).rcDocument)
+      val most = plain.rcDocument.size.toLong()
+      assertContentEquals(plain.rcDocument, capture(DrawnText({ WidgetTextImages(rasterizer) { true } }, most), galaxy).rcDocument, "over the budget")
+      assertNotEquals(plain.rcDocument.size, drawn.rcDocument.size)
+    }
+
+    /**
+     * The two layouts a design picks its rows with, alone, against the operations Glance Wear takes a
+     * renderer to have when it doesn't list its own. FitBox is among them, so a capture holds it and
+     * its text; a watch still drew a blank body for one (Confetti #2188), which only a watch's
+     * renderer can show: this is the document to try there. CollapsibleColumn isn't among them, and
+     * Glance Wear won't capture it, so a widget that needs it fails here rather than on the watch.
+     */
+    test("adaptive layouts against the renderers own list") {
+      fun raw(content: WearWidgetDocument) = runBlocking { content.captureRawContent(context, galaxy, false) }
+      val listed = RendererVersion.SAFE_FALLBACK_SUPPORTED_OPERATIONS
+      val fit = raw(WearWidgetDocument(WearWidgetBrush.Companion) { RemoteFitBox { RemoteText("Fits".rs, color = Color.White.rc) } })
+      assertTrue(listed.contains(RcOpcodes.LAYOUT_FIT_BOX) && document(fit).operations.any { it.opcode == RcOpcodes.LAYOUT_FIT_BOX })
+      val empty = raw(WearWidgetDocument(WearWidgetBrush.Companion) { RemoteFitBox { RemoteText(" ".rs, color = Color.White.rc) } })
+      assertTrue(Played(fit).keep("fit-box").differs(Played(empty)) > 20, "AndroidX's player draws it")
+
+      // Core text isn't listed either. Glance Wear writes the older text layout for its own text;
+      // Livery's document keeps core text, as rc-players' Wear profile has it.
+      assertTrue(!listed.contains(RcOpcodes.CORE_TEXT))
+      assertTrue(document(fit).operations.none { it.opcode == RcOpcodes.CORE_TEXT })
+      assertTrue(document(capture(Rows(), galaxy)).operations.any { it.opcode == RcOpcodes.CORE_TEXT })
+
+      assertTrue(!listed.contains(RcOpcodes.LAYOUT_COLLAPSIBLE_COLUMN))
+      assertFailsWith<RuntimeException> {
+        raw(WearWidgetDocument(WearWidgetBrush.Companion) { RemoteCollapsibleColumn { RemoteText("Fits".rs, color = Color.White.rc) } })
+      }
+    }
+  }
+})
+
+/** The sample rows, the watches that ask for them, and the widgets that answer: new for each test. */
+@OptIn(ExperimentalRemotePlayerApi::class)
+private class SampleRows {
+  val context: Context = RuntimeEnvironment.getApplication()
+  val samples = File(requireNotNull(System.getProperty("livery.samples.wear")) { "run through Gradle: gradle/sample-catalogs.gradle.kts" })
+  val contract = Json { ignoreUnknownKeys = true }.decodeFromString(Contract.serializer(), File(samples, "contracts/rows.json").readText())
+  val committed = File(samples, "designs/rows/wear-large.rc").readBytes().toByteString()
+
+  fun params(type: Int, width: Float, height: Float, horizontal: Float, vertical: Float, radius: Float) =
     WearWidgetParams(WidgetInstanceId("widgets", 1), type, width, height, horizontal, vertical, radius)
 
-  private val pixel = params(ContainerInfo.CONTAINER_TYPE_LARGE, 200f, 108f, 8f, 8f, 26f)
-  private val galaxy = params(ContainerInfo.CONTAINER_TYPE_LARGE, 160f, 136f, 35f, 16f, 999f)
+  val pixel = params(ContainerInfo.CONTAINER_TYPE_LARGE, 200f, 108f, 8f, 8f, 26f)
+  val galaxy = params(ContainerInfo.CONTAINER_TYPE_LARGE, 160f, 136f, 35f, 16f, 999f)
 
   /** As API 37's compatibility tile reports it on a 240 dp round watch. */
-  private val tile = params(ContainerInfo.CONTAINER_TYPE_TILE_COMPAT, 165.6f, 114.2272f, 8f, 8f, 26f)
+  val tile = params(ContainerInfo.CONTAINER_TYPE_TILE_COMPAT, 165.6f, 114.2272f, 8f, 8f, 26f)
 
-  private fun document(raw: WearWidgetRawContent): RcDocument = RcDocumentCodec.decode(raw.rcDocument, RcWireLimits())
-  private fun RcDocument.size() = header.width to header.height
+  fun document(raw: WearWidgetRawContent): RcDocument = RcDocumentCodec.decode(raw.rcDocument, RcWireLimits())
+  fun RcDocument.size() = header.width to header.height
 
-  private open inner class Rows(private val template: ByteString = this@LiveryWearWidgetTest.template, private val data: (JsonObject) -> JsonObject = { it }) : LiveryWearWidget() {
+  open inner class Rows(private val template: ByteString = committed, private val data: (JsonObject) -> JsonObject = { it }) : LiveryWearWidget() {
     val slots = mutableListOf<WearWidgetSlot>()
     var fails = false
 
@@ -146,35 +288,7 @@ class LiveryWearWidgetTest {
       WearWidgetDocument(WearWidgetBrush.Companion) { RemoteText("Fallback".rs) }
   }
 
-  private fun capture(widget: LiveryWearWidget, params: WearWidgetParams): WearWidgetRawContent = runBlocking { widget.provideWidgetDataAsRawContent(context, params) }
-
-  @Test fun anOrdinaryContainerIsPlannedAndCapturedAtTheSizeItReports() {
-    for (params in listOf(pixel, galaxy)) {
-      val widget = Rows()
-      val drawn = document(capture(widget, params))
-      assertEquals(params.widthDp to params.heightDp, widget.slots.single().frame.let { it.widthDp to it.heightDp })
-      assertEquals((params.widthDp * 2).toInt() to (params.heightDp * 2).toInt(), drawn.size())
-      assertEquals(LiveryWearWidget.frameOf(params), LiveryWearWidget.canvasOf(params))
-    }
-  }
-
-  /** What it plans, lays out and writes in the header is the whole tile the host paints, widened once. */
-  @Test fun aCompatibilityTileIsPlannedAndCapturedAtTheSizeItIsPainted() {
-    val widget = Rows()
-    val raw = capture(widget, tile)
-    val slot = widget.slots.single()
-    assertEquals(181.6f, slot.frame.widthDp, 0.001f)
-    assertEquals(130.2272f, slot.frame.heightDp, 0.001f)
-    assertEquals(slot.frame, LiveryWearWidget.canvasOf(tile))
-    assertEquals(181 to 130, slot.query(contract.ref).let { it.widthDp to it.heightDp })
-    // The same document as an ordinary container of that size gets: layout, constants and header.
-    val whole = params(ContainerInfo.CONTAINER_TYPE_LARGE, tile.widthDp + 16f, tile.heightDp + 16f, 8f, 8f, 26f)
-    assertContentEquals(capture(Rows(), whole).rcDocument, raw.rcDocument)
-
-    // The app's fallback is drawn over the whole tile too.
-    val fallback = capture(Rows().also { it.fails = true }, tile)
-    assertEquals(document(raw).size(), document(fallback).size())
-  }
+  fun capture(widget: LiveryWearWidget, params: WearWidgetParams): WearWidgetRawContent = runBlocking { widget.provideWidgetDataAsRawContent(context, params) }
 
   /**
    * The document as AndroidX's Compose player draws it the first time it is asked to: one
@@ -185,7 +299,7 @@ class LiveryWearWidgetTest {
    * renderer gives its own. By the document's profile alone AndroidX's player knows no core text,
    * which Livery's widgets hold, and refuses the document.
    */
-  private inner class Played(private val raw: WearWidgetRawContent) {
+  inner class Played(private val raw: WearWidgetRawContent) {
     private val size = document(raw).size()
     val first: Bitmap = Bitmap.createBitmap(size.first, size.second, Bitmap.Config.ARGB_8888)
 
@@ -216,129 +330,32 @@ class LiveryWearWidgetTest {
     fun differs(other: Played): Int = (0 until first.height).sumOf { y -> (0 until first.width).count { x -> first.getPixel(x, y) != other.first.getPixel(x, y) } }
   }
 
-  private fun player(activity: ComponentActivity, document: CoreDocument): View =
+  fun player(activity: ComponentActivity, document: CoreDocument): View =
     ComposeView(activity).apply { setContent { RcPlayer(document = document, modifier = Modifier.fillMaxSize()) } }
 
-  private fun without(text: String) = { data: JsonObject -> Json.decodeFromString(JsonObject.serializer(), data.toString().replace("\"$text\"", "\" \"")) }
-
-  /** The rows each container has room for, `WearRows` counting 30 dp a row, 2 dp between them and the padding. */
-  @Test fun everyTextIsThereOnTheFirstDraw() {
-    val rows = listOf("First", "Second", "Third")
-    for ((name, params, room) in listOf(Triple("pixel", pixel, 2), Triple("galaxy", galaxy, 3), Triple("tile", tile, 3))) {
-      val all = Played(capture(Rows(), params)).keep(name)
-      fun ink(text: String) = all.differs(Played(capture(Rows(data = without(text)), params)))
-      for (text in rows.take(room) + "Hall 1") assertTrue(ink(text) > 20, "$name: \"$text\" isn't on the first draw")
-      for (text in rows.drop(room)) assertEquals(0, ink(text), "$name has no room for \"$text\"")
-    }
-  }
-
-  @Test fun everyTapHasItsIntent() {
-    val raw = capture(Rows(), galaxy)
-    @Suppress("DEPRECATION") val intents = raw.extras.getParcelable<Bundle>(LiveryWearWidget.PENDING_INTENTS)
-    assertEquals(setOf("0"), intents?.keySet())
-  }
+  fun without(text: String) = { data: JsonObject -> Json.decodeFromString(JsonObject.serializer(), data.toString().replace("\"$text\"", "\" \"")) }
 
   /** These params as a watch with [renderer] sends them. */
-  private fun WearWidgetParams.renderedBy(renderer: RendererVersion) =
+  fun WearWidgetParams.renderedBy(renderer: RendererVersion) =
     WearWidgetParams(instanceId, containerType, widthDp, heightDp, horizontalPaddingDp, verticalPaddingDp, cornerRadiusDp, renderer)
 
   /** Holds a graphics layer, which the renderer Wear OS 7 shipped with doesn't list, and draws nothing for. */
-  private val faded = WearWidgetDocument(WearWidgetBrush.Companion) { RemoteText("Faded".rs, modifier = RemoteModifier.alpha(0.5f.rf), color = Color.White.rc) }
-  private val newest = RendererVersion.MAX_RENDERER_VERSION
-  private fun textOf(raw: WearWidgetRawContent) = String(raw.rcDocument, Charsets.ISO_8859_1)
-  private val asksToUpdate = "ProtoLayout Renderer"
+  val faded = WearWidgetDocument(WearWidgetBrush.Companion) { RemoteText("Faded".rs, modifier = RemoteModifier.alpha(0.5f.rf), color = Color.White.rc) }
 
-  /** A renderer too old for the template asks to be updated, in operations it has; a newer one draws the template. */
-  @Test fun aTemplateTheRendererIsTooOldForAsksToUpdateIt() {
-    val template = runBlocking { faded.captureRawContent(context, galaxy.renderedBy(newest), false) }.rcDocument.toByteString()
-    val small = params(ContainerInfo.CONTAINER_TYPE_SMALL, 200f, 60f, 8f, 8f, 26f)
-    for ((name, params) in listOf("pixel" to pixel, "galaxy" to galaxy, "tile" to tile, "small" to small)) {
-      val prompt = capture(Rows(template), params)
-      assertTrue(asksToUpdate in textOf(prompt), name)
-      val listed = RendererVersion.SAFE_FALLBACK_SUPPORTED_OPERATIONS
-      assertEquals(emptyList(), document(prompt).operations.map { it.opcode }.filter { it !in listed }, name)
-      Played(prompt).keep("update-$name")
+  val newest = RendererVersion.MAX_RENDERER_VERSION
+  fun textOf(raw: WearWidgetRawContent) = String(raw.rcDocument, Charsets.ISO_8859_1)
+  val asksToUpdate = "ProtoLayout Renderer"
+
+  inner class Failing(private val content: WearWidgetData) : Rows() {
+    init {
+      fails = true
     }
-    val drawn = capture(Rows(template), galaxy.renderedBy(newest))
-    assertTrue("Faded" in textOf(drawn) && asksToUpdate !in textOf(drawn))
-    assertTrue(document(drawn).operations.any { it.opcode == RcOpcodes.MODIFIER_GRAPHICS_LAYER })
-    // One that lists what it has is held to that, as the Play Store's 1.6.5 does.
-    val listed = RendererVersion.SAFE_FALLBACK_SUPPORTED_OPERATIONS
-    val updated = RendererVersion(1, 6, 5, MutableIntSet().apply { addAll(listed); add(RcOpcodes.MODIFIER_GRAPHICS_LAYER) })
-    assertTrue(asksToUpdate !in textOf(capture(Rows(template), galaxy.renderedBy(updated))))
-    assertTrue(asksToUpdate in textOf(capture(Rows(template), galaxy.renderedBy(RendererVersion(1, 6, 5, listed)))))
-    // Core text isn't listed either, and the old renderer draws it.
-    assertTrue(asksToUpdate !in textOf(capture(Rows(), galaxy)))
+
+    override fun fallback(context: Context, slot: WearWidgetSlot, reason: String) = content
   }
 
-  /** Glance Wear throws for a fallback the renderer is too old for; any other failure is the app's to hear of. */
-  @Test fun aFallbackTheRendererIsTooOldForAsksToUpdateIt() {
-    fun failing(content: WearWidgetData) = object : Rows() {
-      override fun fallback(context: Context, slot: WearWidgetSlot, reason: String) = content
-    }.also { it.fails = true }
-    assertTrue(asksToUpdate in textOf(capture(failing(faded), galaxy)))
-    assertTrue("Faded" in textOf(capture(failing(faded), galaxy.renderedBy(newest))))
-    val broken = object : WearWidgetData {
-      override suspend fun captureRawContent(context: Context, params: WearWidgetParams, isPreview: Boolean): WearWidgetRawContent = error("the app's own")
-    }
-    assertEquals("the app's own", assertFailsWith<IllegalStateException> { capture(failing(broken), galaxy) }.message)
-  }
-
-  private inner class DrawnText(private val texts: () -> WidgetTextImages, private val most: Long = DEFAULT_MAX_BYTES) : Rows() {
+  inner class DrawnText(private val texts: () -> WidgetTextImages, private val most: Long = DEFAULT_MAX_BYTES) : Rows() {
     override val documentMaxBytes: Long get() = most
     override suspend fun textImages(context: Context, slot: WearWidgetSlot, plan: RenderPlan) = texts()
-  }
-
-  /** Text drawn as images keeps its taps, extras and words; what can't be drawn, or won't fit, leaves the widget as it was. */
-  @Test fun textCanBeDrawnWithTheAppsFonts() {
-    val rasterizer = RcComposeTextRasterizer(context)
-    val plain = capture(Rows(), galaxy)
-    val drawn = capture(DrawnText({ WidgetTextImages(rasterizer) { it.text == "First" } }), galaxy)
-    val before = document(plain).operations.groupingBy { it.opcode }.eachCount()
-    val after = document(drawn).operations.groupingBy { it.opcode }.eachCount()
-    assertEquals((before[RcOpcodes.DATA_BITMAP] ?: 0) + 1, after[RcOpcodes.DATA_BITMAP], "one text, one image")
-    assertEquals(before[RcOpcodes.HOST_NAMED_ACTION], after[RcOpcodes.HOST_NAMED_ACTION])
-    assertEquals(emptyList(), document(drawn).validateFor(RcTargetProfiles.WEAR_WIDGETS))
-    assertEquals(document(plain).header, document(drawn).header)
-    assertEquals(plain.extras.keySet(), drawn.extras.keySet())
-    assertEquals(plain.widgetTitle, drawn.widgetTitle)
-    assertTrue("First" in String(drawn.rcDocument, Charsets.ISO_8859_1), "a screen reader still has the words")
-    val missing = Played(capture(Rows(data = without("First")), galaxy))
-    assertTrue(Played(drawn).keep("galaxy-drawn-text").differs(missing) > 20, "the drawn text is on the first draw")
-
-    // By default only a font of the catalog's own is drawn, and these rows name none.
-    assertContentEquals(plain.rcDocument, capture(DrawnText({ WidgetTextImages(rasterizer) }), galaxy).rcDocument)
-    assertContentEquals(plain.rcDocument, capture(DrawnText({ WidgetTextImages({ null }) { true } }), galaxy).rcDocument, "no font to draw it with")
-    assertContentEquals(plain.rcDocument, capture(DrawnText({ error("no fonts") }), galaxy).rcDocument)
-    val most = plain.rcDocument.size.toLong()
-    assertContentEquals(plain.rcDocument, capture(DrawnText({ WidgetTextImages(rasterizer) { true } }, most), galaxy).rcDocument, "over the budget")
-    assertNotEquals(plain.rcDocument.size, drawn.rcDocument.size)
-  }
-
-  /**
-   * The two layouts a design picks its rows with, alone, against the operations Glance Wear takes a
-   * renderer to have when it doesn't list its own. FitBox is among them, so a capture holds it and
-   * its text; a watch still drew a blank body for one (Confetti #2188), which only a watch's
-   * renderer can show: this is the document to try there. CollapsibleColumn isn't among them, and
-   * Glance Wear won't capture it, so a widget that needs it fails here rather than on the watch.
-   */
-  @Test fun adaptiveLayoutsAgainstTheRenderersOwnList() {
-    fun raw(content: WearWidgetDocument) = runBlocking { content.captureRawContent(context, galaxy, false) }
-    val listed = RendererVersion.SAFE_FALLBACK_SUPPORTED_OPERATIONS
-    val fit = raw(WearWidgetDocument(WearWidgetBrush.Companion) { RemoteFitBox { RemoteText("Fits".rs, color = Color.White.rc) } })
-    assertTrue(listed.contains(RcOpcodes.LAYOUT_FIT_BOX) && document(fit).operations.any { it.opcode == RcOpcodes.LAYOUT_FIT_BOX })
-    val empty = raw(WearWidgetDocument(WearWidgetBrush.Companion) { RemoteFitBox { RemoteText(" ".rs, color = Color.White.rc) } })
-    assertTrue(Played(fit).keep("fit-box").differs(Played(empty)) > 20, "AndroidX's player draws it")
-
-    // Core text isn't listed either. Glance Wear writes the older text layout for its own text;
-    // Livery's document keeps core text, as rc-players' Wear profile has it.
-    assertTrue(!listed.contains(RcOpcodes.CORE_TEXT))
-    assertTrue(document(fit).operations.none { it.opcode == RcOpcodes.CORE_TEXT })
-    assertTrue(document(capture(Rows(), galaxy)).operations.any { it.opcode == RcOpcodes.CORE_TEXT })
-
-    assertTrue(!listed.contains(RcOpcodes.LAYOUT_COLLAPSIBLE_COLUMN))
-    assertFailsWith<RuntimeException> {
-      raw(WearWidgetDocument(WearWidgetBrush.Companion) { RemoteCollapsibleColumn { RemoteText("Fits".rs, color = Color.White.rc) } })
-    }
   }
 }
