@@ -176,6 +176,12 @@ EDIT
 test_wiring "livery-a livery-b livery-c" "a region that adds a dependency modules ship: everything" <<'EDIT'
 printf '%s\n' '// test-only: begin' 'fun dep() = add("implementation", "okio")' '// test-only: end' >> build.gradle.kts
 EDIT
+test_wiring "livery-a livery-b livery-c" "a region that adds a dependency of test fixtures, which are published: everything" <<'EDIT'
+printf '%s\n' '// test-only: begin' 'fun dep() = add("testFixturesImplementation", "okio")' '// test-only: end' >> build.gradle.kts
+EDIT
+test_wiring "livery-a livery-b livery-c" "a marked region's line added again outside the markers: everything" <<'EDIT'
+sed -n 's/^fun junit(/&/p' build.gradle.kts > line.tmp && cat line.tmp >> build.gradle.kts && rm line.tmp
+EDIT
 test_wiring "livery-a livery-b livery-c" "a region that splits a block: everything" <<'EDIT'
 printf '%s\n' '// test-only: begin' 'fun open() {' '// test-only: end' '}' >> build.gradle.kts
 EDIT
