@@ -43,7 +43,10 @@ jobs:
       - name: Android SDK platform
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" > /dev/null
       - name: Publish plan rules
-        run: .github/scripts/test-maven-publish-plan.sh
+        run: |
+          .github/scripts/test-maven-publish-plan.sh
+          python3 .github/scripts/test_maven_central_release.py
+          python3 .github/scripts/test_maven_upload_report.py
       - name: Build and test every target, then build the sample catalog
         run: |
           # Compose/Wasm test linking exceeds the default 2 GiB Kotlin daemon heap.

@@ -97,11 +97,17 @@ done
 [ -z "$MANIFEST" ] || [ -f "$MANIFEST" ] || { echo "no manifest at $MANIFEST" >&2; exit 2; }
 
 python3 - "$HEAD_REF" "$MANIFEST" "$WRITE_MANIFEST" <<'PY'
-import json, os, re, subprocess, sys, collections, urllib.error, urllib.request
+import collections, functools, json, os, re, subprocess, sys, threading, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from xml.etree import ElementTree
 
 GROUP_PATH = "ee/schimke/composeai"
 CENTRAL = "https://repo1.maven.org/maven2"
+# Asked when Central refuses. See `central_release`.
+MIRROR = "https://storage.googleapis.com/maven-central/maven2"
+# Lists the version every module is published at. See `last_release`.
+BOM = "livery-bom"
+from_bom = False
 
 head, manifest_path, write_manifest_path = sys.argv[1], sys.argv[2], sys.argv[3]
 
@@ -214,36 +220,99 @@ def module_inputs(project_path):
             return None, None
     return sorted(inputs), sorted(projects)
 
-def central_release(aid):
-    """The newest version of `aid` on Central, or None if it has never published there.
+def ask(base, aid):
+    """What the repository at `base` says the newest version of `aid` is: `(version, problem)`.
 
     `<release>` rather than `<latest>`: `latest` can name a snapshot on repositories that carry
     them, and a baseline that is not a real release would diff against a tag that does not exist.
     """
-    url = f"{CENTRAL}/{GROUP_PATH}/{aid}/maven-metadata.xml"
     try:
-        # Central rate-limits bursts (HTTP 429). A 429 would otherwise read as "never published" and
-        # republish a module for nothing, so wait and ask again a few times first.
-        for attempt in range(5):
-            try:
-                with urllib.request.urlopen(url, timeout=30) as response:
-                    body = response.read().decode("utf-8", "replace")
-                break
-            except urllib.error.HTTPError as e:
-                if e.code != 429 or attempt == 4:
-                    raise
-                import time
-                time.sleep(2 * (attempt + 1))
+        with urllib.request.urlopen(f"{base}/{GROUP_PATH}/{aid}/maven-metadata.xml", timeout=30) as response:
+            m = re.search(r"<release>([^<]+)</release>", response.read().decode("utf-8", "replace"))
+        return (m.group(1), None) if m else (None, "names no release")
     except urllib.error.HTTPError as e:
-        if e.code == 404:
-            return None  # never published
-        print(f"  {aid}: Central said {e.code}; publishing", file=sys.stderr)
-        return None
+        return None, f"said {e.code}"
     except Exception as e:  # noqa: BLE001 - any failure resolves to "publish"
-        print(f"  {aid}: could not reach Central ({e}); publishing", file=sys.stderr)
-        return None
-    m = re.search(r"<release>([^<]+)</release>", body)
-    return m.group(1) if m else None
+        return None, f"did not answer ({e})"
+
+def release_tags():
+    """The version tagged at head, if any, and every release before it, newest first, as `(version, date)`."""
+    number = lambda v: [int(n) for n in v.split(".")]
+    at_head = git("rev-parse", f"{head}^{{commit}}").strip()
+    here, earlier = None, []
+    for line in git("for-each-ref", "--format=%(creatordate:unix) %(objectname) %(*objectname) %(refname:strip=2)", "refs/tags/v*").splitlines():
+        date, *commits, tag = line.split()
+        if not re.fullmatch(r"v\d+(\.\d+)*", tag):
+            continue
+        if at_head in commits:
+            here = max(here or tag[1:], tag[1:], key=number)
+        else:
+            earlier.append((tag[1:], int(date)))
+    return here, sorted((t for t in earlier if not here or number(t[0]) < number(here)), key=lambda t: number(t[0]), reverse=True)
+
+def read_bom(version):
+    """What the BOM at `version` pins, as `{artifact: version}`, or None and why it can't be read."""
+    for base in (CENTRAL, MIRROR):
+        try:
+            with urllib.request.urlopen(f"{base}/{GROUP_PATH}/{BOM}/{version}/{BOM}-{version}.pom", timeout=30) as response:
+                managed = ElementTree.fromstring(response.read()).find("{*}dependencyManagement/{*}dependencies")
+            group = GROUP_PATH.replace("/", ".")
+            return {d.findtext("{*}artifactId"): d.findtext("{*}version") for d in managed
+                    if d.findtext("{*}groupId") == group}, None
+        except urllib.error.HTTPError as e:
+            problem = f"said {e.code}"
+        except Exception as e:  # noqa: BLE001 - every module is looked up instead
+            problem = f"did not answer ({e})"
+    return None, problem
+
+last_release_lock = threading.Lock()
+
+@functools.lru_cache(maxsize=None)
+def last_release():
+    """The version of every module as of the release before head, from that release's BOM, or {}.
+
+    A release that uploaded nothing has no BOM, so the one before it is read. The mirror runs about a
+    day behind, so a BOM it lacks may still exist when the tag is under two days old: for a release
+    that ends the search, and for an estimate it doesn't.
+    """
+    for version, date in release_tags()[1][:20]:
+        pinned, problem = read_bom(version)
+        if pinned:
+            return {**pinned, BOM: version}
+        if problem != "said 404" or (not from_bom and date > time.time() - 2 * 86400):
+            print(f"  {BOM} {version} could not be read ({problem})", file=sys.stderr)
+            return {}
+    return {}
+
+def central_release(aid):
+    """The newest version of `aid` on Central, or None, which publishes it.
+
+    Central rate-limits an address, which hosted runners share, and one over its limit gets 429, or
+    404 for files that exist. Reading that as "never published" would upload the module for nothing,
+    so Google's mirror of Central is asked next. The mirror runs about a day behind, so its answer is
+    taken only when the BOM of the release before this one names the same version. Otherwise Central is
+    asked again, a little later, and a module still in doubt publishes. A release always asks again
+    first, since an earlier attempt at it may have uploaded this module. One that neither has, and
+    that BOM doesn't name, is new.
+    """
+    for wait in (5, 15, 30, None):
+        version, problem = ask(CENTRAL, aid)
+        if version:
+            return version
+        version, missing = ask(MIRROR, aid)
+        with last_release_lock:
+            pinned = last_release().get(aid)
+        releasing = release_tags()[0]
+        if version and (version == releasing or (version == pinned and (wait is None or not releasing))):
+            print(f"  {aid}: Central {problem}; taking {version} from Google's mirror", file=sys.stderr)
+            return version
+        if not pinned and problem == missing == "said 404":
+            return None
+        if wait is None:
+            print(f"  {aid}: could not find its version (Central {problem}; Google's mirror {missing or 'has ' + version}; "
+                  f"the last release's BOM {'names ' + pinned if pinned else 'does not name it'}); publishing", file=sys.stderr)
+            return None
+        time.sleep(wait)
 
 
 if manifest_path:
@@ -254,7 +323,7 @@ else:
     # serves these as static files.
     # The BOM too, though it is not planned: the build skips its upload when Central already has it
     # at the version being released (a re-run of a release that published it before failing).
-    lookups = sorted(set(modules) | {"livery-bom"})
+    lookups = sorted(set(modules) | {BOM})
     with ThreadPoolExecutor(max_workers=8) as pool:
         found = dict(zip(lookups, pool.map(central_release, lookups)))
     recorded = {aid: v for aid, v in found.items() if v}
