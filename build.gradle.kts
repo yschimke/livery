@@ -103,6 +103,7 @@ subprojects {
   }
 }
 
+// test-only: begin
 // Every test task runs on the JUnit Platform, which TestBalloon and `kotlin.test` map to. The BOM
 // lifts the JUnit 5 that kotlin-test-junit5 asks for. Instrumented tests stay on JUnit 4, as
 // AndroidX's runner does.
@@ -134,6 +135,7 @@ subprojects {
       .configureEach { project.dependencies.add(name, junitVintage) }
   }
 }
+// test-only: end
 
 subprojects {
   val (title, about) = published[path] ?: return@subprojects
