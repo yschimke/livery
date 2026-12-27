@@ -654,7 +654,7 @@ HSPLee/schimke/livery/protocol/TemplateRef$Companion;-><init>(Lkotlin/jvm/intern
 Lee/schimke/livery/protocol/ThemePack;
 HSPLee/schimke/livery/protocol/ThemePack;->$r8$lambda$yA7rJ4ob_bYFrcty-dLx3UA684s()Lkotlinx/serialization/KSerializer;
 HSPLee/schimke/livery/protocol/ThemePack;-><clinit>()V
-HSPLee/schimke/livery/protocol/ThemePack;-><init>(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/util/List;Lkotlinx/serialization/internal/SerializationConstructorMarker;)V
+HSPLee/schimke/livery/protocol/ThemePack;-><init>(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/lang/String;Ljava/util/List;ZLkotlinx/serialization/internal/SerializationConstructorMarker;)V
 HSPLee/schimke/livery/protocol/ThemePack;->_childSerializers$_anonymous_()Lkotlinx/serialization/KSerializer;
 HSPLee/schimke/livery/protocol/ThemePack;->access$get$childSerializers$cp()[Lkotlin/Lazy;
 Lee/schimke/livery/protocol/ThemePack$$ExternalSyntheticLambda0;
@@ -662,6 +662,12 @@ HSPLee/schimke/livery/protocol/ThemePack$$ExternalSyntheticLambda0;-><init>()V
 HSPLee/schimke/livery/protocol/ThemePack$$ExternalSyntheticLambda0;->invoke()Ljava/lang/Object;
 Lee/schimke/livery/protocol/ThemePack$$ExternalSyntheticLambda1;
 HSPLee/schimke/livery/protocol/ThemePack$$ExternalSyntheticLambda1;-><init>()V
+Lee/schimke/livery/protocol/ThemePack$$ExternalSyntheticLambda2;
+HSPLee/schimke/livery/protocol/ThemePack$$ExternalSyntheticLambda2;-><init>()V
+Lee/schimke/livery/protocol/ThemePack$$ExternalSyntheticLambda3;
+HSPLee/schimke/livery/protocol/ThemePack$$ExternalSyntheticLambda3;-><init>()V
+Lee/schimke/livery/protocol/ThemePack$$ExternalSyntheticLambda4;
+HSPLee/schimke/livery/protocol/ThemePack$$ExternalSyntheticLambda4;-><init>()V
 Lee/schimke/livery/protocol/ThemePack$$serializer;
 HSPLee/schimke/livery/protocol/ThemePack$$serializer;-><clinit>()V
 HSPLee/schimke/livery/protocol/ThemePack$$serializer;-><init>()V
