@@ -10,7 +10,9 @@ import androidx.compose.ui.text.platform.Font as PlatformFont
 import ee.schimke.composeai.rcplayer.compose.RcDisplay
 import org.jetbrains.skia.Image
 
-internal actual fun decodeImage(bytes: ByteString): ImageBitmap = Image.makeFromEncoded(bytes.toByteArray()).toComposeImageBitmap()
+/** Skia's own decoder has no sampling here: the picture is decoded whole, then halved ([decodeImage]). */
+internal actual fun decodeSampled(bytes: ByteString, minWidthPx: Int, minHeightPx: Int): ImageBitmap =
+  Image.makeFromEncoded(bytes.toByteArray()).toComposeImageBitmap()
 
 internal actual fun fontFrom(sha256: String, bytes: ByteString, weight: FontWeight, style: FontStyle): Font =
   PlatformFont(sha256, bytes.toByteArray(), weight, style)

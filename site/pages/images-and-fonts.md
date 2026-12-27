@@ -56,6 +56,12 @@ fonts by asset hash. A picture or a face that any slot on the host has already d
 next slot's first frame, and a template whose faces another template loaded draws without waiting. An `app:` image is the app's own and may change under the same key,
 so it is asked for every time; give your `app` loader its own memory cache to draw it on the first
 frame.
+
+A photo of 400 × 400 takes 640 KB once decoded, however small the template draws it. Declare the size
+it is drawn at, in pixels on the densest screen (the dp size times 4), and the host halves the picture
+until halving again would make it smaller than that: `v.image(SessionContract.photo, 96, 96)` for a 24dp
+avatar keeps 40 KB. An image proxy is asked for the same size.
+
 `host.resources.preload(plan)` loads a plan's document, fonts and images ahead of time, and
 `host.resources.readyToDraw(template)` its document and fonts; both prepare the document off the main
 thread.

@@ -12,9 +12,16 @@ import androidx.compose.ui.text.font.FontWeight
 import ee.schimke.composeai.rcplayer.compose.RcDisplay
 import java.io.File
 
-internal actual fun decodeImage(bytes: ByteString): ImageBitmap {
+internal actual fun decodeSampled(bytes: ByteString, minWidthPx: Int, minHeightPx: Int): ImageBitmap {
   val array = bytes.toByteArray()
-  return checkNotNull(BitmapFactory.decodeByteArray(array, 0, array.size)) { "not an image" }.asImageBitmap()
+  val options = BitmapFactory.Options()
+  if (minWidthPx > 1 && minHeightPx > 1) {
+    options.inJustDecodeBounds = true
+    BitmapFactory.decodeByteArray(array, 0, array.size, options)
+    options.inJustDecodeBounds = false
+    options.inSampleSize = 1 shl halvings(options.outWidth, options.outHeight, minWidthPx, minHeightPx)
+  }
+  return checkNotNull(BitmapFactory.decodeByteArray(array, 0, array.size, options)) { "not an image" }.asImageBitmap()
 }
 
 /** Android loads fonts from files: written once per hash to the app's cache (`java.io.tmpdir`). */
