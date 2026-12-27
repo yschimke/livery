@@ -1,5 +1,7 @@
 package ee.schimke.livery.client
 
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import okio.ByteString
 
 /** HTTP (or file, or asset) GET with conditional revalidation. Platforms bring their own. */
@@ -54,12 +56,34 @@ interface KeyValueStore {
   suspend fun remove(key: String)
 }
 
-class MemoryBlobStore : BlobStore {
-  private val map = LinkedHashMap<String, ByteString>()
-  override suspend fun get(sha256: String) = map[sha256]
-  override suspend fun put(sha256: String, bytes: ByteString) { map[sha256] = bytes }
-  override suspend fun delete(sha256: String) { map.remove(sha256) }
-  override suspend fun keys(): Set<String> = map.keys.toSet()
+/**
+ * Blobs in memory. Over [maxBytes] the oldest go first; the newest always stays, however large.
+ */
+@OptIn(ExperimentalAtomicApi::class)
+class MemoryBlobStore(private val maxBytes: Long = Long.MAX_VALUE) : BlobStore {
+  // Copied on each write, so slots reading on several threads never see a map being changed.
+  private val map = AtomicReference<Map<String, ByteString>>(emptyMap())
+  override suspend fun get(sha256: String) = map.load()[sha256]
+  override suspend fun put(sha256: String, bytes: ByteString) = update { next ->
+    next.remove(sha256)
+    next[sha256] = bytes
+    var total = next.values.sumOf { it.size.toLong() }
+    val oldest = next.entries.iterator()
+    while (total > maxBytes && next.size > 1) {
+      total -= oldest.next().value.size
+      oldest.remove()
+    }
+  }
+  override suspend fun delete(sha256: String) = update { it.remove(sha256) }
+  override suspend fun keys(): Set<String> = map.load().keys
+
+  private inline fun update(change: (LinkedHashMap<String, ByteString>) -> Unit) {
+    while (true) {
+      val current = map.load()
+      val next = LinkedHashMap(current).also(change)
+      if (map.compareAndSet(current, next)) return
+    }
+  }
 }
 
 class MemoryKeyValueStore : KeyValueStore {

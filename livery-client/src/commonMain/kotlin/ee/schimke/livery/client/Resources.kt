@@ -16,7 +16,8 @@ import ee.schimke.livery.protocol.ImageRef
  * - `app:<key>` from the app's own [app] loader (an avatar, an entity picture).
  *
  * Remote results are cached in [cache] under the SHA-256 of the URL actually fetched, so the same
- * picture at the same size is fetched once. A document never fetches anything itself.
+ * picture at the same size is fetched once while it is kept: by default the newest
+ * [DEFAULT_CACHE_BYTES] of them, in memory. A document never fetches anything itself.
  */
 class ImageResolver(
   private val repository: TemplateRepository,
@@ -25,7 +26,7 @@ class ImageResolver(
   private val crypto: Crypto,
   private val directHosts: Set<String> = emptySet(),
   private val app: (suspend (key: String, widthPx: Int, heightPx: Int) -> ByteString?)? = null,
-  private val cache: BlobStore = MemoryBlobStore(),
+  private val cache: BlobStore = MemoryBlobStore(maxBytes = DEFAULT_CACHE_BYTES),
   private val maxBytes: Int = 4 * 1024 * 1024,
 ) {
   suspend fun resolve(value: String, widthPx: Int, heightPx: Int): ByteString? =
@@ -62,6 +63,9 @@ class ImageResolver(
   }
 
   companion object {
+    /** How much of the fetched pictures, still encoded, the default cache keeps. */
+    const val DEFAULT_CACHE_BYTES: Long = 4L * 1024 * 1024
+
     /**
      * Whether a remote image fetch of [from] may follow a redirect to [to] (PROTOCOL.md §6.2): a
      * proxied fetch only within the proxy's own host, a direct fetch only to an allowlisted host.
