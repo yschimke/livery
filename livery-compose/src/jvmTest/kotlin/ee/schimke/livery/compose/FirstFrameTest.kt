@@ -457,6 +457,14 @@ val FirstFrameTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fa
       Unit
     }
 
+    test("a picture is kept apart for each size it is declared at") {
+      fun declared(size: Int) = RcBitmapData(1, size, size, 0, RcBitmapData.ENCODING_URL, "asset:$PICTURE".encodeToByteArray())
+      val loader = host.resources.imageLoader { Bindings.EMPTY }
+      loader.load(declared(2))
+      assertNull(loader.cached(declared(3)), "a small copy must not be drawn where a larger one is needed")
+      Unit
+    }
+
     test("an app image is asked for every time") {
       var version = 0
       val resolver = ImageResolver(repository, offline, JavaCrypto, app = { _, _, _ -> version++; png() })

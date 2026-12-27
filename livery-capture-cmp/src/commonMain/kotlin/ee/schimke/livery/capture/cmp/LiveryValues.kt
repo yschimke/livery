@@ -1,6 +1,7 @@
 package ee.schimke.livery.capture.cmp
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import ee.schimke.composeai.rccreation.compose.action.RemoteAction
@@ -125,6 +126,20 @@ class LiveryValues(val contract: Contract) {
 
   @Composable
   fun image(input: ContractInput): RemoteImageBitmap = image(own(input))
+
+  /**
+   * [image], declared at the most pixels the template draws it at: its size in dp times the densest
+   * screen's density, 4. The client asks an image proxy for that size, and keeps the picture in memory
+   * no larger than it needs for it. Without a size the whole picture is kept.
+   */
+  @Composable
+  fun image(name: String, widthPx: Int, heightPx: Int): RemoteImageBitmap {
+    val url = checks.image(name)
+    return remember(url, widthPx, heightPx) { RemoteImageBitmap(url, widthPx, heightPx) }
+  }
+
+  @Composable
+  fun image(input: ContractInput, widthPx: Int, heightPx: Int): RemoteImageBitmap = image(own(input), widthPx, heightPx)
 
   /** A colour input or a `theme.*` role; [fallback] draws when the contract has no default. */
   fun color(name: String, fallback: Color = Color.Black): RemoteColor =

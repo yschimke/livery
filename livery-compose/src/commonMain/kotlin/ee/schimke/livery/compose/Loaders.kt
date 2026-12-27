@@ -25,6 +25,8 @@ import ee.schimke.livery.protocol.NamedValue
  *   proxy or allowlist, the app's own loader);
  * - `livery:value/<input>`: the slot's current value for that image input, then as above.
  * Anything else, and every inline bitmap, is left to [fallback] (the player's default).
+ *
+ * A picture is kept no larger than it needs to be for the size its bitmap declares ([decodeImage]).
  */
 class LiveryImageLoader(
   private val resolver: ImageResolver,
@@ -52,7 +54,7 @@ class LiveryImageLoader(
     // The kind of reference (asset, https, app), never the reference itself: a URL can carry an id.
     val kind = ref.substringBefore(':')
     val bytes = LiveryTrace.async({ "livery:image-resolve:$kind" }) { resolver.resolve(ref, bitmap.width.coerceAtLeast(1), bitmap.height.coerceAtLeast(1)) } ?: return null
-    return runCatching { LiveryTrace.section({ "livery:image-decode" }) { decodeImage(bytes) } }.getOrNull()?.also { if (ref.shareable()) keep(key, it) }
+    return runCatching { LiveryTrace.section({ "livery:image-decode" }) { decodeImage(bytes, bitmap.width, bitmap.height) } }.getOrNull()?.also { if (ref.shareable()) keep(key, it) }
   }
 
   private sealed interface Ref {
@@ -132,8 +134,27 @@ internal expect fun platformDisplay(): RcDisplay?
 @androidx.compose.runtime.Composable
 internal expect fun AfterFirstTemplateFrame()
 
-/** Decodes PNG, WebP or JPEG bytes. */
-internal expect fun decodeImage(bytes: ByteString): ImageBitmap
+/**
+ * Decodes PNG, WebP or JPEG bytes for a bitmap declared at [widthPx] × [heightPx]: halved ([halvings])
+ * while both sides stay at least that size, so a photo drawn as a small avatar doesn't stay in memory
+ * at its full size. Each halving averages pixels, never skips them. A template that declares no size
+ * (1 × 1, what one drawn by URL says by default) gets the picture as it is.
+ *
+ * Each platform halves with its own graphics: Compose's aren't there yet when a [LiveryResources.preload]
+ * runs before anything has composed.
+ */
+internal expect fun decodeImage(bytes: ByteString, widthPx: Int, heightPx: Int): ImageBitmap
+
+/**
+ * How often a [width] × [height] picture halves with both sides still at least [minWidth] × [minHeight];
+ * none when that is no size at all (1 × 1 or less).
+ */
+internal fun halvings(width: Int, height: Int, minWidth: Int, minHeight: Int): Int {
+  if (minWidth <= 1 || minHeight <= 1) return 0
+  var n = 0
+  while (n < 30 && (width shr (n + 1)) >= minWidth && (height shr (n + 1)) >= minHeight) n++
+  return n
+}
 
 /** A font from verified bytes, identified by their hash. */
 internal expect fun fontFrom(sha256: String, bytes: ByteString, weight: FontWeight, style: FontStyle): Font

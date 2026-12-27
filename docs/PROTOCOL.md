@@ -390,6 +390,9 @@ invalid:
 
 `http:`, `data:`, `file:` and everything else is refused by binding. A document draws a data-bound
 image from the URL `livery:value/<input>`, which the client resolves to that input's current value.
+The bitmap's declared width and height are the most pixels the template draws it at, or 1 × 1 when it
+doesn't say. A client may keep a smaller copy of the picture, with both sides at least the declared
+size; at 1 × 1 it keeps the picture as it is.
 
 ### 6.2 Remote images and the proxy
 

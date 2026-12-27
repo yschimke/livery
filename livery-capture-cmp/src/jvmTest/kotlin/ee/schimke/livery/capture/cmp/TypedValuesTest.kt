@@ -11,6 +11,9 @@ import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
 import ee.schimke.composeai.rccreation.compose.modifier.clickable
 import ee.schimke.composeai.rccreation.compose.modifier.visibility
 import ee.schimke.composeai.rccreation.compose.state.rs
+import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
+import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
+import ee.schimke.composeai.rcplayer.protocol.RcWireLimits
 import ee.schimke.livery.instantiate.TemplateInspector
 import ee.schimke.livery.protocol.ActionKinds
 import ee.schimke.livery.protocol.ContractDef
@@ -59,6 +62,13 @@ val TypedValuesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = f
     assertEquals(listOf("Space Mono"), t.fonts)
     assertTrue("\"fonts\"" in t.sidecar())
     assertEquals(emptyList(), TemplateInspector.typeProblems(t.bytes, TalkContract.toContract()), "the publisher's type check passes")
+  }
+
+  test("an image declares the size it is drawn at") {
+    val t = LiveryCapture.capture(inApp, 300, 120) { RemoteImage(LiveryValues(TalkContract).image(TalkContract.photo, 96, 96), contentDescription = null) }
+    val bitmap = RcDocumentCodec.decode(t.bytes.toByteArray(), RcWireLimits()).operations.filterIsInstance<RcBitmapData>().single()
+    assertEquals(Triple("livery:value/photo", 96, 96), Triple(bitmap.data.decodeToString(), bitmap.width, bitmap.height))
+    assertEquals(listOf("photo"), t.reads)
   }
 
   test("a handle of another contract fails the capture") {
