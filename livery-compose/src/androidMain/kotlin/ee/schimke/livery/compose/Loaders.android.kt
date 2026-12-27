@@ -3,7 +3,9 @@ package ee.schimke.livery.compose
 import okio.sink
 import okio.buffer
 import okio.ByteString
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.Font
@@ -12,16 +14,22 @@ import androidx.compose.ui.text.font.FontWeight
 import ee.schimke.composeai.rcplayer.compose.RcDisplay
 import java.io.File
 
-internal actual fun decodeSampled(bytes: ByteString, minWidthPx: Int, minHeightPx: Int): ImageBitmap {
+internal actual fun decodeImage(bytes: ByteString, widthPx: Int, heightPx: Int): ImageBitmap {
   val array = bytes.toByteArray()
-  val options = BitmapFactory.Options()
-  if (minWidthPx > 1 && minHeightPx > 1) {
-    options.inJustDecodeBounds = true
-    BitmapFactory.decodeByteArray(array, 0, array.size, options)
-    options.inJustDecodeBounds = false
-    options.inSampleSize = 1 shl halvings(options.outWidth, options.outHeight, minWidthPx, minHeightPx)
+  val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+  BitmapFactory.decodeByteArray(array, 0, array.size, options)
+  options.inJustDecodeBounds = false
+  // Only a JPEG is averaged as it is sampled, and by 8 at most; for the rest, sampling skips pixels.
+  if (options.outMimeType == "image/jpeg") {
+    options.inSampleSize = 1 shl halvings(options.outWidth, options.outHeight, widthPx, heightPx).coerceAtMost(3)
   }
-  return checkNotNull(BitmapFactory.decodeByteArray(array, 0, array.size, options)) { "not an image" }.asImageBitmap()
+  var bitmap = checkNotNull(BitmapFactory.decodeByteArray(array, 0, array.size, options)) { "not an image" }
+  val half = Matrix().apply { setScale(0.5f, 0.5f) }
+  repeat(halvings(bitmap.width, bitmap.height, widthPx, heightPx)) {
+    // An odd last row or column is left out, so that each pixel averages exactly four.
+    bitmap = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width / 2 * 2, bitmap.height / 2 * 2, half, true)
+  }
+  return bitmap.asImageBitmap()
 }
 
 /** Android loads fonts from files: written once per hash to the app's cache (`java.io.tmpdir`). */

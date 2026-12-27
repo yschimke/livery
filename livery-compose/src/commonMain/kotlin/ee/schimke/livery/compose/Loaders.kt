@@ -1,16 +1,11 @@
 package ee.schimke.livery.compose
 
 import okio.ByteString
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Canvas
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntSize
 import ee.schimke.composeai.rcplayer.compose.RcDisplay
 import ee.schimke.composeai.rcplayer.compose.RcFontVariations
 import ee.schimke.composeai.rcplayer.compose.RcImageLoader
@@ -140,46 +135,26 @@ internal expect fun platformDisplay(): RcDisplay?
 internal expect fun AfterFirstTemplateFrame()
 
 /**
- * Decodes PNG, WebP or JPEG bytes for a bitmap declared at [widthPx] × [heightPx]: halved while both
- * sides stay at least that size, so a photo drawn as a small avatar doesn't stay in memory at its full
- * size. A template that declares no size (1 × 1, what one drawn by URL says by default) gets the
- * picture as it is.
+ * Decodes PNG, WebP or JPEG bytes for a bitmap declared at [widthPx] × [heightPx]: halved ([halvings])
+ * while both sides stay at least that size, so a photo drawn as a small avatar doesn't stay in memory
+ * at its full size. Each halving averages pixels, never skips them. A template that declares no size
+ * (1 × 1, what one drawn by URL says by default) gets the picture as it is.
+ *
+ * Each platform halves with its own graphics: Compose's aren't there yet when a [LiveryResources.preload]
+ * runs before anything has composed.
  */
-internal fun decodeImage(bytes: ByteString, widthPx: Int, heightPx: Int): ImageBitmap {
-  if (widthPx <= 1 || heightPx <= 1) return decodeSampled(bytes, 1, 1)
-  // The platform's sampling may skip pixels: it stops one halving early, and the last one is filtered.
-  var image = decodeSampled(bytes, widthPx.doubled(), heightPx.doubled())
-  while (halvings(image.width, image.height, widthPx, heightPx) > 0) image = image.halved()
-  return image
-}
+internal expect fun decodeImage(bytes: ByteString, widthPx: Int, heightPx: Int): ImageBitmap
 
-private fun Int.doubled(): Int = coerceAtMost(Int.MAX_VALUE / 2) * 2
-
-/** How often a [width] × [height] picture halves with both sides still at least [minWidth] × [minHeight]. */
+/**
+ * How often a [width] × [height] picture halves with both sides still at least [minWidth] × [minHeight];
+ * none when that is no size at all (1 × 1 or less).
+ */
 internal fun halvings(width: Int, height: Int, minWidth: Int, minHeight: Int): Int {
+  if (minWidth <= 1 || minHeight <= 1) return 0
   var n = 0
   while (n < 30 && (width shr (n + 1)) >= minWidth && (height shr (n + 1)) >= minHeight) n++
   return n
 }
-
-/** Half the size, each pixel the average of the four it replaces. */
-private fun ImageBitmap.halved(): ImageBitmap {
-  val half = ImageBitmap(width / 2, height / 2, hasAlpha = hasAlpha, colorSpace = colorSpace)
-  Canvas(half).drawImageRect(
-    this,
-    // An odd last row or column is left out, so that every pixel falls between exactly four.
-    srcSize = IntSize(half.width * 2, half.height * 2),
-    dstSize = IntSize(half.width, half.height),
-    paint = Paint().apply { filterQuality = FilterQuality.Low; blendMode = BlendMode.Src },
-  )
-  return half
-}
-
-/**
- * Decodes PNG, WebP or JPEG bytes, already smaller where the platform can do that while it decodes,
- * but never below [minWidthPx] × [minHeightPx]; at 1 × 1, always at full size.
- */
-internal expect fun decodeSampled(bytes: ByteString, minWidthPx: Int, minHeightPx: Int): ImageBitmap
 
 /** A font from verified bytes, identified by their hash. */
 internal expect fun fontFrom(sha256: String, bytes: ByteString, weight: FontWeight, style: FontStyle): Font
