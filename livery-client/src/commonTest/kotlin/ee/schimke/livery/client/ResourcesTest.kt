@@ -106,6 +106,24 @@ val CachedImageTest by testSuite {
   }
 }
 
+val MemoryBlobStoreTest by testSuite {
+  test("over its limit it drops the oldest blobs, and keeps the newest however large") {
+    kotlinx.coroutines.test.runTest {
+      val store = MemoryBlobStore(maxBytes = 10)
+      store.put("a", "1234".encodeUtf8())
+      store.put("b", "1234".encodeUtf8())
+      store.put("a", "4321".encodeUtf8())
+      assertEquals(setOf("a", "b"), store.keys(), "a blob put again is counted once")
+      store.put("c", "1234".encodeUtf8())
+      assertEquals(setOf("a", "c"), store.keys(), "b is now the oldest")
+      store.put("d", "12345678901".encodeUtf8())
+      assertEquals(setOf("d"), store.keys())
+      store.delete("d")
+      assertNull(store.get("d"))
+    }
+  }
+}
+
 private class Images : RedirectingFetcher {
   val requests = mutableListOf<String>()
   override suspend fun get(url: String, etag: String?): FetchResult = get(url, etag) { false }

@@ -42,7 +42,8 @@ Declare it in `catalog.json`; `livery build` writes it into the manifest:
 The device then talks only to the proxy: images arrive sized for the slot, in one format, without
 cookies or trackers. Without a proxy, only hosts the app allowlists (`ImageResolver(directHosts = …)`)
 are fetched. Redirects are checked hop by hop, URLs with user info are refused, and downloads stop at
-`maxBytes`.
+`maxBytes`. The newest 4 MB of what it fetched stays in memory, still encoded; pass your own `cache`
+(a `MemoryBlobStore(maxBytes = …)`, or one on disk) to keep more or less.
 
 ```kotlin
 val images = ImageResolver(repository, KtorFetcher(), JavaCrypto, directHosts = setOf("cdn.acme.example"),
