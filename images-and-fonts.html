@@ -94,7 +94,8 @@ handed out without them. Catalogs with assets require protocol level 2 clients.<
 <p>The device then talks only to the proxy: images arrive sized for the slot, in one format, without
 cookies or trackers. Without a proxy, only hosts the app allowlists (<code>ImageResolver(directHosts = …)</code>)
 are fetched. Redirects are checked hop by hop, URLs with user info are refused, and downloads stop at
-<code>maxBytes</code>.</p>
+<code>maxBytes</code>. The newest 4 MB of what it fetched stays in memory, still encoded; pass your own <code>cache</code>
+(a <code>MemoryBlobStore(maxBytes = …)</code>, or one on disk) to keep more or less.</p>
 <pre><code class="language-kotlin">val images = ImageResolver(repository, KtorFetcher(), JavaCrypto, directHosts = setOf(&quot;cdn.acme.example&quot;),
   app = { key, w, h -&gt; avatars.load(key, w, h) })
 val host = LiveryHost(repository, actions, events, clock, images = images)
