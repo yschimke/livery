@@ -28,7 +28,6 @@ import ee.schimke.composeai.rccreation.compose.state.rs
 import ee.schimke.composeai.rcdata.creation.RemoteData
 import ee.schimke.composeai.rcdata.creation.RemoteForEach
 import ee.schimke.composeai.rcdata.creation.getValue
-import ee.schimke.composeai.rcdata.creation.value
 import ee.schimke.livery.capture.CapturedTemplate
 import ee.schimke.livery.capture.CatalogSource
 import ee.schimke.livery.capture.cmp.LiveryCapture
@@ -92,8 +91,8 @@ internal fun LiveAgenda(v: LiveValues) {
     RemoteText(v.string(AgendaContract.title))
     RemoteForEach(v.list<Talk>(AgendaContract.talks)) { talk ->
       val taps = remember { MutableRemoteInt(0) }
-      RemoteText(talk.name.value, RemoteModifier.clickable(valueChangeAction(taps, taps + 1)))
-      RemoteText(talk.starred.value.select("on".rs, "off".rs), RemoteModifier.clickable(talk.action(AgendaContract.star)))
+      RemoteText(talk.name, RemoteModifier.clickable(valueChangeAction(taps, taps + 1)))
+      RemoteText(talk.starred.select("on".rs, "off".rs), RemoteModifier.clickable(talk.action(AgendaContract.star)))
       RemoteText(taps.toRemoteString())
     }
   }

@@ -39,7 +39,7 @@ Confetti's `livery/live` adds a third checkout on top and feeds this from Apollo
 
   private val RemoteData<Talk>.name by Talk::name               // beside the template
   RemoteForEach(v.list<Talk>(AgendaContract.talks)) { talk ->
-    RemoteText(talk.name.value, RemoteModifier.clickable(talk.action(AgendaContract.star)))
+    RemoteText(talk.name, RemoteModifier.clickable(talk.action(AgendaContract.star)))
   }
   ```
 
