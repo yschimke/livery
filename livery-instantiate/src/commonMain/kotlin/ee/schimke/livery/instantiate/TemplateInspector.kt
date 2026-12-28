@@ -5,7 +5,10 @@ import ee.schimke.composeai.rcplayer.edit.bitmapUrls
 import ee.schimke.composeai.rcplayer.edit.namedVariables
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
+import ee.schimke.composeai.rcplayer.protocol.RcOperation
+import ee.schimke.composeai.rcplayer.protocol.RcSkip
 import ee.schimke.composeai.rcplayer.protocol.RcWireLimits
+import ee.schimke.composeai.rcplayer.protocol.RcWireScanSink
 import ee.schimke.composeai.rcwidget.RcHostActionRewrites
 import ee.schimke.composeai.rcwidget.RcWearContainer
 import ee.schimke.livery.client.ContractEvolution
@@ -54,7 +57,31 @@ object TemplateInspector {
   }.getOrNull()
 
   /**
+   * The bytes of each guarded part of [template] (Remote Compose's `Skip`: content for some players only),
+   * in document order: how much of it this Livery's player passes over, so 0 for a part it reads. Decoding
+   * leaves out what is passed over, and every guard, without a word, so a document that has one can't be
+   * decoded and encoded again without losing it. Null when the bytes aren't a Remote Compose document.
+   */
+  fun guardedBytes(template: ByteString): List<Int>? = runCatching {
+    buildList {
+      RcDocumentCodec.scan(
+        template.toByteArray(),
+        object : RcWireScanSink {
+          override fun idField(offset: Int, kind: Int) = Unit
+          override fun operation(start: Int, end: Int, operation: RcOperation) {
+            if (operation is RcSkip) add(end - start - SKIP_BYTES)
+          }
+        },
+      )
+    }
+  }.getOrNull()
+
+  /** A `Skip` itself: its opcode and three ints. */
+  private const val SKIP_BYTES = 13
+
+  /**
    * Problems with [template] against its sidecar's [reads] and [emits]; empty when it is consistent.
+   * One is content that this Livery's player passes over ([guardedBytes]): nobody has checked what it reads or emits.
    * Names a host writes itself (a Wear container's `wear.container.*`) need no declaration.
    */
   fun problems(template: ByteString, reads: Collection<String>, emits: Collection<String>): List<String> {
@@ -64,6 +91,8 @@ object TemplateInspector {
       if (undeclared.isNotEmpty()) add("reads ${undeclared.sorted()} that its sidecar doesn't declare")
       val unlisted = f.emits - emits.toSet()
       if (unlisted.isNotEmpty()) add("emits ${unlisted.sorted()} that its sidecar doesn't declare")
+      val unread = guardedBytes(template).orEmpty().sum()
+      if (unread > 0) add("has $unread bytes of operations for other players, which this version of Livery can't read or check")
     }
   }
 

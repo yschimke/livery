@@ -3,12 +3,15 @@ package ee.schimke.livery.publisher
 import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
+import ee.schimke.composeai.rcplayer.protocol.RcSkip
+import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import okio.ByteString.Companion.toByteString
 
 /**
  * The catalog build's template processors: by default a template animates only what its author asked to animate
@@ -37,6 +40,19 @@ val TemplateProcessorTest by testSuite {
       out.files.getValue("blobs/${entry.sha256}.rc").toByteArray()
     }
     assertFalse(animationSpecs(other).isEmpty())
+  }
+
+  for ((name, guard) in listOf(
+    "for other players" to RcSkip(RcSkip.IF_PROFILE_EXCLUDES, 0x4, 0),
+    "that this player reads" to RcSkip(RcSkip.IF_API_LESS_THAN, 8, 0),
+  )) {
+    test("a template with a part $name is published whole") {
+      // One more operation at the end, behind the guard.
+      val part = RcWireWriter().also { RcDocumentCodec.encodeOperation(it, RcDocumentCodec.decode(pollSource).operations.first()) }.toByteArray()
+      val skip = RcWireWriter().also { RcDocumentCodec.encodeOperation(it, guard.copy(skipLength = part.size)) }.toByteArray()
+      val guarded = pollSource + skip + part
+      assertContentEquals(guarded, TemplateProcessor.withoutDefaultAnimations(guarded.toByteString()).toByteArray())
+    }
   }
 
   test("a builder with no processors publishes the trees bytes") {

@@ -340,13 +340,15 @@ placement payloads that don't bind, duplicate ids, two templates for one target.
 `inspect` hook adds deep checks; `livery build --inspect` uses `TemplateInspector`, which decodes
 every `.rc` and refuses one that reads or emits anything its sidecar doesn't declare, or reads a
 value as a different type than its contract declares (a named value's type comes from its default
-in the document).
+in the document), or has operations behind a `Skip` that this version's player passes over, which nothing
+has checked.
 
 Before a template is checked and hashed it goes through the builder's `TemplateProcessor`s, and what
 they make of it is what clients download. The default one is rc-player-edit's `withoutDefaultAnimations`:
 every component that names no animation gets a disabled one, so only what the author animated animates,
 in every player. `"defaultAnimations": true` in a sidecar or `catalog.json`, `--default-animations`, or
-a builder with no processors publishes the tree's bytes unchanged.
+a builder with no processors publishes the tree's bytes unchanged, and so does a template with a `Skip`, which
+decoding and encoding again would lose.
 
 Contracts evolve within a major only by minor changes (PROTOCOL.md §4.3): additions carry `since`,
 and the build refuses two minors of one major whose difference isn't a minor change. Each template
