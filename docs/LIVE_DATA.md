@@ -9,7 +9,7 @@ it is not published, and nothing in the protocol or in the other modules changed
 ## Run it
 
 ```sh
-# rc-players at agent/project-thread-4onu2u (its PR 1446), beside this checkout
+# rc-players at agent/project-thread-4onu2u, beside this checkout
 ./gradlew -Plivery.rcPlayers=../rc-players :livery-live:jvmTest
 ./gradlew -Plivery.rcPlayers=../rc-players -Plive.measure=true :livery-live:jvmTest --tests '*MeasureTest*'
 ```

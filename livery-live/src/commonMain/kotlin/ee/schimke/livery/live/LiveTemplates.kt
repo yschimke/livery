@@ -6,16 +6,11 @@ import ee.schimke.composeai.rccreation.compose.capture.RemoteDensity
 import ee.schimke.composeai.rccreation.compose.capture.captureCommonRemoteDocument
 import ee.schimke.composeai.rccreation.common.RcPlatformProfiles
 import ee.schimke.composeai.rcdata.RcDataFlattener
-import ee.schimke.composeai.rcdata.RcDataForEach
-import ee.schimke.composeai.rcdata.RcDataHostAction
-import ee.schimke.composeai.rcdata.RcDataRef
-import ee.schimke.composeai.rcdata.RcDataSource
-import ee.schimke.composeai.rcdata.RcDataStep
+import ee.schimke.composeai.rcdata.RcDataPlace
 import ee.schimke.composeai.rcdata.RcDataType
-import ee.schimke.composeai.rcdata.RcDataValue
-import ee.schimke.composeai.rcdata.RcDataWrite
 import ee.schimke.composeai.rcdata.RcJson
 import ee.schimke.composeai.rcdata.RcStructuredData
+import ee.schimke.composeai.rcdata.rcDataUse
 import ee.schimke.composeai.rcplayer.edit.withoutDefaultAnimations
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
@@ -101,48 +96,22 @@ object LiveTemplates {
 
   internal fun facts(bytes: ByteString): Facts {
     val document = decode(bytes)
-    val problems = mutableListOf<String>()
-    // Where each part is, with [] for whichever row of a list.
-    val at = HashMap<Int, String>()
-    val paths = LinkedHashSet<String>()
-    val lists = LinkedHashSet<String>()
-    val types = LinkedHashMap<String, MutableSet<RcDataType>>()
-    val carried = LinkedHashSet<Pair<String, String>>()
-    val emits = LinkedHashSet<String>()
-    fun path(id: Int): String? = at[id].also { if (it == null) problems += "reads a part nothing declares" }
-    for (operation in document.operations) when (operation) {
-      is RcDataSource -> {
-        if (operation.name != LiveContract.SOURCE || operation.format != RcJson.id) problems += "reads the source ${operation.name} (${operation.format})"
-        at[operation.id] = ""
-      }
-      is RcDataRef -> path(operation.parentId)?.let { parent ->
-        at[operation.id] = operation.steps.fold(parent) { path, step ->
-          when (step) {
-            is RcDataStep.Field -> if (path.isEmpty()) step.name else "$path.${step.name}"
-            else -> "$path[]"
-          }
-        }
-      }
-      is RcDataForEach -> path(operation.listId)?.let { list ->
-        at[operation.itemId] = "$list[]"
-        paths += list
-        lists += list
-        (operation.key.singleOrNull() as? RcDataStep.Field)?.let { paths += "$list[].${it.name}" }
-      }
-      is RcDataValue -> path(operation.refId)?.let {
-        paths += it
-        types.getOrPut(it, ::LinkedHashSet) += operation.type
-      }
-      is RcDataHostAction -> path(operation.refId)?.let {
-        emits += operation.name
-        carried += operation.name to it
-      }
-      is RcDataWrite -> problems += "writes to the app's data: it must ask for the change with an action"
-      else -> Unit
+    val use = document.rcDataUse()
+    val problems = buildList {
+      for (source in use.sources) if (source.name != LiveContract.SOURCE || source.format != RcJson.id) add("reads the source ${source.name} (${source.format})")
+      use.undeclared.forEach { add("reads a part nothing declares") }
+      use.writes.keys.forEach { add("writes to the app's data: it must ask for the change with an action") }
     }
+    val lists = use.lists.keys.mapTo(LinkedHashSet()) { it.name }
+    val keys = use.lists.flatMap { (list, keys) -> keys.map { list.copy(steps = list.steps + null + it).name } }
+    val types = use.reads.entries.associate { (place, read) -> place.name to read }
+    val carried = use.actions.flatMapTo(LinkedHashSet()) { (name, places) -> places.map { name to it.name } }
     val flat = requireNotNull(TemplateInspector.facts(flatten(document, JsonObject(emptyMap())))) { "not a Remote Compose document" }
-    return Facts(paths, lists, types, carried, flat.declaredReads, emits + flat.emits.filterNot { it.startsWith("do ") }, problems)
+    return Facts(lists + keys + types.keys, lists, types, carried, flat.declaredReads, use.actions.keys + flat.emits.filterNot { it.startsWith("do ") }, problems)
   }
+
+  /** As a contract names a part: `talks[].name`. */
+  private val RcDataPlace.name: String get() = path.removePrefix(".")
 
   /** What of [bytes] [contract] doesn't declare; the check a publisher would make. */
   fun problems(bytes: ByteString, contract: Contract): List<String> = problems(facts(bytes), contract)
