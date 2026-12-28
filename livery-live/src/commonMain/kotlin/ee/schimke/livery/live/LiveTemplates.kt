@@ -11,6 +11,7 @@ import ee.schimke.composeai.rcdata.RcDataHostAction
 import ee.schimke.composeai.rcdata.RcDataRef
 import ee.schimke.composeai.rcdata.RcDataSource
 import ee.schimke.composeai.rcdata.RcDataStep
+import ee.schimke.composeai.rcdata.RcDataType
 import ee.schimke.composeai.rcdata.RcDataValue
 import ee.schimke.composeai.rcdata.RcDataWrite
 import ee.schimke.composeai.rcdata.RcJson
@@ -24,6 +25,7 @@ import ee.schimke.livery.instantiate.TemplateInspector
 import ee.schimke.livery.protocol.Contract
 import ee.schimke.livery.protocol.Target
 import ee.schimke.livery.protocol.TemplateEntry
+import ee.schimke.livery.protocol.ValueType
 import ee.schimke.livery.publisher.CatalogBuilder
 import ee.schimke.livery.publisher.TemplateProcessor
 import kotlinx.serialization.json.JsonObject
@@ -82,7 +84,17 @@ object LiveTemplates {
     )
 
   /** What a live document reads and emits: [paths] of the data, the [lists] it repeats, and the named values and actions beside it. */
-  internal class Facts(val paths: Set<String>, private val lists: Set<String>, val named: Set<String>, val emits: Set<String>, val problems: List<String>) {
+  internal class Facts(
+    val paths: Set<String>,
+    private val lists: Set<String>,
+    /** The types each path is read as. */
+    val types: Map<String, Set<RcDataType>>,
+    /** What each action that carries a part of the data is given: the path of the part. */
+    val carried: Set<Pair<String, String>>,
+    val named: Set<String>,
+    val emits: Set<String>,
+    val problems: List<String>,
+  ) {
     /** As a sidecar declares them: a list once, by its name's count, which every client knows. */
     val reads: Set<String> get() = named + paths.map { if (it in lists || "[]" in it) it.substringBefore("[]") + ".count" else it }.filter { it.isNotEmpty() }
   }
@@ -94,6 +106,8 @@ object LiveTemplates {
     val at = HashMap<Int, String>()
     val paths = LinkedHashSet<String>()
     val lists = LinkedHashSet<String>()
+    val types = LinkedHashMap<String, MutableSet<RcDataType>>()
+    val carried = LinkedHashSet<Pair<String, String>>()
     val emits = LinkedHashSet<String>()
     fun path(id: Int): String? = at[id].also { if (it == null) problems += "reads a part nothing declares" }
     for (operation in document.operations) when (operation) {
@@ -115,13 +129,19 @@ object LiveTemplates {
         lists += list
         (operation.key.singleOrNull() as? RcDataStep.Field)?.let { paths += "$list[].${it.name}" }
       }
-      is RcDataValue -> path(operation.refId)?.let { paths += it }
-      is RcDataHostAction -> path(operation.refId)?.let { emits += operation.name }
+      is RcDataValue -> path(operation.refId)?.let {
+        paths += it
+        types.getOrPut(it, ::LinkedHashSet) += operation.type
+      }
+      is RcDataHostAction -> path(operation.refId)?.let {
+        emits += operation.name
+        carried += operation.name to it
+      }
       is RcDataWrite -> problems += "writes to the app's data: it must ask for the change with an action"
       else -> Unit
     }
     val flat = requireNotNull(TemplateInspector.facts(flatten(document, JsonObject(emptyMap())))) { "not a Remote Compose document" }
-    return Facts(paths, lists, flat.declaredReads, emits + flat.emits.filterNot { it.startsWith("do ") }, problems)
+    return Facts(paths, lists, types, carried, flat.declaredReads, emits + flat.emits.filterNot { it.startsWith("do ") }, problems)
   }
 
   /** What of [bytes] [contract] doesn't declare; the check a publisher would make. */
@@ -131,7 +151,28 @@ object LiveTemplates {
     addAll(facts.problems)
     val declared = contract.inputs.keys + contract.lists.flatMap { (name, list) -> list.item.keys.map { "$name[].$it" } + name }
     (facts.paths - declared).sorted().forEach { add("reads $it, which isn't in ${contract.ref}") }
+    for ((path, read) in facts.types) {
+      val type = contract.typeAt(path) ?: continue
+      read.filterNot { it.reads(type) }.forEach { add("reads $path as ${it.name}, which is ${type.name} in ${contract.ref}") }
+    }
     (facts.emits - contract.actions.keys).sorted().forEach { add("emits $it, which isn't an action of ${contract.ref}") }
+    for ((name, path) in facts.carried) {
+      val given = if (path.isEmpty()) contract.inputs.keys else contract.lists[path.removeSuffix("[]")]?.item?.keys.orEmpty()
+      val missing = contract.actions[name]?.args.orEmpty().filter { (arg, spec) -> spec.required && arg !in given }.keys
+      if (missing.isNotEmpty()) add("$name needs $missing, which ${path.ifEmpty { "the data" }} doesn't have")
+    }
+  }
+
+  private fun Contract.typeAt(path: String): ValueType? =
+    if ("[]." in path) lists[path.substringBefore("[]")]?.item?.get(path.substringAfter("[]."))?.type else inputs[path]?.type
+
+  /** Whether a part of [type] can be read as this. Any scalar is text, a long only that. */
+  private fun RcDataType.reads(type: ValueType): Boolean = when (this) {
+    RcDataType.Text, RcDataType.Presence -> true
+    RcDataType.Integer -> type == ValueType.Int
+    RcDataType.Float -> type == ValueType.Float || type == ValueType.Int
+    RcDataType.Boolean -> type == ValueType.Bool
+    RcDataType.Count -> false
   }
 
   /**

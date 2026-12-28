@@ -9,7 +9,7 @@ it is not published, and nothing in the protocol or in the other modules changed
 ## Run it
 
 ```sh
-# rc-players at agent/reactive-data (its PR 1428), beside this checkout
+# rc-players at agent/project-thread-4onu2u (its PR 1446, on top of 1428), beside this checkout
 ./gradlew -Plivery.rcPlayers=../rc-players :livery-live:jvmTest
 ./gradlew -Plivery.rcPlayers=../rc-players -Plive.measure=true :livery-live:jvmTest --tests '*MeasureTest*'
 ```
@@ -22,13 +22,29 @@ Confetti's `livery/live` adds a third checkout on top and feeds this from Apollo
 | | Today | Live |
 | --- | --- | --- |
 | Data in the document | named values, one set per row the template was captured with | the dataset itself, as one source |
-| A list | `talks[0].name`, `talks[1].name`, … | `forEach(talks) { row -> … }`, drawn for the rows there are |
+| A list | `talks[0].name`, `talks[1].name`, … | `RemoteForEach(v.list<Talk>(c.talks)) { talk -> … }`, drawn for the rows there are |
 | New data | the slot plans again and the player gets new values | the smallest keyed change goes to the document being shown |
 | A tap | the action's payload names a row by its place | the payload carries the row's own fields |
 
 - `LiveContract` is an ordinary contract plus the key of each list. Data still goes through
   `ContractBinder`: a dataset that it refuses leaves the last one on screen.
-- `LiveValues` authors against the contract: a field that it doesn't have, or of another type, fails at capture.
+- One class is a list's row for all three: the contract's fields (`fieldsOf`), the data (`rows`) and the
+  template. The limits that Kotlin can't say are in `@RowField`.
+
+  ```kotlin
+  @Serializable
+  data class Talk(val id: String, @RowField(maxLength = 40) val name: String, val starred: Boolean = false)
+
+  val talks = list("talks", max = 1_000) { fieldsOf<Talk>() }   // in the contract
+
+  private val RemoteData<Talk>.name by Talk::name               // beside the template
+  RemoteForEach(v.list<Talk>(AgendaContract.talks)) { talk ->
+    RemoteText(talk.name.value, RemoteModifier.clickable(talk.action(AgendaContract.star)))
+  }
+  ```
+
+- The capture checks what the document reads against the contract: a field that it doesn't have, or reads
+  as another type, fails, and so does an action whose arguments the row lacks.
 - `LiveSlot` asks the planner first for a template tagged `data: live`, then for any other. An app
   without structured data doesn't ask the first question, so one catalog holds a live template and
   the ordinary one that older apps get.
@@ -57,6 +73,7 @@ Confetti's `livery/live` adds a third checkout on top and feeds this from Apollo
 
 ## Not supported
 
+- A class for the whole contract: its actions, examples and `since` are still written in the `ContractDef`.
 - Colours, images and 64-bit numbers inside a row (a long goes as text). Theme colours work as they do elsewhere.
 - One contract whose lists have different keys. The key is written beside the contract; putting it
   in `ListSpec` would be a protocol change.

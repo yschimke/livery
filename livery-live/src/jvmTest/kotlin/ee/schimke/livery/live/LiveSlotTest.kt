@@ -103,4 +103,31 @@ val LiveSlotTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fals
       LiveTemplates.problems(liveTemplate.bytes, other),
     )
   }
+
+  test("a live template that reads a field as another type, or lacks what its action needs, is refused") {
+    val other = object : ee.schimke.livery.protocol.ContractDef("demo/agenda", major = 1, title = "Agenda") {
+      init {
+        string("title")
+        list("talks", max = 3) { string("id", required = true); string("name"); string("starred") }
+        action("star", "demo:star", arg = "talk")
+      }
+    }.toContract()
+    assertEquals(
+      listOf("reads talks[].starred as Boolean, which is String in demo/agenda@1", "star needs [talk], which talks[] doesn't have"),
+      LiveTemplates.problems(liveTemplate.bytes, other),
+    )
+  }
+
+  test("a list declared from its row's class is the one written by hand") {
+    val byHand = object : ee.schimke.livery.protocol.ContractDef("demo/agenda", major = 1) {
+      init {
+        list("talks", max = 1_000) {
+          string("id", required = true)
+          string("name", required = true, maxLength = 40)
+          bool("starred", default = false)
+        }
+      }
+    }.toContract()
+    assertEquals(byHand.lists, AgendaContract.toContract().lists)
+  }
 }

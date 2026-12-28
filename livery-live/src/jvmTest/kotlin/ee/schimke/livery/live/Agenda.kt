@@ -25,6 +25,10 @@ import ee.schimke.composeai.rccreation.compose.state.MutableRemoteInt
 import ee.schimke.composeai.rccreation.compose.state.RemoteInt
 import ee.schimke.composeai.rccreation.compose.state.ri
 import ee.schimke.composeai.rccreation.compose.state.rs
+import ee.schimke.composeai.rcdata.creation.RemoteData
+import ee.schimke.composeai.rcdata.creation.RemoteForEach
+import ee.schimke.composeai.rcdata.creation.getValue
+import ee.schimke.composeai.rcdata.creation.value
 import ee.schimke.livery.capture.CapturedTemplate
 import ee.schimke.livery.capture.CatalogSource
 import ee.schimke.livery.capture.cmp.LiveryCapture
@@ -55,6 +59,7 @@ import java.nio.file.Files
 import java.util.Collections
 import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import okio.FileSystem
 import okio.Path.Companion.toOkioPath
@@ -62,23 +67,22 @@ import okio.Path.Companion.toOkioPath
 /** A list a flat template can show three rows of, and a live one all of. */
 internal object AgendaContract : ContractDef("demo/agenda", major = 1, title = "Agenda") {
   val title = string("title", required = true)
-  val talks = list("talks", max = 1_000) {
-    string("id", required = true)
-    string("name", required = true)
-    bool("starred", default = false)
-  }
+  val talks = list("talks", max = 1_000) { fieldsOf<Talk>() }
   val id = talks.field("id")
   val name = talks.field("name")
-  val starred = talks.field("starred")
   val star = action("star", "demo:star", arg = "id")
 }
 
 internal val agenda = LiveContract(AgendaContract, AgendaContract.talks to AgendaContract.id)
 
-internal data class Talk(val id: String, val name: String, val starred: Boolean = false)
+@Serializable
+internal data class Talk(val id: String, @RowField(maxLength = 40) val name: String, val starred: Boolean = false)
+
+private val RemoteData<Talk>.name by Talk::name
+private val RemoteData<Talk>.starred by Talk::starred
 
 internal fun dataset(talks: List<Talk>, title: String = "Today"): JsonObject =
-  with(AgendaContract) { data(mapOf(this.title to title, this.talks to talks.map { mapOf(id to it.id, name to it.name, starred to it.starred) })) }
+  with(AgendaContract) { data(mapOf(this.title to title, this.talks to this.talks.rows(talks))) }
 
 /** The live design: each talk, a mark while it is starred, and how often this person tapped its name. */
 @Composable
@@ -86,10 +90,10 @@ internal fun dataset(talks: List<Talk>, title: String = "Today"): JsonObject =
 internal fun LiveAgenda(v: LiveValues) {
   RemoteColumn {
     RemoteText(v.string(AgendaContract.title))
-    v.forEach(AgendaContract.talks) { talk ->
+    RemoteForEach(v.list<Talk>(AgendaContract.talks)) { talk ->
       val taps = remember { MutableRemoteInt(0) }
-      RemoteText(talk.string(AgendaContract.name), RemoteModifier.clickable(valueChangeAction(taps, taps + 1)))
-      RemoteText(talk.bool(AgendaContract.starred).select("on".rs, "off".rs), RemoteModifier.clickable(talk.action(AgendaContract.star)))
+      RemoteText(talk.name.value, RemoteModifier.clickable(valueChangeAction(taps, taps + 1)))
+      RemoteText(talk.starred.value.select("on".rs, "off".rs), RemoteModifier.clickable(talk.action(AgendaContract.star)))
       RemoteText(taps.toRemoteString())
     }
   }
