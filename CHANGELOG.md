@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.44.0](https://github.com/yschimke/livery/compare/v0.43.0...v0.44.0) (2026-12-28)
+
+
+### Features
+
+* **a2ui:** draw Livery contracts in A2UI's SwiftUI renderer, with a sample app ([#307](https://github.com/yschimke/livery/issues/307)) ([713b18c](https://github.com/yschimke/livery/commit/713b18c07d64719ea938ec90be2701de1a380851))
+* **car:** try car screens from a layout file ([#315](https://github.com/yschimke/livery/issues/315)) ([ea7e480](https://github.com/yschimke/livery/commit/ea7e480032c8b1e891db199862f300df8b9bfae2))
+* **compose:** keep a picture no larger in memory than its template draws it ([#329](https://github.com/yschimke/livery/issues/329)) ([b9912d5](https://github.com/yschimke/livery/commit/b9912d565d6cc838ec6f60960f15479fdb051e6d))
+* **review:** show what older apps draw, once each ([#317](https://github.com/yschimke/livery/issues/317)) ([881773f](https://github.com/yschimke/livery/commit/881773f1d5deec28dc97cb4228985d14315859ac))
+* **web:** share one document between cards, photos included ([#320](https://github.com/yschimke/livery/issues/320)) ([d443ae8](https://github.com/yschimke/livery/commit/d443ae86bc51c748965edd329fb05a4508df06b8))
+
+
+### Bug Fixes
+
+* build the published libraries for Kotlin 2.2 ([#316](https://github.com/yschimke/livery/issues/316)) ([3b9124c](https://github.com/yschimke/livery/commit/3b9124c49e2b47dbb78e5f0f3b2b2a4d1db1bf6e))
+* **client:** limit the fetched images an ImageResolver keeps in memory ([#328](https://github.com/yschimke/livery/issues/328)) ([98b5cc1](https://github.com/yschimke/livery/commit/98b5cc1a655d502ff74abbe03a49e16677aa314e))
+* **deps:** update dependency androidx.core:core to v1.20.0 ([#308](https://github.com/yschimke/livery/issues/308)) ([7d24d55](https://github.com/yschimke/livery/commit/7d24d55b356efd929e562cb8dcfb93e9e76b2f40))
+* **deps:** update rc-players to 4.21.2 ([#311](https://github.com/yschimke/livery/issues/311)) ([1412238](https://github.com/yschimke/livery/commit/1412238a6c18d3ea92d44cf3476ef719b9c38170))
+
+
+### Performance Improvements
+
+* **baseline-profile:** refresh Android baseline profiles ([#327](https://github.com/yschimke/livery/issues/327)) ([ed9e0a0](https://github.com/yschimke/livery/commit/ed9e0a05172ca608c8de52402961599b6063888c))
+* **web:** draw a card once when it is shown ([#318](https://github.com/yschimke/livery/issues/318)) ([08927c6](https://github.com/yschimke/livery/commit/08927c61f7e461f0f63399805fc6898e5bfd6f99))
+
 ## [0.43.0](https://github.com/yschimke/livery/compare/v0.42.0...v0.43.0) (2026-12-23)
 
 
