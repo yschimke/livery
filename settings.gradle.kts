@@ -99,3 +99,18 @@ project(":samples-a2ui-android").projectDir = file("samples/a2ui/compose/android
 // The car sample (samples/car): livery-car on Android Auto. Never published.
 include(":samples-car")
 project(":samples-car").projectDir = file("samples/car/app")
+
+// Live data (docs/LIVE_DATA.md): Livery over rc-players' structured and reactive data, which are not
+// published yet, so it builds only in a workspace: -Plivery.rcPlayers=<an rc-players checkout> builds
+// everything here against that source instead of the published players, and adds the module.
+providers.gradleProperty("livery.rcPlayers").orNull?.let { rcPlayers ->
+  include(":livery-live")
+  // Every module by its name, which is its artifact's: Gradle finds the published ones by itself only
+  // where no rule is written, and the experimental ones, which have no coordinates yet, need one.
+  val modules = Regex("""include\(":(rc-[a-z0-9-]+)"\)""").findAll(file(rcPlayers).resolve("settings.gradle.kts").readText()).map { it.groupValues[1] }.toList()
+  includeBuild(rcPlayers) {
+    dependencySubstitution {
+      for (module in modules) substitute(module("ee.schimke.composeai:$module")).using(project(":$module"))
+    }
+  }
+}
