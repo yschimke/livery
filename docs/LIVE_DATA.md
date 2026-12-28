@@ -37,11 +37,11 @@ Confetti's `livery/live` adds a third checkout on top and feeds this from Apollo
 
 ## What we learned
 
-1. **Livery's publisher breaks a live template without saying so.** It decodes and encodes each
-   document without knowing the extension, so the loop is dropped (954 bytes became 463), and the
-   inspection reports a template that reads nothing, which passes. The prototype passes its own
-   inspection and processor to `CatalogBuilder`; the `livery build` command can't yet. Refusing a
-   document with operations that the publisher doesn't know is worth doing whatever happens to this.
+1. **Livery's publisher broke a live template without saying so.** The capture puts these operations behind a
+   `Skip`, for players that have the extension. The publisher decodes and encodes each document as a player
+   without it, so the whole list was dropped (954 bytes became 463) and the inspection passed. #332 fixes
+   that: such a template is published whole, and `--inspect` refuses what it can't read. The prototype passes
+   its own inspection and processor to `CatalogBuilder`; the `livery build` command can't yet.
 2. **The selector doesn't prefer the richer of two templates** that differ only in the profile they
    need. A query by tag solves it with no change to the protocol.
 3. **The size of the template stops depending on the list.** Drawing one changed row costs about the same either way.
@@ -66,5 +66,5 @@ Confetti's `livery/live` adds a third checkout on top and feeds this from Apollo
 
 ## If we go on
 
-In order: make the publisher refuse operations it doesn't know; give rc-players' modules an Android target and publish
+In order: give rc-players' modules an Android target and publish
 them; let `livery build` take extensions; then decide whether a list's key belongs in the protocol.
