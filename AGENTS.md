@@ -78,7 +78,10 @@ Livery is a general toolkit for server-driven Remote Compose templates. Read
   `release-tasks.gradle.kts`) to Maven Central as `ee.schimke.composeai:<module>`, with
   `livery-bom` pinning every module at the version it is published at, and the CLIs to the GitHub
   release. Don't push `v*` tags by hand. A new library module goes into that list. A change to the
-  plan's rules updates `.github/scripts/test-maven-publish-plan.sh`.
+  plan's rules updates `.github/scripts/test-maven-publish-plan.sh`. A comment on the
+  release PR says which modules it publishes and about how much that uploads
+  (`.github/scripts/release-pr-publish-plan.sh`), going by the sizes recorded in
+  `.github/maven-upload-sizes.json`: record a new module there with `maven-upload-size.py --update`.
 
 ## Review guidelines
 
