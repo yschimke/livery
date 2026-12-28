@@ -5,7 +5,9 @@ import okio.ByteString.Companion.toByteString
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
+import ee.schimke.composeai.rcplayer.protocol.RcSkip
 import ee.schimke.composeai.rcplayer.protocol.RcWireLimits
+import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
 import ee.schimke.livery.protocol.Contract
 import ee.schimke.livery.protocol.InputSpec
 import ee.schimke.livery.protocol.ListSpec
@@ -20,6 +22,30 @@ val TemplateInspectorTest by testSuite {
     assertEquals(setOf("light.kitchen.state", "light.kitchen.is_on"), f.reads)
     assertEquals(setOf("ha"), f.emits)
     assertNull(TemplateInspector.facts(byteArrayOf(1, 2, 3).toByteString()))
+  }
+
+  for ((name, guard, unread) in listOf(
+    // The player is at API level 8 of the experimental profile, which isn't the vendors' (bit 4).
+    Triple("for other players is a problem", RcSkip(RcSkip.IF_PROFILE_EXCLUDES, 0x4, 0), true),
+    Triple("that this player reads is not", RcSkip(RcSkip.IF_API_LESS_THAN, 8, 0), false),
+  )) {
+    test("a guarded part $name") {
+      val d = RcDocumentCodec.decode(tile.toByteArray(), RcWireLimits())
+      val whole = RcDocumentCodec.encode(d)
+      val head = RcDocumentCodec.encode(d.copy(operations = emptyList())).size
+      // Everything after the header is guarded.
+      val writer = RcWireWriter()
+      RcDocumentCodec.encodeOperation(writer, guard.copy(skipLength = whole.size - head))
+      val bytes = (whole.copyOf(head) + writer.toByteArray() + whole.copyOfRange(head, whole.size)).toByteString()
+      assertEquals(listOf(if (unread) whole.size - head else 0), TemplateInspector.guardedBytes(bytes))
+      val problems = TemplateInspector.problems(bytes, listOf("light.kitchen.state", "light.kitchen.is_on"), listOf("ha"))
+      assertEquals(if (unread) listOf("has ${whole.size - head} bytes of operations for other players, which this version of Livery can't read or check") else emptyList(), problems)
+    }
+  }
+
+  test("a document without guards has no guarded bytes") {
+    assertEquals(emptyList(), TemplateInspector.guardedBytes(tile))
+    assertNull(TemplateInspector.guardedBytes(byteArrayOf(1, 2, 3).toByteString()))
   }
 
   test("a data bound image is a read") {
