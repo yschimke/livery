@@ -2,6 +2,7 @@ package ee.schimke.livery.publisher
 
 import ee.schimke.composeai.rcplayer.edit.withoutDefaultAnimations
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
+import ee.schimke.livery.instantiate.TemplateInspector
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
 
@@ -17,7 +18,8 @@ fun interface TemplateProcessor {
     /**
      * rc-player-edit's `withoutDefaultAnimations`: every component without an animation spec gets a disabled one, so
      * only what the author chose to animate animates, in every player. Skipped for a template whose sidecar, or a
-     * catalog whose `catalog.json`, sets `defaultAnimations: true`, and for a document it cannot decode.
+     * catalog whose `catalog.json`, sets `defaultAnimations: true`, for a document it cannot decode,
+     * and for one with parts for some players only, which writing it back would lose ([TemplateInspector.guardedBytes]).
      */
     val WithoutDefaultAnimations: TemplateProcessor = TemplateProcessor { bytes, spec, config ->
       if (spec.defaultAnimations ?: config.defaultAnimations) bytes else withoutDefaultAnimations(bytes)
@@ -25,6 +27,7 @@ fun interface TemplateProcessor {
 
     /** [WithoutDefaultAnimations]' rewrite of [bytes], whatever a sidecar or catalog says; [bytes] when it changes nothing. */
     fun withoutDefaultAnimations(bytes: ByteString): ByteString {
+      if (!TemplateInspector.guardedBytes(bytes).isNullOrEmpty()) return bytes
       val document = runCatching { RcDocumentCodec.decode(bytes.toByteArray()) }.getOrNull() ?: return bytes
       val rewritten = document.withoutDefaultAnimations()
       return if (rewritten === document) bytes else RcDocumentCodec.encode(rewritten).toByteString()

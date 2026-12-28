@@ -39,7 +39,8 @@ jobs:
 ```
 
 `--inspect` decodes every `.rc` and refuses one that reads or emits anything its sidecar doesn't
-declare, or reads a value as a different type than its contract declares. Use it whenever
+declare, or reads a value as a different type than its contract declares. It also refuses one with parts for other
+players only (Remote Compose's `Skip`) that this version of Livery can't read, because nothing has checked them. Use it whenever
 documents come from more than one tool, or from an agent.
 
 A template animates only what its author asked to animate. AndroidX eases every component to new bounds, and
@@ -49,7 +50,8 @@ animation a disabled one (rc-player-edit's `withoutDefaultAnimations`). The publ
 player, AndroidX's included, plays it the same, and a component the author did animate keeps its animation. To keep
 AndroidX's defaults, set `"defaultAnimations": true` in a design's sidecar (that template) or in `catalog.json` (the
 whole catalog), or build with `--default-animations` (everything, as the tree has it; the Gradle plugin's
-`livery { defaultAnimations.set(true) }`).
+`livery { defaultAnimations.set(true) }`). A template with a `Skip` is published as it is in the tree, default
+animations included.
 
 `--a2ui <catalogId>` also writes `a2ui-catalog.json`: the catalog's contracts as
 [A2UI](use-cases/a2ui.md) components (one per contract major, at its newest minor), the same schema
