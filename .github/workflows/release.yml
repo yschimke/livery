@@ -400,6 +400,28 @@ jobs:
           gh workflow run no-agent-attribution.yml --ref "$branch" -f pr="$number"
           echo "dispatched ci.yml, pr-title.yml and no-agent-attribution.yml for #$number on $branch"
 
+  # Which modules merging the release PR publishes, and about how much that uploads, as one comment
+  # on that PR: see `.github/scripts/release-pr-publish-plan.sh`. Informational: it never fails, and
+  # the release computes its own plan. It runs on every push, since a push that leaves the release PR
+  # alone can still change what publishes.
+  release-pr-publish-plan:
+    needs: update-release-pr
+    if: ${{ !cancelled() && needs.update-release-pr.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write # create/edit the comment on the release PR
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Comment the publish plan on the release PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RP_PR: ${{ needs.update-release-pr.outputs.pr }}
+        run: ./.github/scripts/release-pr-publish-plan.sh
+
   # What the release sent to Maven Central, as a comment on the release PR it came from: see
   # `.github/scripts/maven-upload-report.py`. Informational: it never fails.
   maven-upload-comment:
