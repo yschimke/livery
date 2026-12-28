@@ -43,13 +43,13 @@ object LiveTemplates {
    * Captures [content] as `LiveryCapture` does, for players that read structured data. The sidecar's
    * reads are the inputs and lists the document reads; one that breaks the contract isn't captured.
    */
-  suspend fun capture(
-    contract: LiveContract,
+  suspend fun <T : Any> capture(
+    contract: LiveContractDef<T>,
     target: Target,
     widthDp: Int,
     heightDp: Int,
     source: Map<String, String> = emptyMap(),
-    content: @Composable (LiveValues) -> Unit,
+    content: @Composable (LiveValues<T>) -> Unit,
   ): CapturedTemplate {
     require(LiveContract.PROFILE in target.profiles) { "a live template's target has the ${LiveContract.PROFILE} profile" }
     val bytes = captureCommonRemoteDocument(
@@ -59,7 +59,7 @@ object LiveTemplates {
       content = { content(LiveValues.of(contract)) },
     ).toByteString()
     val facts = facts(bytes)
-    problems(facts, contract.contract).takeIf { it.isNotEmpty() }?.let { error("the capture breaks ${contract.contract.ref}: ${it.joinToString("; ")}") }
+    problems(facts, contract.live.contract).takeIf { it.isNotEmpty() }?.let { error("the capture breaks ${contract.ref}: ${it.joinToString("; ")}") }
     return CapturedTemplate(bytes, target, facts.reads.sorted(), facts.emits.sorted(), mapOf("tool" to "live-capture") + source)
   }
 

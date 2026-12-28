@@ -9,7 +9,7 @@ it is not published, and nothing in the protocol or in the other modules changed
 ## Run it
 
 ```sh
-# rc-players at agent/project-thread-4onu2u (its PR 1446, on top of 1428), beside this checkout
+# rc-players at agent/project-thread-4onu2u (its PR 1446), beside this checkout
 ./gradlew -Plivery.rcPlayers=../rc-players :livery-live:jvmTest
 ./gradlew -Plivery.rcPlayers=../rc-players -Plive.measure=true :livery-live:jvmTest --tests '*MeasureTest*'
 ```
@@ -22,27 +22,42 @@ Confetti's `livery/live` adds a third checkout on top and feeds this from Apollo
 | | Today | Live |
 | --- | --- | --- |
 | Data in the document | named values, one set per row the template was captured with | the dataset itself, as one source |
-| A list | `talks[0].name`, `talks[1].name`, … | `RemoteForEach(v.list<Talk>(c.talks)) { talk -> … }`, drawn for the rows there are |
+| A list | `talks[0].name`, `talks[1].name`, … | `RemoteForEach(v.data.talks) { talk -> … }`, drawn for the rows there are |
 | New data | the slot plans again and the player gets new values | the smallest keyed change goes to the document being shown |
 | A tap | the action's payload names a row by its place | the payload carries the row's own fields |
 
 - `LiveContract` is an ordinary contract plus the key of each list. Data still goes through
   `ContractBinder`: a dataset that it refuses leaves the last one on screen.
-- One class is a list's row for all three: the contract's fields (`fieldsOf`), the data (`rows`) and the
-  template. The limits that Kotlin can't say are in `@RowField`.
+- One class is the dataset for the contract, the data and the template. The contract declares each input from
+  a property of it, so a name or a type that doesn't fit doesn't compile. Whether a field is required, and
+  its default, come from the class; limits and descriptions are in the contract.
 
   ```kotlin
-  @Serializable
-  data class Talk(val id: String, @RowField(maxLength = 40) val name: String, val starred: Boolean = false)
+  @Serializable data class Agenda(val title: String, val talks: List<Talk>)
+  @Serializable data class Talk(val id: String, val name: String, val starred: Boolean = false)
 
-  val talks = list("talks", max = 1_000) { fieldsOf<Talk>() }   // in the contract
+  object AgendaContract : LiveContractDef<Agenda>(Agenda.serializer(), "demo/agenda", major = 1) {
+    val title = string(Agenda::title, maxLength = 80)
+    val talks = list(Agenda::talks, key = Talk::id, max = 1_000) {
+      string(Talk::id)
+      string(Talk::name, maxLength = 40)
+      bool(Talk::starred)
+    }
+    val star = action("star", "demo:star", arg = Talk::id)
+  }
 
-  private val RemoteData<Talk>.name by Talk::name               // beside the template
-  RemoteForEach(v.list<Talk>(AgendaContract.talks)) { talk ->
+  AgendaContract.data(Agenda("Today", talks))              // in the app
+
+  val RemoteData<Agenda>.talks by Agenda::talks            // beside the template
+  val RemoteData<Talk>.name by Talk::name
+
+  RemoteForEach(v.data.talks) { talk ->
     RemoteText(talk.name, RemoteModifier.clickable(talk.action(AgendaContract.star)))
   }
   ```
 
+  A property that the contract doesn't declare is refused when the contract is made. What the template reads
+  is rc-players' own structured data; Livery adds only the contract and its checks.
 - The capture checks what the document reads against the contract: a field that it doesn't have, or reads
   as another type, fails, and so does an action whose arguments the row lacks.
 - `LiveSlot` asks the planner first for a template tagged `data: live`, then for any other. An app
@@ -73,10 +88,10 @@ Confetti's `livery/live` adds a third checkout on top and feeds this from Apollo
 
 ## Not supported
 
-- A class for the whole contract: its actions, examples and `since` are still written in the `ContractDef`.
+- Examples from the class: they are still maps of the contract's handles.
 - Colours, images and 64-bit numbers inside a row (a long goes as text). Theme colours work as they do elsewhere.
-- One contract whose lists have different keys. The key is written beside the contract; putting it
-  in `ListSpec` would be a protocol change.
+- A list's key in the published contract. It is only in the Kotlin declaration; putting it in `ListSpec`
+  would be a protocol change.
 - Android, widgets, Wear, Swift and the web. The rc-players modules have no Android target yet, and only the Kotlin
   player reads the extension. `flatten` covers these with a snapshot that doesn't follow the data.
 - Documents that write to the data directly: a tap is always an action for the app.

@@ -46,7 +46,6 @@ import ee.schimke.livery.client.TemplateQuery
 import ee.schimke.livery.client.TemplateRepository
 import ee.schimke.livery.client.TrustPolicy
 import ee.schimke.livery.compose.LiveryHost
-import ee.schimke.livery.protocol.ContractDef
 import ee.schimke.livery.protocol.Design
 import ee.schimke.livery.protocol.InstallPolicy
 import ee.schimke.livery.protocol.PlayerCapabilities
@@ -63,33 +62,35 @@ import kotlinx.serialization.json.JsonObject
 import okio.FileSystem
 import okio.Path.Companion.toOkioPath
 
+@Serializable internal data class Agenda(val title: String, val talks: List<Talk>)
+
+@Serializable internal data class Talk(val id: String, val name: String, val starred: Boolean = false)
+
 /** A list a flat template can show three rows of, and a live one all of. */
-internal object AgendaContract : ContractDef("demo/agenda", major = 1, title = "Agenda") {
-  val title = string("title", required = true)
-  val talks = list("talks", max = 1_000) { fieldsOf<Talk>() }
-  val id = talks.field("id")
-  val name = talks.field("name")
-  val star = action("star", "demo:star", arg = "id")
+internal object AgendaContract : LiveContractDef<Agenda>(Agenda.serializer(), "demo/agenda", major = 1, title = "Agenda") {
+  val title = string(Agenda::title)
+  val talks = list(Agenda::talks, key = Talk::id, max = 1_000) {
+    string(Talk::id)
+    string(Talk::name, maxLength = 40)
+    bool(Talk::starred)
+  }
+  val star = action("star", "demo:star", arg = Talk::id)
 }
 
-internal val agenda = LiveContract(AgendaContract, AgendaContract.talks to AgendaContract.id)
-
-@Serializable
-internal data class Talk(val id: String, @RowField(maxLength = 40) val name: String, val starred: Boolean = false)
-
+internal val RemoteData<Agenda>.title by Agenda::title
+private val RemoteData<Agenda>.talks by Agenda::talks
 private val RemoteData<Talk>.name by Talk::name
 private val RemoteData<Talk>.starred by Talk::starred
 
-internal fun dataset(talks: List<Talk>, title: String = "Today"): JsonObject =
-  with(AgendaContract) { data(mapOf(this.title to title, this.talks to this.talks.rows(talks))) }
+internal fun dataset(talks: List<Talk>, title: String = "Today"): JsonObject = AgendaContract.data(Agenda(title, talks))
 
 /** The live design: each talk, a mark while it is starred, and how often this person tapped its name. */
 @Composable
 @RemoteComposable
-internal fun LiveAgenda(v: LiveValues) {
+internal fun LiveAgenda(v: LiveValues<Agenda>) {
   RemoteColumn {
-    RemoteText(v.string(AgendaContract.title))
-    RemoteForEach(v.list<Talk>(AgendaContract.talks)) { talk ->
+    RemoteText(v.data.title)
+    RemoteForEach(v.data.talks) { talk ->
       val taps = remember { MutableRemoteInt(0) }
       RemoteText(talk.name, RemoteModifier.clickable(valueChangeAction(taps, taps + 1)))
       RemoteText(talk.starred.select("on".rs, "off".rs), RemoteModifier.clickable(talk.action(AgendaContract.star)))
@@ -106,7 +107,7 @@ internal fun FlatAgenda(v: LiveryValues, rows: Int) {
     RemoteText(v.string(AgendaContract.title))
     for (i in 0 until rows) {
       RemoteText(
-        v.string(AgendaContract.talks, i, AgendaContract.name),
+        v.string(AgendaContract.talks, i, AgendaContract.talks.field(Talk::name)),
         RemoteModifier.visibility(v.count(AgendaContract.talks).isGreaterThan(RemoteInt(i)).toRemoteInt()),
       )
     }
@@ -116,7 +117,7 @@ internal fun FlatAgenda(v: LiveryValues, rows: Int) {
 internal val flatTarget = Target(Surfaces.IN_APP, 7, listOf("androidx"))
 internal val liveTarget = flatTarget.copy(profiles = listOf("androidx", LiveContract.PROFILE))
 
-internal val liveTemplate: CapturedTemplate by lazy { runBlocking { LiveTemplates.capture(agenda, liveTarget, 360, 640) { LiveAgenda(it) } } }
+internal val liveTemplate: CapturedTemplate by lazy { runBlocking { LiveTemplates.capture(AgendaContract, liveTarget, 360, 640) { LiveAgenda(it) } } }
 
 internal fun flatTemplate(rows: Int): CapturedTemplate = runBlocking { LiveryCapture.capture(flatTarget, 360, 640) { FlatAgenda(LiveryValues(AgendaContract), rows) } }
 
@@ -164,7 +165,7 @@ internal class App(old: Boolean = false, rows: Int = 3) {
     clock = clock,
     player = LivePlayer(),
   )
-  val data = LiveData(agenda)
+  val data = LiveData(AgendaContract.live)
 
   fun play(block: ComposeUiTest.() -> Unit) = runSkikoComposeUiTest(Size(720f, 1280f), Density(2f)) {
     setContent { LiveSlot(data, query, planner, host, Modifier.fillMaxWidth()) { reason -> reason?.let { androidx.compose.foundation.text.BasicText("fallback: $it") } } }

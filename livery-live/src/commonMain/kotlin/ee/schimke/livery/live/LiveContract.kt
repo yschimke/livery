@@ -2,9 +2,6 @@ package ee.schimke.livery.live
 
 import ee.schimke.composeai.rcdata.RcDataStep
 import ee.schimke.livery.protocol.Contract
-import ee.schimke.livery.protocol.ContractDef
-import ee.schimke.livery.protocol.ContractInput
-import ee.schimke.livery.protocol.ContractList
 import ee.schimke.livery.protocol.ValueType
 
 /**
@@ -16,9 +13,6 @@ import ee.schimke.livery.protocol.ValueType
  * `ListSpec.key` would be a change of the protocol (docs/LIVE_DATA.md).
  */
 class LiveContract(val contract: Contract, val keys: Map<String, String>) {
-  constructor(def: ContractDef, vararg keys: Pair<ContractList, ContractInput>) :
-    this(def.toContract(), keys.associate { (list, key) -> list.name to key.name })
-
   init {
     for (name in contract.lists.keys) require(name in keys) { "${contract.ref}: the list $name has no key" }
     for ((name, key) in keys) {

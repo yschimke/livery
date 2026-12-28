@@ -9,6 +9,7 @@ import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcdata.RcDataChange
 import ee.schimke.livery.protocol.TemplateEvent
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -118,9 +119,10 @@ val LiveSlotTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fals
     )
   }
 
-  test("a list declared from its row's class is the one written by hand") {
+  test("a contract declared from its class is the one written by hand") {
     val byHand = object : ee.schimke.livery.protocol.ContractDef("demo/agenda", major = 1) {
       init {
+        string("title", required = true)
         list("talks", max = 1_000) {
           string("id", required = true)
           string("name", required = true, maxLength = 40)
@@ -128,6 +130,20 @@ val LiveSlotTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fals
         }
       }
     }.toContract()
+    assertEquals(byHand.inputs, AgendaContract.toContract().inputs)
     assertEquals(byHand.lists, AgendaContract.toContract().lists)
+  }
+
+  test("a contract that leaves out a property of its class is refused") {
+    val noTitle = object : LiveContractDef<Agenda>(Agenda.serializer(), "demo/agenda", major = 1) {
+      init { list(Agenda::talks, key = Talk::id, max = 3) { string(Talk::id); string(Talk::name); bool(Talk::starred) } }
+    }
+    assertEquals("demo/agenda@1 doesn't declare [title] of ${Agenda.serializer().descriptor.serialName}", assertFailsWith<IllegalArgumentException> { noTitle.live }.message)
+    val noName = assertFailsWith<IllegalArgumentException> {
+      object : LiveContractDef<Agenda>(Agenda.serializer(), "demo/agenda", major = 1) {
+        init { list(Agenda::talks, key = Talk::id, max = 3) { string(Talk::id); bool(Talk::starred) } }
+      }
+    }
+    assertEquals("demo/agenda@1 list talks doesn't declare [name] of Talk", noName.message)
   }
 }
