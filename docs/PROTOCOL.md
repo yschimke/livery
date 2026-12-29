@@ -663,7 +663,8 @@ the same way. The slot is:
 - **always**, when there is a rule otherwise: its decision shows, and nothing is asked;
 - **no**, with neither: nothing shows and nothing is asked.
 
-This is worked out on the device and must not wait for the network. For a *maybe* the client asks
+This is worked out on the device and must not wait for the network, and again when a rule, an ask
+or an experiment starts or ends while the slot is on screen. For a *maybe* the client asks
 the app's server, in the app's own way, with the placement, the app's parameters for it (the session
 the screen is about) and the decision context. The server answers with nothing, or an **answer**: an
 `id`, a `kind`, a JSON object `value` and a `revision` that grows with each change to that id. The

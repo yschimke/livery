@@ -9,6 +9,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -168,16 +169,23 @@ class OptionalSlots(
     val visit = Visit()
     try {
       repository.revision.collectLatest {
-        when (val c = content(placement)) {
-          SlotContent.No -> show(visit, placement, SlotShown.Nothing)
-          is SlotContent.Always -> show(visit, placement, SlotShown.Local(c.decision))
-          is SlotContent.Maybe -> asking(visit, place, c)
+        while (true) {
+          val c = content(placement)
+          // Worked out again when a rule, an ask or an experiment starts or ends with the slot on screen.
+          val until = known.value[placement]?.untilEpochMs ?: Long.MAX_VALUE
+          val left = if (until == Long.MAX_VALUE) until else max(1, until - clock.nowEpochMs())
+          withTimeoutOrNull(left) {
+            when (c) {
+              SlotContent.No -> show(visit, placement, SlotShown.Nothing)
+              is SlotContent.Always -> show(visit, placement, SlotShown.Local(c.decision))
+              is SlotContent.Maybe -> asking(visit, place, c)
+            }
+            awaitCancellation()
+          }
         }
       }
     } finally {
-      val now = clock.nowEpochMs()
-      seen.update { s -> s + visit.keys.filter { it in s }.associateWith { now } }
-      visible.update { v -> v - visit.keys + visit.keys.filter { (v[it] ?: 0) > 1 }.associateWith { v.getValue(it) - 1 } }
+      leave(visit, visit.keys.toSet())
     }
   }.distinctUntilChanged()
 
@@ -187,8 +195,9 @@ class OptionalSlots(
   }
 
   private suspend fun ProducerScope<SlotShown>.show(visit: Visit, placement: String, shown: SlotShown) {
+    val keys = keysOf(shown)
+    leave(visit, visit.keys - keys.toSet())
     idOf(shown)?.let { id ->
-      val keys = keysOf(shown)
       val new = keys.filter { it !in visit.keys }
       // Another showing than the last: its impression counts.
       seen.update { s -> s - new.filterNot(::lately).toSet() }
@@ -198,6 +207,14 @@ class OptionalSlots(
     }
     visit.shown.value = shown
     send(shown)
+  }
+
+  /** [keys] are no longer on screen in [visit]: when they were last seen decides whether they count again. */
+  private fun leave(visit: Visit, keys: Set<String>) {
+    val now = clock.nowEpochMs()
+    seen.update { s -> s + keys.filter { it in s }.associateWith { now } }
+    visible.update { v -> v - keys + keys.filter { (v[it] ?: 0) > 1 }.associateWith { v.getValue(it) - 1 } }
+    visit.keys -= keys
   }
 
   private suspend fun ProducerScope<SlotShown>.asking(visit: Visit, place: Place, c: SlotContent.Maybe): Unit = coroutineScope {

@@ -143,6 +143,38 @@ val OptionalSlotsTest by testSuite {
     assertEquals(0, app.asked.size)
   }
 
+  test("an ask starts and ends while its slot is on screen") {
+    val app = App(testScope, asks = listOf(ask(ttl = 10).copy(startEpochMs = 60_000, endEpochMs = 120_000)))
+    app.answer = { card("poll") }
+    app.visit {
+      delay(50_000)
+      assertEquals(0, app.asked.size)
+      delay(20_000)
+      assertEquals("poll", app.shown.last())
+      delay(60_000)
+      assertNull(app.shown.last())
+      val asked = app.asked.size
+      delay(600_000)
+      assertEquals(asked, app.asked.size)
+    }
+  }
+
+  test("a card back after another took its place counts again") {
+    val app = App(testScope, asks = listOf(ask(ttl = 10, every = 10).copy(answerFrequency = FrequencyCap(1, 86_400))))
+    var id = "first"
+    app.answer = { card(id) }
+    app.visit {
+      delay(5_000)
+      assertEquals("first", app.shown.last())
+      id = "second"
+      delay(120_000)
+      assertEquals("second", app.shown.last())
+      id = "first"
+      delay(20_000)
+      assertNull(app.shown.last())
+    }
+  }
+
   test("a server that fails is asked again more and more rarely") {
     val app = App(testScope, asks = listOf(ask(ttl = 3_600)))
     app.answer = { error("down") }
