@@ -378,20 +378,23 @@ class OptionalSlots(
     SlotShown.Nothing -> PlanResult.Fallback("nothing to show")
     is SlotShown.Local -> {
       val ref = shown.decision.template
-      val m = repository.current()
-      val contract = ref.contract ?: ref.designId?.let { m?.design(it)?.contract } ?: m?.templates?.firstOrNull { it.sha256 == ref.sha256 }?.contract
+      val contract = contractOf(ref, repository.current())
       if (contract == null) PlanResult.Fallback("no contract for $ref") else planner.forDecision(query(contract), shown.decision, extra)
     }
     is SlotShown.Answered -> read(shown.answer)?.let { planAnswer(placement, shown, it, extra) } ?: PlanResult.Fallback("nothing draws ${shown.answer.kind}")
   }
 
+  private fun contractOf(ref: TemplateRef, m: Manifest?): String? =
+    ref.contract ?: ref.designId?.let { m?.design(it)?.contract } ?: m?.templates?.firstOrNull { it.sha256 == ref.sha256 }?.contract
+
   /**
-   * [plan] from memory, for `LiverySlot`'s `planNow`: an answer of a kind drawn before at this catalog draws in the
-   * frame it arrives in, so a card that takes another's place leaves no gap. Null when that isn't known yet.
+   * [plan] from memory, for `LiverySlot`'s `planNow`: a card whose template was planned before at this catalog draws in
+   * the frame it arrives in, so one that takes another's place leaves no gap. Null when that isn't known yet.
    */
   fun planNow(placement: String, shown: SlotShown, extra: Bindings = Bindings.EMPTY): PlanResult? {
-    if (shown !is SlotShown.Answered) return null
     val m = catalog.value?.takeIf { it.first == repository.revision.value }?.second ?: return null
+    if (shown is SlotShown.Local) return contractOf(shown.decision.template, m)?.let { planner.forDecisionNow(query(it), shown.decision, extra) }
+    if (shown !is SlotShown.Answered) return null
     val d = reader.read(m, shown.answer) ?: return null
     val q = query(d.contract)
     return planner.forAppDataNow(q.copy(facts = q.facts + d.facts), d.data, extra, shown.answer.id)?.let { placed(placement, shown, d, it) }

@@ -114,6 +114,20 @@ val LiveryOptionalSlotTest by testSuite(testConfig = TestConfig.testScope(isEnab
     }
   }
 
+  test("the catalogs own card that takes anothers place leaves no gap") {
+    val app = SlotApp(rules = listOf(PlacementRule("house", "home", TemplateRef(designId = "banner-classic"))))
+    lateinit var state: OptionalSlotState
+    runComposeUiTest {
+      screen(app) { state = it }
+      waitUntil(timeoutMillis = 10_000) { height() == 120.dp }
+      mainClock.autoAdvance = false
+      val shown = state.shown as SlotShown.Local
+      runOnUiThread { state.shown = SlotShown.Local(shown.decision.copy(decisionId = "local:other")) }
+      mainClock.advanceTimeByFrame()
+      assertEquals(120.dp, height())
+    }
+  }
+
   test("a kind nothing draws takes no room") {
     val app = SlotApp(asks = listOf(AskRule("cards", "home")))
     app.answer = PlacementAnswer("new", "unheard-of", JsonObject(emptyMap()))
