@@ -175,6 +175,27 @@ val OptionalSlotsTest by testSuite {
     }
   }
 
+  test("two screens with the same slot ask once") {
+    val app = App(testScope, asks = listOf(ask(ttl = 300, every = 5)))
+    app.answer = { card("poll") }
+    val other = testScope.launch { app.slots.follow("home").collect {} }
+    app.visit { delay(11_000) }
+    other.cancel()
+    assertEquals(3, app.asked.size)
+  }
+
+  test("an open slot asks again for someone who signs in") {
+    val app = App(testScope, asks = listOf(ask(ttl = 300)))
+    app.visit {
+      delay(1_000)
+      app.answer = { card("theirs") }
+      app.slots.clear()
+      delay(1_000)
+      assertEquals("theirs", app.shown.last())
+    }
+    assertEquals(2, app.asked.size)
+  }
+
   test("a server that fails is asked again more and more rarely") {
     val app = App(testScope, asks = listOf(ask(ttl = 3_600)))
     app.answer = { error("down") }

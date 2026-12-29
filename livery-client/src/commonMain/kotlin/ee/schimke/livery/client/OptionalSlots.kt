@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -108,6 +109,7 @@ class OptionalSlots(
   private val visible = MutableStateFlow(emptyMap<String, Int>())
   private val askedForKind = MutableStateFlow(emptyMap<String, Long>())
   private val generation = MutableStateFlow(0)
+  private val turns = MutableStateFlow(emptyMap<Place, Mutex>())
   private val io = Mutex()
   private val counting = Mutex()
   private var loaded = store == null
@@ -235,8 +237,13 @@ class OptionalSlots(
         h?.let { min(interval, it.askedAtEpochMs + interval - clock.nowEpochMs()) } ?: 0
       }
       // A card that comes or goes meanwhile changes how long to wait.
-      if (wait > 0 && withTimeoutOrNull(wait) { visit.shown.first { (it is SlotShown.Answered) != onScreen } } != null) continue
-      if (ask(place)) failures.value = 0 else failures.update { it + 1 }
+      // So does another screen's answer, or one forgotten when someone signs in.
+      if (wait > 0 && withTimeoutOrNull(wait) {
+          combine(visit.shown, held.map { it[place]?.askedAtEpochMs }.distinctUntilChanged(), ::Pair)
+            .first { (shown, asked) -> (shown is SlotShown.Answered) != onScreen || asked != h?.askedAtEpochMs }
+        } != null
+      ) continue
+      if (ask(place, h?.askedAtEpochMs)) failures.value = 0 else failures.update { it + 1 }
     }
   }
 
@@ -252,8 +259,18 @@ class OptionalSlots(
     return if (capped) otherwise else SlotShown.Answered(c.ask, answer)
   }
 
-  /** Asks the server once. False when it didn't answer. */
-  private suspend fun ask(place: Place): Boolean {
+  /**
+   * Asks the server once, unless another screen did since [last], while this one waited its turn.
+   * False when it didn't answer.
+   */
+  private suspend fun ask(place: Place, last: Long?): Boolean = turn(place).withLock {
+    if (held.value[place]?.askedAtEpochMs.let { it != null && it != last }) true else askNow(place)
+  }
+
+  /** One question at a time about [place]. */
+  private fun turn(place: Place): Mutex = turns.updateAndGet { if (place in it) it else it + (place to Mutex()) }.getValue(place)
+
+  private suspend fun askNow(place: Place): Boolean {
     val asked = generation.value
     val answer = try {
       server.ask(PlacementAsk(place.placement, place.params, contextNow()))
