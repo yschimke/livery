@@ -74,5 +74,6 @@ fun LiveryOptionalSlot(state: OptionalSlotState, host: LiveryHost, modifier: Mod
     modifier = modifier,
     fallback = { reason -> if (reason != null) SideEffect { state.undrawable = shown } },
     slotId = "optional:${state.placement}",
+    planNow = { state.slots.planNow(state.placement, shown, theme) },
   ) { state.slots.plan(state.placement, shown, theme) }
 }

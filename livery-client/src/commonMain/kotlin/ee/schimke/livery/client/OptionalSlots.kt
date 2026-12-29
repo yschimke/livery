@@ -99,6 +99,9 @@ class OptionalSlots(
 
   private data class Known(val content: SlotContent, val revision: Long, val context: DecisionContext, val untilEpochMs: Long, val counted: Boolean = false)
 
+  /** The last question about a place that brought no answer, or is still out, and how many in a row failed. */
+  private data class Attempt(val atEpochMs: Long, val failures: Int)
+
   /** The device's answer per placement, as last worked out. */
   private val known = MutableStateFlow(emptyMap<String, Known>())
   private val held = MutableStateFlow(emptyMap<Place, Held>())
@@ -111,6 +114,10 @@ class OptionalSlots(
   private val askedForKind = MutableStateFlow(emptyMap<String, Long>())
   private val generation = MutableStateFlow(0)
   private val turns = MutableStateFlow(emptyMap<Place, Mutex>())
+  /** Kept here, not by each screen: a second one, or the same one opened again, waits as long. */
+  private val attempts = MutableStateFlow(emptyMap<Place, Attempt>())
+  /** The catalog [content] last read and its revision, for [planNow]. */
+  private val catalog = MutableStateFlow<Pair<Long, Manifest>?>(null)
   private val io = Mutex()
   private val counting = Mutex()
   private var loaded = store == null
@@ -127,6 +134,7 @@ class OptionalSlots(
   suspend fun content(placement: String): SlotContent {
     val revision = repository.revision.value
     val m = repository.current()
+    if (m != null) catalog.value = revision to m
     val c = contextNow()
     val exempt = seen.value.keys.filterTo(mutableSetOf(), ::lately)
     val content = rules.content(placement, c, exempt)
@@ -230,16 +238,16 @@ class OptionalSlots(
    * is reached and its last card has left, or the user no longer meets its conditions.
    */
   private suspend fun ProducerScope<SlotShown>.asking(visit: Visit, place: Place, ask: AskRule): Unit = coroutineScope {
-    val failures = MutableStateFlow(0)
+    val failing = attempts.map { (it[place]?.failures ?: 0) > 0 }.distinctUntilChanged()
     val over = MutableStateFlow(false)
     val polling = launch {
-      poll(visit, place, ask, failures)
+      poll(visit, place, ask)
       over.value = true
     }
-    combine(held.map { it[place] }.distinctUntilChanged(), failures, over, ::Triple).transformWhile { (h, failed, ended) ->
+    combine(held.map { it[place] }.distinctUntilChanged(), failing, over, ::Triple).transformWhile { (h, failed, ended) ->
       // Worked out for each answer: a cap reached since keeps what isn't on screen from starting to show.
       val c = if (ended) null else applying(place, ask)
-      if (c != null) emit(choose(visit.shown.value, c, h, failed > 0))
+      if (c != null) emit(choose(visit.shown.value, c, h, failed))
       c != null
     }.collect { show(visit, place.placement, it) }
     polling.cancel()
@@ -250,28 +258,31 @@ class OptionalSlots(
     (content(place.placement) as? SlotContent.Maybe)?.takeIf { it.ask == ask }
 
   /** Asks the server whenever it is time to, for as long as [ask] applies. */
-  private suspend fun poll(visit: Visit, place: Place, ask: AskRule, failures: MutableStateFlow<Int>) {
+  private suspend fun poll(visit: Visit, place: Place, ask: AskRule) {
     while (true) {
       val h = held.value[place]
+      val tried = attempts.value[place]
       val onScreen = visit.shown.value is SlotShown.Answered
       val interval = max(MIN_INTERVAL_MILLIS, (ask.everySeconds?.takeIf { onScreen } ?: ask.ttlSeconds) * 1000)
-      val wait = if (failures.value > 0) {
-        min(MAX_RETRY_MILLIS, min(interval, RETRY_MILLIS) shl min(failures.value - 1, 8))
+      val wait = if (tried != null && tried.failures > 0) {
+        left(tried.atEpochMs, min(MAX_RETRY_MILLIS, min(interval, RETRY_MILLIS) shl min(tried.failures - 1, 8)))
       } else {
-        // An answer from another run (a clock set back since) never waits longer than its interval.
-        h?.let { min(interval, it.askedAtEpochMs + interval - clock.nowEpochMs()) } ?: 0
+        max(h?.let { left(it.askedAtEpochMs, interval) } ?: 0, tried?.let { left(it.atEpochMs, MIN_INTERVAL_MILLIS) } ?: 0)
       }
       // A card that comes or goes meanwhile changes how long to wait.
-      // So does another screen's answer, or one forgotten when someone signs in.
+      // So does another screen's answer or attempt, or one forgotten when someone signs in.
       if (wait > 0 && withTimeoutOrNull(wait) {
-          combine(visit.shown, held.map { it[place]?.askedAtEpochMs }.distinctUntilChanged(), ::Pair)
-            .first { (shown, asked) -> (shown is SlotShown.Answered) != onScreen || asked != h?.askedAtEpochMs }
+          combine(visit.shown, held.map { it[place]?.askedAtEpochMs }.distinctUntilChanged(), attempts.map { it[place] }.distinctUntilChanged(), ::Triple)
+            .first { (shown, asked, attempt) -> (shown is SlotShown.Answered) != onScreen || asked != h?.askedAtEpochMs || attempt != tried }
         } != null
       ) continue
       if (applying(place, ask) == null) return
-      if (ask(place, h?.askedAtEpochMs)) failures.value = 0 else failures.update { it + 1 }
+      ask(place, h?.askedAtEpochMs, tried)
     }
   }
+
+  /** How much of [interval] is left since [atEpochMs]: never more than all of it, for a clock set back since. */
+  private fun left(atEpochMs: Long, interval: Long): Long = min(interval, atEpochMs + interval - clock.nowEpochMs())
 
   /** What to show for the answer held: what is on screen stays until the server says otherwise. */
   private suspend fun choose(shown: SlotShown, c: SlotContent.Maybe, h: Held?, failing: Boolean): SlotShown {
@@ -285,35 +296,41 @@ class OptionalSlots(
     return if (capped) otherwise else SlotShown.Answered(c.ask, answer)
   }
 
-  /**
-   * Asks the server once, unless another screen did since [last], while this one waited its turn.
-   * False when it didn't answer.
-   */
-  private suspend fun ask(place: Place, last: Long?): Boolean = turn(place).withLock {
-    if (held.value[place]?.askedAtEpochMs.let { it != null && it != last }) true else askNow(place)
+  /** Asks the server once, unless another screen did since [asked] and [tried], while this one waited its turn. */
+  private suspend fun ask(place: Place, asked: Long?, tried: Attempt?): Unit = turn(place).withLock {
+    if (held.value[place]?.askedAtEpochMs == asked && attempts.value[place] == tried) askNow(place)
   }
 
   /** One question at a time about [place]. */
   private fun turn(place: Place): Mutex = turns.updateAndGet { if (place in it) it else it + (place to Mutex()) }.getValue(place)
 
-  private suspend fun askNow(place: Place): Boolean {
+  private suspend fun askNow(place: Place) {
     val asked = generation.value
+    val failures = attempts.value[place]?.failures ?: 0
+    // Before the question: a screen that leaves while it is out has still asked.
+    attempted(place, failures)
     val answer = try {
       server.ask(PlacementAsk(place.placement, place.params, contextNow()))
     } catch (e: CancellationException) {
       throw e
     } catch (_: Exception) {
-      return false
+      if (asked == generation.value) attempted(place, failures + 1)
+      return
     }
     // Asked for someone who has since signed out.
-    if (asked != generation.value) return true
+    if (asked != generation.value) return
     val now = clock.nowEpochMs()
     held.update { all ->
       val next = all + (place to Held(place.placement, place.params, answer?.newest(all[place]?.answer), now))
       if (next.size <= MAX_HELD) next else next.entries.sortedByDescending { it.value.askedAtEpochMs }.take(MAX_HELD).associate { it.toPair() }
     }
+    attempts.update { it - place }
     save()
-    return true
+  }
+
+  private fun attempted(place: Place, failures: Int) = attempts.update { all ->
+    val next = all + (place to Attempt(clock.nowEpochMs(), failures))
+    if (next.size <= MAX_HELD) next else next.entries.sortedByDescending { it.value.atEpochMs }.take(MAX_HELD).associate { it.toPair() }
   }
 
   /**
@@ -332,6 +349,7 @@ class OptionalSlots(
   suspend fun clear() {
     load()
     generation.update { it + 1 }
+    attempts.value = emptyMap()
     held.value = emptyMap()
     save()
   }
@@ -351,10 +369,25 @@ class OptionalSlots(
     is SlotShown.Answered -> read(shown.answer)?.let { planAnswer(placement, shown, it, extra) } ?: PlanResult.Fallback("nothing draws ${shown.answer.kind}")
   }
 
+  /**
+   * [plan] from memory, for `LiverySlot`'s `planNow`: an answer of a kind drawn before at this catalog draws in the
+   * frame it arrives in, so a card that takes another's place leaves no gap. Null when that isn't known yet.
+   */
+  fun planNow(placement: String, shown: SlotShown, extra: Bindings = Bindings.EMPTY): PlanResult? {
+    if (shown !is SlotShown.Answered) return null
+    val m = catalog.value?.takeIf { it.first == repository.revision.value }?.second ?: return null
+    val d = reader.read(m, shown.answer) ?: return null
+    val q = query(d.contract)
+    return planner.forAppDataNow(q.copy(facts = q.facts + d.facts), d.data, extra, shown.answer.id)?.let { placed(placement, shown, d, it) }
+  }
+
   private suspend fun planAnswer(placement: String, shown: SlotShown.Answered, d: ContractDataset, extra: Bindings): PlanResult {
     val q = query(d.contract)
     val r = planner.forAppData(q.copy(facts = q.facts + d.facts), d.data, extra, decisionId = shown.answer.id)
-    if (r !is PlanResult.Ready) return r
+    return if (r is PlanResult.Ready) placed(placement, shown, d, r) else r
+  }
+
+  private fun placed(placement: String, shown: SlotShown.Answered, d: ContractDataset, r: PlanResult.Ready): PlanResult.Ready {
     // Its events say where it showed, as a rule's do.
     val arms = LocalRulesDecider.armsOf(shown.ask.rollout, shown.ask.arm)
     val decision = Decision(placement, shown.answer.id, TemplateRef(designId = r.plan.template.entry.designId), d.data, shown.ask.ttlSeconds, experiments = arms)

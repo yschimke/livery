@@ -271,6 +271,39 @@ val OptionalSlotsTest by testSuite {
     assertEquals(listOf<String?>(null), app.shown)
   }
 
+  test("screens share the wait after a failure") {
+    val app = App(testScope, asks = listOf(ask(ttl = 3_600)))
+    app.answer = { error("down") }
+    val other = testScope.launch { app.slots.follow("home").collect {} }
+    app.visit { delay(20_000) }
+    other.cancel()
+    assertEquals(1, app.asked.size)
+    // Opened again: still waiting.
+    app.visit { delay(5_000) }
+    assertEquals(1, app.asked.size)
+    app.visit { delay(10_000) }
+    assertEquals(2, app.asked.size)
+  }
+
+  test("a screen opened and closed quickly asks at most every two seconds") {
+    val app = App(testScope, asks = listOf(ask()))
+    repeat(10) { app.visit { delay(20) } }
+    assertEquals(1, app.asked.size)
+    app.visit { delay(3_000) }
+    assertEquals(2, app.asked.size)
+  }
+
+  test("a second card of a kind is planned from memory") {
+    val app = App(testScope, asks = listOf(ask()))
+    val first = SlotShown.Answered(ask(), card("first"))
+    val second = SlotShown.Answered(ask(), card("second"))
+    app.slots.prepare()
+    assertNull(app.slots.planNow("home", first))
+    val usual = assertIs<PlanResult.Ready>(app.slots.plan("home", second))
+    app.slots.plan("home", first)
+    assertEquals(usual, app.slots.planNow("home", second))
+  }
+
   test("a card on screen stays while the server is down") {
     val app = App(testScope, asks = listOf(ask(ttl = 10, every = 5)))
     app.answer = { if (it == 1) card("poll") else error("down") }

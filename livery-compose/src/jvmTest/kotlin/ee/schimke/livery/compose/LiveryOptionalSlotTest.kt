@@ -37,6 +37,7 @@ import ee.schimke.livery.client.MemoryKeyValueStore
 import ee.schimke.livery.client.OptionalSlots
 import ee.schimke.livery.client.PlacementAnswer
 import ee.schimke.livery.client.SlotPlanner
+import ee.schimke.livery.client.SlotShown
 import ee.schimke.livery.client.StaticSource
 import ee.schimke.livery.client.TemplateQuery
 import ee.schimke.livery.client.TemplateRepository
@@ -97,6 +98,22 @@ val LiveryOptionalSlotTest by testSuite(testConfig = TestConfig.testScope(isEnab
     }
   }
 
+  test("a card that takes anothers place leaves no gap") {
+    val app = SlotApp(asks = listOf(AskRule("cards", "home")))
+    app.answer = PlacementAnswer("first", "promo", JsonObject(emptyMap()))
+    app.gate.complete(Unit)
+    lateinit var state: OptionalSlotState
+    runComposeUiTest {
+      screen(app) { state = it }
+      waitUntil(timeoutMillis = 10_000) { height() == 120.dp }
+      mainClock.autoAdvance = false
+      val shown = state.shown as SlotShown.Answered
+      runOnUiThread { state.shown = shown.copy(answer = shown.answer.copy(id = "second")) }
+      mainClock.advanceTimeByFrame()
+      assertEquals(120.dp, height())
+    }
+  }
+
   test("a kind nothing draws takes no room") {
     val app = SlotApp(asks = listOf(AskRule("cards", "home")))
     app.answer = PlacementAnswer("new", "unheard-of", JsonObject(emptyMap()))
@@ -104,7 +121,7 @@ val LiveryOptionalSlotTest by testSuite(testConfig = TestConfig.testScope(isEnab
     lateinit var state: OptionalSlotState
     runComposeUiTest {
       screen(app) { state = it }
-      waitUntil(timeoutMillis = 10_000) { app.asked == 1 && state.shown != ee.schimke.livery.client.SlotShown.Nothing && state.isEmpty }
+      waitUntil(timeoutMillis = 10_000) { app.asked == 1 && state.shown != SlotShown.Nothing && state.isEmpty }
       assertEquals(0.dp, height())
     }
   }
