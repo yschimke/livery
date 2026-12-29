@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
@@ -170,7 +171,8 @@ class OptionalSlots(
     val place = Place(placement, params)
     val visit = Visit()
     try {
-      repository.revision.collectLatest {
+      // A new catalog, or another person ([clear]), changes what applies.
+      combine(repository.revision, generation, ::Pair).collectLatest {
         while (true) {
           val c = content(placement)
           // Worked out again when a rule, an ask or an experiment starts or ends with the slot on screen.
@@ -178,11 +180,11 @@ class OptionalSlots(
           val left = if (until == Long.MAX_VALUE) until else max(1, until - clock.nowEpochMs())
           withTimeoutOrNull(left) {
             when (c) {
-              SlotContent.No -> show(visit, placement, SlotShown.Nothing)
-              is SlotContent.Always -> show(visit, placement, SlotShown.Local(c.decision))
-              is SlotContent.Maybe -> asking(visit, place, c)
+              SlotContent.No -> { show(visit, placement, SlotShown.Nothing); awaitCancellation() }
+              is SlotContent.Always -> { show(visit, placement, SlotShown.Local(c.decision)); awaitCancellation() }
+              // Until the ask no longer applies.
+              is SlotContent.Maybe -> asking(visit, place, c.ask)
             }
-            awaitCancellation()
           }
         }
       }
@@ -219,17 +221,36 @@ class OptionalSlots(
     visit.keys -= keys
   }
 
-  private suspend fun ProducerScope<SlotShown>.asking(visit: Visit, place: Place, c: SlotContent.Maybe): Unit = coroutineScope {
+  /**
+   * Shows what the server says, asking as [ask] says, until [ask] is no longer the one for the slot: its cap
+   * is reached and its last card has left, or the user no longer meets its conditions.
+   */
+  private suspend fun ProducerScope<SlotShown>.asking(visit: Visit, place: Place, ask: AskRule): Unit = coroutineScope {
     val failures = MutableStateFlow(0)
-    launch {
-      combine(held.map { it[place] }.distinctUntilChanged(), failures, ::Pair).collect { (h, failed) ->
-        show(visit, place.placement, choose(visit.shown.value, c, h, failed > 0))
-      }
+    val over = MutableStateFlow(false)
+    val polling = launch {
+      poll(visit, place, ask, failures)
+      over.value = true
     }
+    combine(held.map { it[place] }.distinctUntilChanged(), failures, over, ::Triple).transformWhile { (h, failed, ended) ->
+      // Worked out for each answer: a cap reached since keeps what isn't on screen from starting to show.
+      val c = if (ended) null else applying(place, ask)
+      if (c != null) emit(choose(visit.shown.value, c, h, failed > 0))
+      c != null
+    }.collect { show(visit, place.placement, it) }
+    polling.cancel()
+  }
+
+  /** What the device says now, while it is still to ask with [ask]. */
+  private suspend fun applying(place: Place, ask: AskRule): SlotContent.Maybe? =
+    (content(place.placement) as? SlotContent.Maybe)?.takeIf { it.ask == ask }
+
+  /** Asks the server whenever it is time to, for as long as [ask] applies. */
+  private suspend fun poll(visit: Visit, place: Place, ask: AskRule, failures: MutableStateFlow<Int>) {
     while (true) {
       val h = held.value[place]
       val onScreen = visit.shown.value is SlotShown.Answered
-      val interval = max(MIN_INTERVAL_MILLIS, (c.ask.everySeconds?.takeIf { onScreen } ?: c.ask.ttlSeconds) * 1000)
+      val interval = max(MIN_INTERVAL_MILLIS, (ask.everySeconds?.takeIf { onScreen } ?: ask.ttlSeconds) * 1000)
       val wait = if (failures.value > 0) {
         min(MAX_RETRY_MILLIS, min(interval, RETRY_MILLIS) shl min(failures.value - 1, 8))
       } else {
@@ -243,6 +264,7 @@ class OptionalSlots(
             .first { (shown, asked) -> (shown is SlotShown.Answered) != onScreen || asked != h?.askedAtEpochMs }
         } != null
       ) continue
+      if (applying(place, ask) == null) return
       if (ask(place, h?.askedAtEpochMs)) failures.value = 0 else failures.update { it + 1 }
     }
   }
@@ -299,7 +321,10 @@ class OptionalSlots(
     save()
   }
 
-  /** Forgets every answer: they may be one person's. For signing in or out. */
+  /**
+   * Forgets every answer: they may be one person's. For signing in or out, once the app's context is the new
+   * person's: open slots are worked out again with it.
+   */
   suspend fun clear() {
     load()
     generation.update { it + 1 }

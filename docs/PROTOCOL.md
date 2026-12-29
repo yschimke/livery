@@ -664,7 +664,7 @@ the same way. The slot is:
 - **no**, with neither: nothing shows and nothing is asked.
 
 This is worked out on the device and must not wait for the network, and again when a rule, an ask
-or an experiment starts or ends while the slot is on screen. For a *maybe* the client asks
+or an experiment starts or ends, or someone signs in or out, while the slot is on screen. For a *maybe* the client asks
 the app's server, in the app's own way, with the placement, the app's parameters for it (the session
 the screen is about) and the decision context. The server answers with nothing, or an **answer**: an
 `id`, a `kind`, a JSON object `value` and a `revision` that grows with each change to that id. The
@@ -678,7 +678,7 @@ screen stays. An answer older than its `ttlSeconds` must not be drawn anew. Answ
 person's: a client must forget them when that person signs out.
 
 **Counting.** A cap says whether something may start to show. It never takes what is on screen
-away. Impressions count under `ask:<id>` for `frequency` and `ask:<id>:<answer id>` for
+away; a card that starts to show later, once the last has left, is checked again. Impressions count under `ask:<id>` for `frequency` and `ask:<id>:<answer id>` for
 `answerFrequency`; a rule's count under its own id. A client may count an impression soon after the
 same thing left the screen (a scroll, a rotation) as the same showing.
 

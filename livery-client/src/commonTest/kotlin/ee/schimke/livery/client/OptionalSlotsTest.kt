@@ -196,6 +196,54 @@ val OptionalSlotsTest by testSuite {
     assertEquals(2, app.asked.size)
   }
 
+  test("signing in and out changes whether an open slot asks") {
+    val app = App(testScope, asks = listOf(ask(ttl = 10).copy(conditions = Conditions(segments = setOf("attendee")))))
+    app.answer = { card("theirs") }
+    app.visit {
+      delay(30_000)
+      assertEquals(0, app.asked.size)
+      app.segments = setOf("attendee")
+      app.slots.clear()
+      delay(1_000)
+      assertEquals("theirs", app.shown.last())
+      app.segments = emptySet()
+      app.slots.clear()
+      delay(1_000)
+      assertNull(app.shown.last())
+      delay(60_000)
+      assertEquals(1, app.asked.size)
+    }
+  }
+
+  test("an open slot starts no new card once the ask's cap is reached") {
+    val app = App(testScope, asks = listOf(ask(ttl = 120, every = 5).copy(frequency = FrequencyCap(1, 86_400))))
+    app.answer = { if (it == 1) card("first") else null }
+    app.visit {
+      delay(10_000)
+      assertNull(app.shown.last())
+      assertEquals(2, app.asked.size)
+      app.answer = { card("second") }
+      delay(600_000)
+      assertNull(app.shown.last())
+      assertEquals(2, app.asked.size)
+    }
+  }
+
+  test("the catalog's own content keeps to its cap after a card took its place") {
+    val house = rule("house").copy(frequency = FrequencyCap(1, 86_400))
+    val app = App(testScope, rules = listOf(house), asks = listOf(ask(ttl = 10, every = 10).copy(priority = 1)))
+    app.visit {
+      delay(5_000)
+      assertEquals("local:house", app.shown.last())
+      app.answer = { card("poll") }
+      delay(120_000)
+      assertEquals("poll", app.shown.last())
+      app.answer = { null }
+      delay(20_000)
+      assertNull(app.shown.last())
+    }
+  }
+
   test("a server that fails is asked again more and more rarely") {
     val app = App(testScope, asks = listOf(ask(ttl = 3_600)))
     app.answer = { error("down") }
@@ -300,12 +348,15 @@ private class App(
   var answer: suspend (Int) -> PlacementAnswer? = { null }
   val asked = mutableListOf<PlacementAsk>()
 
+  /** Who is signed in. */
+  var segments = emptySet<String>()
+
   val slots = OptionalSlots(
     repository, LocalRulesDecider({ repository.current() }, MemoryFrequencyStore()),
     server = { asked += it; delay(50); answer(asked.size) },
     reader = { _, a -> if (a.kind == "test.tile") ContractDataset("live/status-tile@1", a.value) else null },
     planner = planner, clock = clock,
-    context = { DecisionContext(platform = "test", locale = "en", appVersion = 1, bucketingId = "u") },
+    context = { DecisionContext(platform = "test", locale = "en", appVersion = 1, bucketingId = "u", segments = segments) },
     query = { TemplateQuery(it, Fx.inApp) },
     store = store,
   )

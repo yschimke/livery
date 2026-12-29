@@ -97,7 +97,8 @@ When a tap changes a card (a vote), send it from the action's handler and hand t
 
 - [ ] The ask in `asks/`, and a projection and design for each kind it may bring.
 - [ ] A persisted `FrequencyStore`, and the host's events through `slots.events`.
-- [ ] `slots.clear()` when someone signs in or out: answers can be theirs.
+- [ ] `slots.clear()` when someone signs in or out, after the app's context says who: answers can be theirs, and
+  open slots are worked out again.
 - [ ] A schedule on asks for an event, so apps stop asking after it.
 
 Apps built before Livery had asks ignore them and never ask. The Swift package works out no, always
