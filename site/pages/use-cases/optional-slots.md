@@ -54,7 +54,8 @@ JSON, and a revision that grows with each change.
 ```
 
 A [projection](../projections.md) in the catalog turns that kind into a contract's data, and a design
-draws it. A new kind of card needs a catalog publish, not an app release.
+draws it. A new kind of card needs a catalog publish, not an app release. Give that design
+`"install": "Always"`: no rule names it, so an `OnDemand` one (the default) is never picked.
 
 ## 3. In the app
 
