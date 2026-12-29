@@ -244,6 +244,24 @@ val OptionalSlotsTest by testSuite {
     }
   }
 
+  test("a card at its cap isn't on the first frame of a later visit") {
+    val app = App(testScope, asks = listOf(ask(ttl = 300, every = 5).copy(frequency = FrequencyCap(1, 86_400))))
+    app.answer = { card("poll") }
+    app.visit { delay(21_000) }
+    assertEquals("poll", app.first())
+    delay(120_000)
+    assertNull(app.first())
+  }
+
+  test("an answer that holds for a second isn't shown anew after it") {
+    val app = App(testScope, asks = listOf(ask(ttl = 1)))
+    app.answer = { card("poll") }
+    app.visit { delay(100) }
+    assertEquals("poll", app.first())
+    delay(1_400)
+    assertNull(app.first())
+  }
+
   test("a server that fails is asked again more and more rarely") {
     val app = App(testScope, asks = listOf(ask(ttl = 3_600)))
     app.answer = { error("down") }

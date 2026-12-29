@@ -128,14 +128,18 @@ class OptionalSlots(
     val revision = repository.revision.value
     val m = repository.current()
     val c = contextNow()
-    val content = rules.content(placement, c, seen.value.keys.filterTo(mutableSetOf()) { lately(it) })
+    val exempt = seen.value.keys.filterTo(mutableSetOf(), ::lately)
+    val content = rules.content(placement, c, exempt)
     // What time alone can change: a rule, an ask or an experiment that starts or ends.
     val until = (
       m?.placements.orEmpty().filter { it.placement == placement }.flatMap { listOf(it.startEpochMs, it.endEpochMs) } +
         m?.asks.orEmpty().filter { it.placement == placement }.flatMap { listOf(it.startEpochMs, it.endEpochMs) } +
         m?.experiments.orEmpty().flatMap { listOf(it.startEpochMs, it.endEpochMs) }
       ).filterNotNull().filter { it > c.nowEpochMs }.minOrNull() ?: Long.MAX_VALUE
-    known.update { it + (placement to Known(content, revision, c.copy(nowEpochMs = 0), until)) }
+    // What is on screen now, or was just now, passed its caps for that: [now] can't take it for a later showing.
+    val keys = m?.placements.orEmpty().filter { it.placement == placement }.map { it.id } +
+      m?.asks.orEmpty().filter { it.placement == placement }.map(LocalRulesDecider::askKey)
+    known.update { it + (placement to Known(content, revision, c.copy(nowEpochMs = 0), until, counted = keys.any { k -> k in exempt || lately(k) })) }
     return content
   }
 
@@ -385,7 +389,7 @@ class OptionalSlots(
 
   private fun lately(key: String): Boolean = seen.value[key]?.let { key in visible.value || clock.nowEpochMs() - it < sameVisitMillis } == true
 
-  private fun fresh(ask: AskRule, h: Held): Boolean = clock.nowEpochMs() - h.askedAtEpochMs in 0 until max(MIN_INTERVAL_MILLIS, ask.ttlSeconds * 1000)
+  private fun fresh(ask: AskRule, h: Held): Boolean = clock.nowEpochMs() - h.askedAtEpochMs in 0 until ask.ttlSeconds * 1000
 
   private fun contextNow() = context().copy(nowEpochMs = clock.nowEpochMs())
 
