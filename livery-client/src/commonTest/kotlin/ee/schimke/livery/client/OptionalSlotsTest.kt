@@ -307,6 +307,19 @@ val OptionalSlotsTest by testSuite {
     assertNull(app.first())
   }
 
+  test("the catalog's own content without a cap is on the first frame of every visit") {
+    val app = App(testScope, rules = listOf(rule("house")), asks = listOf(ask(ttl = 300).copy(priority = 1, frequency = FrequencyCap(3, 86_400))))
+    repeat(3) {
+      app.visit { delay(5_000) }
+      delay(120_000)
+      if (it < 2) assertEquals("local:house", app.first())
+    }
+    val alone = App(testScope, rules = listOf(rule("house")))
+    alone.visit { delay(5_000) }
+    delay(120_000)
+    assertEquals("local:house", alone.first())
+  }
+
   test("screens share the wait after a failure") {
     val app = App(testScope, asks = listOf(ask(ttl = 3_600)))
     app.answer = { error("down") }

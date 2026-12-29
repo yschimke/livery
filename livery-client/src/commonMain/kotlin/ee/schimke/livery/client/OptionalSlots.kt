@@ -98,7 +98,11 @@ class OptionalSlots(
   @Serializable
   private data class Held(val placement: String, val params: Map<String, String>, val answer: PlacementAnswer?, val askedAtEpochMs: Long)
 
-  private data class Known(val content: SlotContent, val revision: Long, val context: DecisionContext, val untilEpochMs: Long, val counted: Boolean = false)
+  /** [capped] is what has a cap at this placement, and [doubted] what may have reached it since, or only passed for being on screen. */
+  private data class Known(
+    val content: SlotContent, val revision: Long, val context: DecisionContext, val untilEpochMs: Long,
+    val capped: Set<String>, val doubted: Set<String>,
+  )
 
   /** The last question about a place that brought no answer, or is still out, and how many in a row failed. */
   private data class Attempt(val atEpochMs: Long, val failures: Int)
@@ -146,9 +150,9 @@ class OptionalSlots(
         m?.experiments.orEmpty().flatMap { listOf(it.startEpochMs, it.endEpochMs) }
       ).filterNotNull().filter { it > c.nowEpochMs }.minOrNull() ?: Long.MAX_VALUE
     // What is on screen now, or was just now, passed its caps for that: [now] can't take it for a later showing.
-    val keys = m?.placements.orEmpty().filter { it.placement == placement }.map { it.id } +
-      m?.asks.orEmpty().filter { it.placement == placement }.map(LocalRulesDecider::askKey)
-    known.update { it + (placement to Known(content, revision, c.copy(nowEpochMs = 0), until, counted = keys.any { k -> k in exempt || lately(k) })) }
+    val capped = m?.placements.orEmpty().filter { it.placement == placement && it.frequency != null }.map { it.id }.toSet() +
+      m?.asks.orEmpty().filter { it.placement == placement && it.frequency != null }.map(LocalRulesDecider::askKey)
+    known.update { it + (placement to Known(content, revision, c.copy(nowEpochMs = 0), until, capped, capped.filterTo(mutableSetOf()) { k -> k in exempt || lately(k) })) }
     return content
   }
 
@@ -174,8 +178,8 @@ class OptionalSlots(
         }
       }
     }
-    // Something was counted since: a cap may be reached.
-    return shown.takeIf { !k.counted || shown == SlotShown.Nothing || keysOf(shown).all(::lately) }
+    // Its cap may be reached by now: worked out again. What has no cap is as good as before.
+    return shown.takeIf { keysOf(shown).all { it !in k.doubted || lately(it) } }
   }
 
   /**
@@ -436,7 +440,7 @@ class OptionalSlots(
     val now = clock.nowEpochMs()
     seen.update { s -> s + keys.associateWith { now } }
     for (key in new) rules.frequency.record(key, impression.atEpochMs)
-    if (new.isNotEmpty()) known.update { all -> all[placement]?.let { all + (placement to it.copy(counted = true)) } ?: all }
+    if (new.isNotEmpty()) known.update { all -> all[placement]?.let { all + (placement to it.copy(doubted = it.doubted + new.filter { k -> k in it.capped })) } ?: all }
   }
 
   private fun lately(key: String): Boolean = seen.value[key]?.let { key in visible.value || clock.nowEpochMs() - it < sameVisitMillis } == true
