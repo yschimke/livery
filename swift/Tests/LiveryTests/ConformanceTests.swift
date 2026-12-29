@@ -85,6 +85,36 @@ final class ConformanceTests: XCTestCase {
     }
   }
 
+  struct OptionalSlotFixture: Decodable {
+    struct Expect: Decodable, Equatable { var content: String; var ask: String?; var decisionId: String? }
+    struct Case: Decodable { var name: String; var rules: [PlacementRule]?; var asks: [AskRule]?; var impressions: [String: Int]?; var uncapped: Set<String>?; var expect: Expect }
+    var nowEpochMs: Int64
+    var experiments: [Experiment]
+    var cases: [Case]
+  }
+
+  func testOptionalSlots() async throws {
+    let f = try JSONDecoder().decode(OptionalSlotFixture.self, from: fixture("optional-slots.json"))
+    XCTAssertFalse(f.cases.isEmpty)
+    let empty = Data(#"{"catalog":"conformance","serial":1,"generatedAtEpochMs":0,"expiresAtEpochMs":1}"#.utf8)
+    for c in f.cases {
+      var m = try JSONDecoder().decode(Manifest.self, from: empty)
+      m.placements = c.rules ?? []
+      m.asks = c.asks ?? []
+      m.experiments = f.experiments
+      let counts = MemoryFrequencyStore()
+      for (key, n) in c.impressions ?? [:] { for _ in 0..<n { await counts.record(key, at: f.nowEpochMs - 1_000) } }
+      let context = DecisionContext(nowEpochMs: f.nowEpochMs, platform: "test", locale: "en", appVersion: 1, bucketingId: "u")
+      let got: OptionalSlotFixture.Expect
+      switch await LocalRulesDecider(frequency: counts).content("home", in: m, context: context, uncapped: c.uncapped ?? []) {
+      case .no: got = .init(content: "no", ask: nil, decisionId: nil)
+      case .always(let d): got = .init(content: "always", ask: nil, decisionId: d.decisionId)
+      case .maybe(let a, let d): got = .init(content: "maybe", ask: a.id, decisionId: d?.decisionId)
+      }
+      XCTAssertEqual(got, c.expect, c.name)
+    }
+  }
+
   struct ActionFixture: Decodable {
     struct Expect: Decodable { var args: [String: String]?; var problem: String? }
     struct Case: Decodable { var name: String; var action: String; var args: [String: String]; var expect: Expect }

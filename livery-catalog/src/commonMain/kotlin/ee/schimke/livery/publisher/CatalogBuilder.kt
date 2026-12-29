@@ -13,6 +13,7 @@ import ee.schimke.livery.protocol.ActionKinds
 import ee.schimke.livery.protocol.Presentation
 import ee.schimke.livery.protocol.ScreenValues
 import ee.schimke.livery.client.ContractEvolution
+import ee.schimke.livery.protocol.AskRule
 import ee.schimke.livery.protocol.AssetEntry
 import ee.schimke.livery.protocol.AssetKind
 import ee.schimke.livery.protocol.Contract
@@ -46,6 +47,7 @@ import kotlinx.serialization.json.Json
  * designs/<designId>/assets/<name>.png|webp|svg   images its templates need, named <name>
  * fonts/fonts.json                  FontFile list: the catalog's typefaces and their licences
  * placements/<any>.json             PlacementRule (local growth rules)
+ * asks/<any>.json                   AskRule (placements the app's server may fill)
  * experiments/<any>.json            Experiment (A/B tests over designs and placements)
  * seasons/<any>.json                Season (a design for everyone while it runs), written as an experiment
  * themes/<any>.json                 ThemePack
@@ -203,6 +205,7 @@ class CatalogBuilder(
     val contracts = jsonFiles(src.resolve("contracts")).map { json.decodeFromString(Contract.serializer(), it.readText()) }
     val themes = jsonFiles(src.resolve("themes")).map { json.decodeFromString(ThemePack.serializer(), it.readText()) }
     val placements = jsonFiles(src.resolve("placements")).map { json.decodeFromString(PlacementRule.serializer(), it.readText()) }
+    val asks = jsonFiles(src.resolve("asks")).map { json.decodeFromString(AskRule.serializer(), it.readText()) }
     val seasons = jsonFiles(src.resolve("seasons")).map { json.decodeFromString(Season.serializer(), it.readText()) }
     val authored = jsonFiles(src.resolve("experiments")).map { json.decodeFromString(Experiment.serializer(), it.readText()) }
     val projections = jsonFiles(src.resolve("projections")).map { json.decodeFromString(Projection.serializer(), it.readText()) }
@@ -393,6 +396,21 @@ class CatalogBuilder(
         }
       }
     }
+    asks.groupBy { it.id }.filter { it.value.size > 1 }.forEach { problems += "duplicate ask ${it.key}" }
+    for (a in asks) {
+      if (a.placement.isBlank()) problems += "ask ${a.id}: no placement"
+      if (a.ttlSeconds < 1) problems += "ask ${a.id}: ttlSeconds must be at least 1"
+      // A client asks no more often than every two seconds, whatever a rule says.
+      a.everySeconds?.let { if (it < 2) problems += "ask ${a.id}: everySeconds must be at least 2" }
+      for ((name, cap) in listOf("frequency" to a.frequency, "answerFrequency" to a.answerFrequency)) {
+        if (cap != null && (cap.maxImpressions < 1 || cap.perSeconds < 1)) problems += "ask ${a.id}: $name must allow at least one impression, over at least a second"
+      }
+      a.arm?.let { ref ->
+        val e = experiments.firstOrNull { it.id == ref.experiment }
+        if (e == null) problems += "ask ${a.id}: unknown experiment ${ref.experiment}"
+        else if (e.arms.none { it.id == ref.arm }) problems += "ask ${a.id}: experiment ${ref.experiment} has no arm ${ref.arm}"
+      }
+    }
     for (p in placements) p.arm?.let { a ->
       val e = experiments.firstOrNull { it.id == a.experiment }
       if (e == null) problems += "placement ${p.id}: unknown experiment ${a.experiment}"
@@ -445,6 +463,8 @@ class CatalogBuilder(
       imageProxy = config.imageProxy,
       // An older client ignores projections: what it can't project, it draws as it always has.
       projections = projections,
+      // An older client ignores asks, and shows what its placement rules say.
+      asks = asks,
     )
     val bytes = json.encodeToString(Manifest.serializer(), manifest).encodeUtf8()
     return Output(manifest, bytes, files, seasons.map { it.id }.toSet())

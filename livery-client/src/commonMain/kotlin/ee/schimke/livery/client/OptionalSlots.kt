@@ -1,0 +1,380 @@
+package ee.schimke.livery.client
+
+import ee.schimke.livery.protocol.AskRule
+import ee.schimke.livery.protocol.Decision
+import ee.schimke.livery.protocol.Manifest
+import ee.schimke.livery.protocol.TemplateEvent
+import ee.schimke.livery.protocol.TemplateRef
+import kotlin.math.max
+import kotlin.math.min
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.ProducerScope
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+
+/** One question to the app's server: what goes at [placement], for the thing [params] names (a session's id). */
+data class PlacementAsk(val placement: String, val params: Map<String, String>, val context: DecisionContext)
+
+/**
+ * What the server has for a placement: a [kind] and plain JSON, which the app needn't know. The catalog
+ * says what they draw ([AnswerReader]). A higher [revision] of the same [id] is newer.
+ */
+@Serializable
+data class PlacementAnswer(val id: String, val kind: String, val value: JsonObject, val revision: Long = 0)
+
+/** The app's own way to ask its server. Null is "nothing here"; an exception is "no answer", and is tried again later. */
+fun interface PlacementServer {
+  suspend fun ask(ask: PlacementAsk): PlacementAnswer?
+}
+
+/** Turns an answer into a contract's data with what the catalog says: `ProjectedAnswers` in `livery-projection`. */
+fun interface AnswerReader {
+  /** Null when the catalog has nothing for the answer's kind. */
+  fun read(manifest: Manifest, answer: PlacementAnswer): ContractDataset?
+}
+
+/** A dataset for [contract] (`id@major`), and the facts to select its design with. */
+data class ContractDataset(val contract: String, val data: JsonObject, val facts: Map<String, String> = emptyMap())
+
+/** What an optional slot shows now. */
+sealed interface SlotShown {
+  data object Nothing : SlotShown
+  /** The catalog's own content. */
+  data class Local(val decision: Decision) : SlotShown
+  /** The server's answer to [ask]. */
+  data class Answered(val ask: AskRule, val answer: PlacementAnswer) : SlotShown
+}
+
+/**
+ * Slots that are usually empty (PROTOCOL.md §8.4). The rules in the catalog, downloaded ahead, say for
+ * each placement whether it shows nothing, something the catalog has, or whether to ask the app's
+ * server, so a screen knows without the network whether to expect anything. Keep one per app.
+ *
+ * - [now] is what a slot shows on its first frame, from memory. Call [prepare] at launch so it knows.
+ * - [follow] is what it shows from then on, asking the server as the rule says while it is collected.
+ * - [events] counts what drew, for the caps. Give the slots' `LiveryHost` the sink it returns.
+ *
+ * A cap decides whether something may start to show, never whether it must leave: what is on screen
+ * stays, and a slot back within [sameVisitMillis] (a scroll, a rotation) is the same showing, counted once.
+ */
+class OptionalSlots(
+  val repository: TemplateRepository,
+  private val rules: LocalRulesDecider,
+  private val server: PlacementServer,
+  private val reader: AnswerReader,
+  private val planner: SlotPlanner,
+  private val clock: Clock,
+  /** The device and user now. Its time is ignored: [clock]'s is used. */
+  private val context: () -> DecisionContext,
+  /** The app's query for a contract: its player, and what it knows of the slot. */
+  private val query: (contract: String) -> TemplateQuery,
+  /** Where answers are kept between runs. Null keeps them for this run. */
+  private val store: KeyValueStore? = null,
+  private val sameVisitMillis: Long = 60_000,
+) {
+  private data class Place(val placement: String, val params: Map<String, String>)
+
+  @Serializable
+  private data class Held(val placement: String, val params: Map<String, String>, val answer: PlacementAnswer?, val askedAtEpochMs: Long)
+
+  private data class Known(val content: SlotContent, val revision: Long, val context: DecisionContext, val untilEpochMs: Long, val counted: Boolean = false)
+
+  /** The device's answer per placement, as last worked out. */
+  private val known = MutableStateFlow(emptyMap<String, Known>())
+  private val held = MutableStateFlow(emptyMap<Place, Held>())
+  /** What each thing shown counts against, by placement and decision id. */
+  private val counters = MutableStateFlow(emptyMap<Pair<String, String>, List<String>>())
+  /** When each counted thing was last on screen, as of when its slot last left. */
+  private val seen = MutableStateFlow(emptyMap<String, Long>())
+  /** The visits each counted thing is part of now. */
+  private val visible = MutableStateFlow(emptyMap<String, Int>())
+  private val askedForKind = MutableStateFlow(emptyMap<String, Long>())
+  private val generation = MutableStateFlow(0)
+  private val io = Mutex()
+  private val counting = Mutex()
+  private var loaded = store == null
+  private var saved = emptyMap<Place, Held>()
+
+  /** Works out every placement of the current catalog, for [now]. For launch, and after a refresh. */
+  suspend fun prepare() {
+    load()
+    val m = repository.current() ?: return
+    for (placement in (m.placements.map { it.placement } + m.asks.map { it.placement }).distinct()) content(placement)
+  }
+
+  /** Whether [placement] has something to show: no, yes, or only the server knows. Never asks the server. */
+  suspend fun content(placement: String): SlotContent {
+    val revision = repository.revision.value
+    val m = repository.current()
+    val c = contextNow()
+    val content = rules.content(placement, c, seen.value.keys.filterTo(mutableSetOf()) { lately(it) })
+    // What time alone can change: a rule, an ask or an experiment that starts or ends.
+    val until = (
+      m?.placements.orEmpty().filter { it.placement == placement }.flatMap { listOf(it.startEpochMs, it.endEpochMs) } +
+        m?.asks.orEmpty().filter { it.placement == placement }.flatMap { listOf(it.startEpochMs, it.endEpochMs) } +
+        m?.experiments.orEmpty().flatMap { listOf(it.startEpochMs, it.endEpochMs) }
+      ).filterNotNull().filter { it > c.nowEpochMs }.minOrNull() ?: Long.MAX_VALUE
+    known.update { it + (placement to Known(content, revision, c.copy(nowEpochMs = 0), until)) }
+    return content
+  }
+
+  /**
+   * What the slot shows on its first frame, from memory: [SlotShown.Nothing] both when nothing can show and
+   * when only the server can say. Null when the device's answer isn't known ([prepare] wasn't called, or
+   * the catalog, the user or the time has moved on); [follow] works it out.
+   */
+  fun now(placement: String, params: Map<String, String> = emptyMap()): SlotShown? {
+    val k = known.value[placement] ?: return null
+    if (k.revision != repository.revision.value || k.context != context().copy(nowEpochMs = 0) || clock.nowEpochMs() >= k.untilEpochMs) return null
+    val shown = when (val c = k.content) {
+      SlotContent.No -> SlotShown.Nothing
+      is SlotContent.Always -> SlotShown.Local(c.decision)
+      is SlotContent.Maybe -> {
+        val h = held.value[Place(placement, params)]?.takeIf { fresh(c.ask, it) } ?: return SlotShown.Nothing
+        val answer = h.answer ?: return c.otherwise?.let { SlotShown.Local(it) } ?: SlotShown.Nothing
+        // Its count is on the disk: [follow] reads it.
+        if (c.ask.answerFrequency != null && !lately(answerKey(c.ask, answer))) return SlotShown.Nothing
+        SlotShown.Answered(c.ask, answer)
+      }
+    }
+    // Something was counted since: a cap may be reached.
+    return shown.takeIf { !k.counted || shown == SlotShown.Nothing || keysOf(shown).all(::lately) }
+  }
+
+  /**
+   * What the slot shows, while it is collected: collect it while the slot's screen is visible. The server
+   * is asked only when the rules say so, when no answer still holds, and again as the rule says.
+   */
+  fun follow(placement: String, params: Map<String, String> = emptyMap()): Flow<SlotShown> = channelFlow {
+    load()
+    val place = Place(placement, params)
+    val visit = Visit()
+    try {
+      repository.revision.collectLatest {
+        when (val c = content(placement)) {
+          SlotContent.No -> show(visit, placement, SlotShown.Nothing)
+          is SlotContent.Always -> show(visit, placement, SlotShown.Local(c.decision))
+          is SlotContent.Maybe -> asking(visit, place, c)
+        }
+      }
+    } finally {
+      val now = clock.nowEpochMs()
+      seen.update { s -> s + visit.keys.filter { it in s }.associateWith { now } }
+      visible.update { v -> v - visit.keys + visit.keys.filter { (v[it] ?: 0) > 1 }.associateWith { v.getValue(it) - 1 } }
+    }
+  }.distinctUntilChanged()
+
+  private class Visit {
+    val shown = MutableStateFlow<SlotShown>(SlotShown.Nothing)
+    val keys = mutableSetOf<String>()
+  }
+
+  private suspend fun ProducerScope<SlotShown>.show(visit: Visit, placement: String, shown: SlotShown) {
+    idOf(shown)?.let { id ->
+      val keys = keysOf(shown)
+      val new = keys.filter { it !in visit.keys }
+      // Another showing than the last: its impression counts.
+      seen.update { s -> s - new.filterNot(::lately).toSet() }
+      visible.update { v -> v + new.associateWith { (v[it] ?: 0) + 1 } }
+      visit.keys += new
+      counters.update { it + ((placement to id) to keys) }
+    }
+    visit.shown.value = shown
+    send(shown)
+  }
+
+  private suspend fun ProducerScope<SlotShown>.asking(visit: Visit, place: Place, c: SlotContent.Maybe): Unit = coroutineScope {
+    val failures = MutableStateFlow(0)
+    launch {
+      combine(held.map { it[place] }.distinctUntilChanged(), failures, ::Pair).collect { (h, failed) ->
+        show(visit, place.placement, choose(visit.shown.value, c, h, failed > 0))
+      }
+    }
+    while (true) {
+      val h = held.value[place]
+      val onScreen = visit.shown.value is SlotShown.Answered
+      val interval = max(MIN_INTERVAL_MILLIS, (c.ask.everySeconds?.takeIf { onScreen } ?: c.ask.ttlSeconds) * 1000)
+      val wait = if (failures.value > 0) {
+        min(MAX_RETRY_MILLIS, min(interval, RETRY_MILLIS) shl min(failures.value - 1, 8))
+      } else {
+        // An answer from another run (a clock set back since) never waits longer than its interval.
+        h?.let { min(interval, it.askedAtEpochMs + interval - clock.nowEpochMs()) } ?: 0
+      }
+      // A card that comes or goes meanwhile changes how long to wait.
+      if (wait > 0 && withTimeoutOrNull(wait) { visit.shown.first { (it is SlotShown.Answered) != onScreen } } != null) continue
+      if (ask(place)) failures.value = 0 else failures.update { it + 1 }
+    }
+  }
+
+  /** What to show for the answer held: what is on screen stays until the server says otherwise. */
+  private suspend fun choose(shown: SlotShown, c: SlotContent.Maybe, h: Held?, failing: Boolean): SlotShown {
+    val otherwise = c.otherwise?.let { SlotShown.Local(it) } ?: SlotShown.Nothing
+    val answer = h?.answer
+    if (answer != null && (shown as? SlotShown.Answered)?.answer?.id == answer.id) return SlotShown.Answered(c.ask, answer)
+    if (h == null || !fresh(c.ask, h)) return if (failing) otherwise else shown.takeIf { it == otherwise } ?: SlotShown.Nothing
+    if (answer == null) return otherwise
+    val key = answerKey(c.ask, answer)
+    val capped = c.ask.answerFrequency?.let { !lately(key) && rules.reached(key, it, clock.nowEpochMs()) } == true
+    return if (capped) otherwise else SlotShown.Answered(c.ask, answer)
+  }
+
+  /** Asks the server once. False when it didn't answer. */
+  private suspend fun ask(place: Place): Boolean {
+    val asked = generation.value
+    val answer = try {
+      server.ask(PlacementAsk(place.placement, place.params, contextNow()))
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Exception) {
+      return false
+    }
+    // Asked for someone who has since signed out.
+    if (asked != generation.value) return true
+    val now = clock.nowEpochMs()
+    held.update { all ->
+      val next = all + (place to Held(place.placement, place.params, answer?.newest(all[place]?.answer), now))
+      if (next.size <= MAX_HELD) next else next.entries.sortedByDescending { it.value.askedAtEpochMs }.take(MAX_HELD).associate { it.toPair() }
+    }
+    save()
+    return true
+  }
+
+  /**
+   * Puts [answer] in place of the held answer with its id, unless that one is newer: what the server said
+   * to an action on the card, so the slot needn't wait for its next question.
+   */
+  suspend fun update(answer: PlacementAnswer) {
+    held.update { all -> all.mapValues { (_, h) -> if (h.answer?.id == answer.id) h.copy(answer = answer.newest(h.answer)) else h } }
+    save()
+  }
+
+  /** Forgets every answer: they may be one person's. For signing in or out. */
+  suspend fun clear() {
+    load()
+    generation.update { it + 1 }
+    held.value = emptyMap()
+    save()
+  }
+
+  /**
+   * How to draw [shown]: a decision by its template, an answer by what the catalog makes of its kind. A kind
+   * the catalog doesn't have can be newer than the catalog, so a new one is asked for, once in a while.
+   */
+  suspend fun plan(placement: String, shown: SlotShown, extra: Bindings = Bindings.EMPTY): PlanResult = when (shown) {
+    SlotShown.Nothing -> PlanResult.Fallback("nothing to show")
+    is SlotShown.Local -> {
+      val ref = shown.decision.template
+      val m = repository.current()
+      val contract = ref.contract ?: ref.designId?.let { m?.design(it)?.contract } ?: m?.templates?.firstOrNull { it.sha256 == ref.sha256 }?.contract
+      if (contract == null) PlanResult.Fallback("no contract for $ref") else planner.forDecision(query(contract), shown.decision, extra)
+    }
+    is SlotShown.Answered -> read(shown.answer)?.let { planAnswer(placement, shown, it, extra) } ?: PlanResult.Fallback("nothing draws ${shown.answer.kind}")
+  }
+
+  private suspend fun planAnswer(placement: String, shown: SlotShown.Answered, d: ContractDataset, extra: Bindings): PlanResult {
+    val q = query(d.contract)
+    val r = planner.forAppData(q.copy(facts = q.facts + d.facts), d.data, extra, decisionId = shown.answer.id)
+    if (r !is PlanResult.Ready) return r
+    // Its events say where it showed, as a rule's do.
+    val arms = LocalRulesDecider.armsOf(shown.ask.rollout, shown.ask.arm)
+    val decision = Decision(placement, shown.answer.id, TemplateRef(designId = r.plan.template.entry.designId), d.data, shown.ask.ttlSeconds, experiments = arms)
+    return PlanResult.Ready(r.plan.copy(decision = decision, experiments = arms + r.plan.experiments))
+  }
+
+  private suspend fun read(answer: PlacementAnswer): ContractDataset? {
+    repository.current()?.let { reader.read(it, answer) }?.let { return it }
+    val now = clock.nowEpochMs()
+    if (now - (askedForKind.value[answer.kind] ?: Long.MIN_VALUE / 2) < NEWER_CATALOG_MILLIS) return null
+    askedForKind.update { it + (answer.kind to now) }
+    repository.refresh(force = true)
+    return repository.current()?.let { reader.read(it, answer) }
+  }
+
+  /** [sink], with each impression of an optional slot counted for its caps, in [scope]. */
+  fun events(sink: EventSink, scope: CoroutineScope): EventSink = EventSink { e ->
+    sink.emit(e)
+    if (e.type == TemplateEvent.Type.Impression) scope.launch { count(e) }
+  }
+
+  /** Counts an impression, unless it is of the same showing. What [events] does with each. */
+  suspend fun count(impression: TemplateEvent): Unit = counting.withLock {
+    val placement = impression.placement ?: return
+    val keys = counters.value[placement to (impression.decisionId ?: return)] ?: return
+    val new = keys.filterNot(::lately)
+    val now = clock.nowEpochMs()
+    seen.update { s -> s + keys.associateWith { now } }
+    for (key in new) rules.frequency.record(key, impression.atEpochMs)
+    if (new.isNotEmpty()) known.update { all -> all[placement]?.let { all + (placement to it.copy(counted = true)) } ?: all }
+  }
+
+  private fun lately(key: String): Boolean = seen.value[key]?.let { key in visible.value || clock.nowEpochMs() - it < sameVisitMillis } == true
+
+  private fun fresh(ask: AskRule, h: Held): Boolean = clock.nowEpochMs() - h.askedAtEpochMs in 0 until max(MIN_INTERVAL_MILLIS, ask.ttlSeconds * 1000)
+
+  private fun contextNow() = context().copy(nowEpochMs = clock.nowEpochMs())
+
+  private fun answerKey(ask: AskRule, answer: PlacementAnswer) = "${LocalRulesDecider.askKey(ask)}:${answer.id}"
+
+  private fun idOf(shown: SlotShown): String? = when (shown) {
+    SlotShown.Nothing -> null
+    is SlotShown.Local -> shown.decision.decisionId
+    is SlotShown.Answered -> shown.answer.id
+  }
+
+  private fun keysOf(shown: SlotShown): List<String> = when (shown) {
+    SlotShown.Nothing -> emptyList()
+    is SlotShown.Local -> listOf(shown.decision.decisionId.removePrefix("local:"))
+    is SlotShown.Answered -> listOf(LocalRulesDecider.askKey(shown.ask), answerKey(shown.ask, shown.answer))
+  }
+
+  private fun PlacementAnswer.newest(held: PlacementAnswer?) = if (held?.id == id && held.revision > revision) held else this
+
+  private suspend fun load() = io.withLock {
+    if (loaded) return@withLock
+    loaded = true
+    val kept = store?.get(STORE_KEY)?.let { runCatching { json.decodeFromString(serializer, it) }.getOrNull() }.orEmpty()
+      .associateBy { Place(it.placement, it.params) }
+    saved = kept
+    held.update { kept + it }
+  }
+
+  /** Written when an answer changed, and at most every [SAVE_MILLIS] when only its time did. */
+  private suspend fun save() = io.withLock {
+    val s = store ?: return@withLock
+    val now = held.value
+    val same = now.keys == saved.keys && now.all { (k, h) -> saved.getValue(k).let { it.answer == h.answer && h.askedAtEpochMs - it.askedAtEpochMs < SAVE_MILLIS } }
+    if (same) return@withLock
+    s.put(STORE_KEY, json.encodeToString(serializer, now.values.toList()))
+    saved = now
+  }
+
+  private companion object {
+    const val STORE_KEY = "livery.optional-slots"
+    /** A catalog's mistake never has an app ask more often than this. */
+    const val MIN_INTERVAL_MILLIS = 2_000L
+    const val RETRY_MILLIS = 30_000L
+    const val MAX_RETRY_MILLIS = 5 * 60_000L
+    const val NEWER_CATALOG_MILLIS = 5 * 60_000L
+    const val SAVE_MILLIS = 30_000L
+    const val MAX_HELD = 32
+    val json = Json { ignoreUnknownKeys = true }
+    val serializer = ListSerializer(Held.serializer())
+  }
+}

@@ -50,6 +50,7 @@ UTF-8 JSON. Clients must ignore unknown keys; publishers may omit any key that h
 | `assets` | AssetEntry[] | `[]` | §6 |
 | `themes` | ThemePack[] | `[]` | named values pushed beside a template's own |
 | `placements` | PlacementRule[] | `[]` | local decision rules (§8) |
+| `asks` | AskRule[] | `[]` | placements the app's server may have something for (§8.4) |
 | `experiments` | Experiment[] | `[]` | A/B tests over designs and placements (§8.1) |
 | `imageProxy` | ImageProxy? | `null` | §6.2 |
 | `provenance` | map<string,string> | `{}` | informational; clients never decide on it |
@@ -156,7 +157,7 @@ it as a failed refresh, when any of these hold:
 4. `signature` is not valid Base64, or does not verify over the bytes received;
 5. the manifest does not parse;
 6. the key has contract prefixes and the manifest declares any global section (`imageProxy`,
-   `themes`, `placements`, `experiments`, or `projections`), or any `templates[].contract`,
+   `themes`, `placements`, `asks`, `experiments`, or `projections`), or any `templates[].contract`,
    `designs[].contract`, or `contracts[]` (`id@major`) starts with none of them.
 
 Rule 6 lets an app trust a partner's key for, say, `ads/` contracts only, while its own key signs
@@ -640,6 +641,51 @@ server decision id. The Kotlin `Decider` query overload defaults to no answer, p
 placement implementations. This is an additive request API; manifest schema and `minClient` do
 not change.
 
+### 8.4 Asks
+
+Most screens have a place where something may show but usually doesn't. An **ask** (`asks` in the
+manifest) says where and when the app's server may have something, so a client knows from what it
+downloaded ahead whether a slot is empty, filled or worth a request. It is `id`, `placement`,
+`priority`, a schedule, `conditions`, `rollout` and `arm`, as a placement rule has, and:
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `frequency` | none | how often anything this ask brought may show |
+| `answerFrequency` | none | how often each answer, by its id, may show |
+| `ttlSeconds` | `300` | how long an answer holds before the client asks again; "nothing" is an answer |
+| `everySeconds` | none | while an answer is on screen, how often to ask again |
+
+For a placement, take the winning eligible placement rule (§8) and the winning eligible ask, chosen
+the same way. The slot is:
+
+- **maybe**, when there is an ask and no rule, or its priority is above the rule's. The rule's
+  decision, if any, is for when the server has nothing or doesn't answer;
+- **always**, when there is a rule otherwise: its decision shows, and nothing is asked;
+- **no**, with neither: nothing shows and nothing is asked.
+
+This is worked out on the device and must not wait for the network. For a *maybe* the client asks
+the app's server, in the app's own way, with the placement, the app's parameters for it (the session
+the screen is about) and the decision context. The server answers with nothing, or an **answer**: an
+`id`, a `kind`, a JSON object `value` and a `revision` that grows with each change to that id. The
+client projects `kind` and `value` (§9) and draws the design chosen for the dataset, with `id` as its
+`decisionId` and the ask's placement on its events. A kind the catalog can't draw takes no room.
+
+A client must not ask again while an answer holds, except by `everySeconds` while a card is on
+screen, and never more often than every two seconds. Asks made while the app isn't in view must
+stop. When the server doesn't answer, a client waits longer before each new try, and an answer on
+screen stays. An answer older than its `ttlSeconds` must not be drawn anew. Answers may be one
+person's: a client must forget them when that person signs out.
+
+**Counting.** A cap says whether something may start to show. It never takes what is on screen
+away. Impressions count under `ask:<id>` for `frequency` and `ask:<id>:<answer id>` for
+`answerFrequency`; a rule's count under its own id. A client may count an impression soon after the
+same thing left the screen (a scroll, a rotation) as the same showing.
+
+`asks` needs no level: a client that ignores it shows what the placement rules say, and never asks.
+A publisher must refuse an ask with a `ttlSeconds` below 1, an `everySeconds` below 2, a cap that
+allows nothing, or an unknown arm. Like placement rules, asks may not be signed by a key limited to
+some contracts (§3.2).
+
 ## 9. Projections
 
 A projection says how a value an app hands over raw becomes a contract's dataset, so a catalog can
@@ -685,6 +731,7 @@ level: a client that ignores them draws what it did before.
 | `template-signing.json` | §3.4: template signatures, by the same test key: `accepted`, or `rejected` with the reason |
 | `experiments.json` | §8.1: experiments and users (bucketing id, time, segments), and the arm or `null` |
 | `actions.json` | §7, §7.1: a contract's actions (`set`s among them) and emitted arguments, and the arguments its event carries or why it is dropped |
+| `optional-slots.json` | §8.4: rules, asks and impressions, and whether the slot is `no`, `always` or `maybe`, with the ask and the decision |
 | `screens.json` | §8.2: screen placements, a requested presentation and depth, and the presentation used or why the screen is refused |
 | `design-arms.json` | §8.1: experiments with design arms, and per contract and user the design arm (experiment, arm, design or none) or `null` |
 | `missing-theme-asset.json` | §4.2: retain the previous catalog when a replacement references a missing font asset |

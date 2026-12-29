@@ -331,6 +331,7 @@ designs/<id>/design.json              Design
 designs/<id>/<name>.rc + <name>.json  a template and its target, tags, reads, emits
 designs/<id>/previews/<theme>[~<example>].png|webp
 placements/*.json                     PlacementRule
+asks/*.json                           AskRule
 themes/*.json                         ThemePack
 ```
 
