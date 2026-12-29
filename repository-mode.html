@@ -21,6 +21,7 @@
 <p class="nav-section">Use cases</p><ul>
 <li><a href="use-cases/ads.html">Interactive ads</a></li>
 <li><a href="use-cases/promotions.html">Promotions and growth</a></li>
+<li><a href="use-cases/optional-slots.html">Optional slots</a></li>
 <li><a href="use-cases/screens.html">Interstitials, dialogs and full screens</a></li>
 <li><a href="use-cases/feeds.html">Feeds</a></li>
 <li><a href="use-cases/live-content.html">Live content</a></li>
@@ -57,7 +58,7 @@ validates it and posts a review report; merging publishes it, signed. No server,
 <h2 id="how-it-works">How it works<a class="headerlink" href="#how-it-works" title="Permanent link">#</a></h2>
 <pre><code>catalog/                 the source tree (see Getting started)
   catalog.json
-  contracts/  designs/  placements/  experiments/  seasons/  themes/
+  contracts/  designs/  placements/  asks/  experiments/  seasons/  themes/
 .github/workflows/
   catalog-review.yml     on pull requests: build, inspect, compare with the base, draw, comment
   catalog-publish.yml    on main: build, sign, release

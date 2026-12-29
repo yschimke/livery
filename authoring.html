@@ -21,6 +21,7 @@
 <p class="nav-section">Use cases</p><ul>
 <li><a href="use-cases/ads.html">Interactive ads</a></li>
 <li><a href="use-cases/promotions.html">Promotions and growth</a></li>
+<li><a href="use-cases/optional-slots.html">Optional slots</a></li>
 <li><a href="use-cases/screens.html">Interstitials, dialogs and full screens</a></li>
 <li><a href="use-cases/feeds.html">Feeds</a></li>
 <li><a href="use-cases/live-content.html">Live content</a></li>
@@ -287,7 +288,7 @@ to an output branch. Livery's own samples work this way, on the plain JVM:
 <li><code>CatalogSource(dir)</code> writes the rest of a tree's generated part from Kotlin: <code>writeCatalog</code>
   (<code>catalog.json</code>), <code>writeContract</code> (<code>contracts/&lt;name&gt;.json</code>, from a <code>Contract</code> or a <code>ContractDef</code>)
   and <code>writeDesign</code> (<code>designs/&lt;id&gt;/design.json</code> and its templates, through <code>DesignFolder</code>). It
-  leaves the hand-edited files (<code>themes/</code>, <code>placements/</code>, <code>fonts/</code>) alone.</li>
+  leaves the hand-edited files (<code>themes/</code>, <code>placements/</code>, <code>asks/</code>, <code>fonts/</code>) alone.</li>
 <li>Lists are <code>"&lt;list&gt;.&lt;i&gt;.&lt;field&gt;"</code> with <code>v.int("&lt;list&gt;.count")</code>; theme roles are <code>theme.*</code>
   colours the host fills.</li>
 <li><code>v.action(name, args)</code> sends the arguments the action declares, checked when you capture; a

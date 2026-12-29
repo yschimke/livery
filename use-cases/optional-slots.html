@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Optional slots · Livery</title>
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">Livery</a>
+  <span class="tagline">Server-driven Remote Compose templates</span>
+  <a class="gh" href="https://github.com/yschimke/livery">GitHub</a>
+</header>
+<div class="layout">
+  <nav class="side"><p class="nav-section">Start</p><ul>
+<li><a href="../index.html">Livery</a></li>
+<li><a href="../getting-started.html">Getting started</a></li>
+<li><a href="../concepts.html">Concepts</a></li>
+</ul>
+<p class="nav-section">Use cases</p><ul>
+<li><a href="../use-cases/ads.html">Interactive ads</a></li>
+<li><a href="../use-cases/promotions.html">Promotions and growth</a></li>
+<li><a class="current" href="../use-cases/optional-slots.html">Optional slots</a></li>
+<li><a href="../use-cases/screens.html">Interstitials, dialogs and full screens</a></li>
+<li><a href="../use-cases/feeds.html">Feeds</a></li>
+<li><a href="../use-cases/live-content.html">Live content</a></li>
+<li><a href="../use-cases/launcher-widgets.html">Launcher widgets</a></li>
+<li><a href="../use-cases/wear-widgets.html">Wear widgets</a></li>
+<li><a href="../use-cases/cars.html">Cars</a></li>
+<li><a href="../use-cases/notifications.html">Notifications</a></li>
+<li><a href="../use-cases/sharing.html">Sharing cards</a></li>
+<li><a href="../use-cases/web.html">The web</a></li>
+<li><a href="../use-cases/a2ui.html">A2UI</a></li>
+<li><a href="../component-previews.html">Component previews</a></li>
+</ul>
+<p class="nav-section">Running it</p><ul>
+<li><a href="../repository-mode.html">Repository mode</a></li>
+<li><a href="../authoring.html">Authoring templates</a></li>
+<li><a href="../hosting.html">Hosting</a></li>
+<li><a href="../signing.html">Signing</a></li>
+<li><a href="../images-and-fonts.html">Images and fonts</a></li>
+<li><a href="../projections.html">Projections</a></li>
+<li><a href="../analytics-and-experiments.html">Analytics and experiments</a></li>
+<li><a href="../interaction-tracking.html">Interaction tracking</a></li>
+<li><a href="../ai-workflows.html">AI workflows</a></li>
+<li><a href="../platforms.html">Platforms</a></li>
+</ul>
+<p class="nav-section">Reference</p><ul>
+<li><a href="../protocol.html">Protocol</a></li>
+<li><a href="../benchmarks.html">Benchmarks</a></li>
+</ul></nav>
+  <main class="content">
+<h1 id="optional-slots">Optional slots<a class="headerlink" href="#optional-slots" title="Permanent link">#</a></h1>
+<p><strong>In one line:</strong> rules downloaded with the catalog tell each screen whether a slot is empty, filled,
+or worth asking your server about, so an empty slot costs no request and no blank space.</p>
+<p>A poll during a keynote, a rating after a talk, a notice about a room change: most of the time there
+is nothing to show, and the app shouldn't have to ask to find that out.</p>
+<table>
+<thead>
+<tr>
+<th>The catalog has</th>
+<th>The slot is</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>nothing for the placement now</td>
+<td><strong>no</strong></td>
+<td>no room, no request</td>
+</tr>
+<tr>
+<td>a placement rule</td>
+<td><strong>always</strong></td>
+<td>its content draws on the first frame, no request</td>
+</tr>
+<tr>
+<td>an ask</td>
+<td><strong>maybe</strong></td>
+<td>the server is asked, within the ask's cache time and limits</td>
+</tr>
+</tbody>
+</table>
+<p>The rules are in the signed manifest, which apps refresh at most once per <code>ttlSeconds</code> in
+<code>catalog.json</code> (an hour by default; <code>86400</code> for once a day). A <em>no</em> and an <em>always</em> come from that
+alone. See <a href="promotions.html">Promotions</a> for placement rules.</p>
+<h2 id="1-an-ask">1. An ask<a class="headerlink" href="#1-an-ask" title="Permanent link">#</a></h2>
+<p><code>asks/keynote-cards.json</code> in the catalog source:</p>
+<pre><code class="language-json">{
+  &quot;id&quot;: &quot;keynote-cards&quot;, &quot;placement&quot;: &quot;home.feed&quot;,
+  &quot;startEpochMs&quot;: 1790000000000, &quot;endEpochMs&quot;: 1790030000000,
+  &quot;conditions&quot;: { &quot;segments&quot;: [&quot;conference:devfest&quot;] },
+  &quot;ttlSeconds&quot;: 60, &quot;everySeconds&quot;: 5,
+  &quot;answerFrequency&quot;: { &quot;maxImpressions&quot;: 3, &quot;perSeconds&quot;: 86400 }
+}
+</code></pre>
+<ul>
+<li><strong><code>ttlSeconds</code></strong> is how long an answer holds, "nothing" included: opening the screen again within it
+  asks nothing. It is also how long a new card can take to appear on an open screen.</li>
+<li><strong><code>everySeconds</code></strong> asks again while a card is on screen, for one that changes. Leave it out for one that doesn't.</li>
+<li><strong><code>answerFrequency</code></strong> shows each card at most three times a day. <strong><code>frequency</code></strong> limits everything the
+  ask brings, and once it is reached the app stops asking.</li>
+<li>The schedule, conditions, rollout and arm work as for a placement rule.</li>
+</ul>
+<p>A placement can have both. The higher <code>priority</code> wins, and a rule wins a tie; a rule below an ask is
+what shows when the server has nothing.</p>
+<h2 id="2-what-the-server-answers">2. What the server answers<a class="headerlink" href="#2-what-the-server-answers" title="Permanent link">#</a></h2>
+<p>Your own API, asked your own way (REST, GraphQL). It returns nothing, or a card: an id, a kind, plain
+JSON, and a revision that grows with each change.</p>
+<pre><code class="language-json">{ &quot;id&quot;: &quot;poll-7&quot;, &quot;kind&quot;: &quot;example.poll&quot;, &quot;revision&quot;: 12,
+  &quot;value&quot;: { &quot;question&quot;: &quot;Which talk next?&quot;, &quot;options&quot;: [{ &quot;label&quot;: &quot;Compose&quot;, &quot;votes&quot;: 41 }] } }
+</code></pre>
+<p>A <a href="../projections.html">projection</a> in the catalog turns that kind into a contract's data, and a design
+draws it. A new kind of card needs a catalog publish, not an app release. Give that design
+<code>"install": "Always"</code>: no rule names it, so an <code>OnDemand</code> one (the default) is never picked.</p>
+<h2 id="3-in-the-app">3. In the app<a class="headerlink" href="#3-in-the-app" title="Permanent link">#</a></h2>
+<p>Keep one <code>OptionalSlots</code> for the app:</p>
+<pre><code class="language-kotlin">val rules = LocalRulesDecider({ repository.current() }, KeyValueFrequencyStore(kv))
+val slots = OptionalSlots(
+  repository, rules,
+  server = { ask -&gt; api.card(ask.placement, ask.params) }, // null: nothing here; throws: no answer
+  reader = ProjectedAnswers(),                              // livery-projection
+  planner = planner, clock = clock,
+  context = { decisionContext() },
+  query = { contract -&gt; TemplateQuery(contract, inApp) },
+  store = kv,
+)
+// The caps count what draws, so the host's events go through the slots.
+val host = LiveryHost(repository, actions, slots.events(analytics, appScope), clock)
+</code></pre>
+<p>Call <code>slots.prepare()</code> at launch, behind the splash screen, and after a refresh. From then on a screen knows on its
+first frame what each placement is.</p>
+<pre><code class="language-kotlin">val card = rememberOptionalSlot(slots, &quot;session.footer&quot;, mapOf(&quot;session&quot; to session.id))
+LazyColumn {
+  if (!card.isEmpty) item { LiveryOptionalSlot(card, host, Modifier.fillMaxWidth()) }
+}
+</code></pre>
+<p>Call <code>rememberOptionalSlot</code> where the screen is, not inside the list item. It asks only while the
+screen is started. A card that is on screen stays there when its limit is reached or the server is
+down, and one that nothing can draw takes no room. One scrolled out of a list for more than a
+minute has left: it counts again when it is back, or is gone if it has reached its limit.</p>
+<p>When a tap changes a card (a vote), send it from the action's handler and hand the server's reply to
+<code>slots.update(answer)</code>: the card changes at once, and an older answer still on its way is ignored.</p>
+<h2 id="deployment-checklist">Deployment checklist<a class="headerlink" href="#deployment-checklist" title="Permanent link">#</a></h2>
+<ul>
+<li class="task">The ask in <code>asks/</code>, and a projection and design for each kind it may bring.</li>
+<li class="task">A persisted <code>FrequencyStore</code>, and the host's events through <code>slots.events</code>.</li>
+<li class="task"><code>slots.clear()</code> when someone signs in or out, after the app's context says who: answers can be theirs, and
+  open slots are worked out again.</li>
+<li class="task">A schedule on asks for an event, so apps stop asking after it.</li>
+</ul>
+<p>Apps built before Livery had asks ignore them and never ask. The Swift package works out no, always
+or maybe (<code>LocalRulesDecider.content</code>); asking the server and drawing the answer is <em>Planned</em> there.</p>
+    <p class="edit"><a href="https://github.com/yschimke/livery/blob/main/site/pages/use-cases/optional-slots.md">Edit this page</a></p>
+  </main>
+</div>
+</body>
+</html>
