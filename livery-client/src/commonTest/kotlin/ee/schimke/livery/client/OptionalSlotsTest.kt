@@ -394,6 +394,16 @@ val OptionalSlotsTest by testSuite {
     screen.cancel()
   }
 
+  test("a card that never draws is asked about as rarely as an empty slot") {
+    val app = App(testScope, asks = listOf(ask(ttl = 300, every = 5)))
+    app.answer = { PlacementAnswer("new", "unheard-of", data("new")) }
+    val screen = testScope.launch { app.slots.follow("home").collect { app.last = it } }
+    delay(290_000)
+    assertIs<SlotShown.Answered>(app.last)
+    assertEquals(1, app.asked.size)
+    screen.cancel()
+  }
+
   test("screens share the wait after a failure") {
     val app = App(testScope, asks = listOf(ask(ttl = 3_600)))
     app.answer = { error("down") }

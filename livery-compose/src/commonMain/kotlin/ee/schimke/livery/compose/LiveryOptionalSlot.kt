@@ -56,7 +56,7 @@ fun rememberOptionalSlot(slots: OptionalSlots, placement: String, params: Map<St
 
 /**
  * Draws what [state] shows, and nothing, in no room, when it is empty. New data for the same card updates it in place.
- * [host]'s events must go through [OptionalSlots.events], or the rules' caps never count.
+ * [host]'s events must go through [OptionalSlots.events], or the rules' caps never count and `everySeconds` never applies.
  */
 @Composable
 fun LiveryOptionalSlot(state: OptionalSlotState, host: LiveryHost, modifier: Modifier = Modifier, theme: Bindings = Bindings.EMPTY) {

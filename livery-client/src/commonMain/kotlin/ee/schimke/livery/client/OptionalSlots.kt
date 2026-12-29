@@ -73,7 +73,7 @@ sealed interface SlotShown {
  *
  * - [now] is what a slot shows on its first frame, from memory. Call [prepare] at launch so it knows.
  * - [follow] is what it shows from then on, asking the server as the rule says while it is collected.
- * - [events] counts what drew, for the caps. Give the slots' `LiveryHost` the sink it returns.
+ * - [events] counts what drew, for the caps, and says what is on screen, for `everySeconds`. Give the slots' `LiveryHost` the sink it returns.
  *
  * A cap decides whether something may start to show, never whether it must leave: what is on screen
  * stays, and a slot back within [sameVisitMillis] (a scroll, a rotation) is the same showing, counted once.
@@ -121,7 +121,7 @@ class OptionalSlots(
   private val drawn = MutableStateFlow(emptyMap<String, Int>())
   /** What its slot still shows but no card draws: scrolled out of a list. As of [seen], it has left the screen. */
   private val away = MutableStateFlow(emptySet<String>())
-  /** Something has been [away] too long to be the same showing, or is back. */
+  /** Something drew, is back, or has been [away] too long to be the same showing. */
   private val recheck = MutableStateFlow(0)
   private val askedForKind = MutableStateFlow(emptyMap<String, Long>())
   private val generation = MutableStateFlow(0)
@@ -314,9 +314,8 @@ class OptionalSlots(
     }
   }
 
-  /** Whether [shown] is a server's card, and not one scrolled away for so long that it has left. */
-  private fun onScreen(shown: SlotShown): Boolean =
-    shown is SlotShown.Answered && answerKey(shown.ask, shown.answer).let { it !in away.value || lately(it) }
+  /** Whether [shown] is a server's card that drew: not one nothing can draw, or scrolled away so long that it has left. */
+  private fun onScreen(shown: SlotShown): Boolean = shown is SlotShown.Answered && lately(answerKey(shown.ask, shown.answer))
 
   /** How much of [interval] is left since [atEpochMs]: never more than all of it, for a clock set back since. */
   private fun left(atEpochMs: Long, interval: Long): Long = min(interval, atEpochMs + interval - clock.nowEpochMs())
@@ -478,12 +477,10 @@ class OptionalSlots(
     seen.update { s -> s + keys.associateWith { now } }
     // Back on screen, unless it has left again meanwhile.
     val back = keys.filter { it in away.value && it in drawn.value }
-    if (back.isNotEmpty()) {
-      away.update { it - back.toSet() }
-      recheck.update { it + 1 }
-    }
+    away.update { it - back.toSet() }
     for (key in new) rules.frequency.record(key, impression.atEpochMs)
     if (new.isNotEmpty()) known.update { all -> all[placement]?.let { all + (placement to it.copy(doubted = it.doubted + new.filter { k -> k in it.capped })) } ?: all }
+    if (new.isNotEmpty() || back.isNotEmpty()) recheck.update { it + 1 }
   }
 
   private fun lately(key: String): Boolean = seen.value[key]?.let { (key in visible.value && key !in away.value) || clock.nowEpochMs() - it < sameVisitMillis } == true
