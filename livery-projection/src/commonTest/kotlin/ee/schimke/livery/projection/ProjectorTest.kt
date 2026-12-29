@@ -1,6 +1,7 @@
 package ee.schimke.livery.projection
 
 import de.infix.testBalloon.framework.core.testSuite
+import ee.schimke.livery.client.PlacementAnswer
 import ee.schimke.livery.protocol.Contract
 import ee.schimke.livery.protocol.InputSpec
 import ee.schimke.livery.protocol.ListSpec
@@ -42,6 +43,15 @@ val ProjectorTest by testSuite {
     val ok = assertIs<ProjectionResult.Ok>(projector.project(manifest(p), "fyi.example.blog.entry", noCover, context)).projected
     assertEquals(null, ok.bindings.values["image"])
     assertEquals(NamedValue.B(false), ok.bindings.values["hasImage"])
+  }
+
+  test("a servers answer is read by its kinds projection") {
+    val m = manifest(projection.copy(lists = emptyMap()))
+    val answers = ProjectedAnswers(projector) { context }
+    val dataset = answers.read(m, PlacementAnswer("card-1", "fyi.example.blog.entry", entry))!!
+    assertEquals("Blog post by @alice.example", (dataset.data["subtitle"] as kotlinx.serialization.json.JsonPrimitive).content)
+    assertEquals(mapOf("record.kind" to "blog"), dataset.facts)
+    assertEquals(null, answers.read(m, PlacementAnswer("card-2", "another.kind", entry)))
   }
 
   test("too deep input fails the projection") {

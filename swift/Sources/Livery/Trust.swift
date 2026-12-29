@@ -64,6 +64,7 @@ public struct ManifestVerifier: Sendable {
       if manifest.imageProxy != nil { globalSections.append("imageProxy") }
       if !manifest.themes.isEmpty { globalSections.append("themes") }
       if !manifest.placements.isEmpty { globalSections.append("placements") }
+      if !manifest.asks.isEmpty { globalSections.append("asks") }
       if !manifest.experiments.isEmpty { globalSections.append("experiments") }
       if !manifest.projections.isEmpty { globalSections.append("projections") }
       if !globalSections.isEmpty {

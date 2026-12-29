@@ -83,6 +83,16 @@ extension Conditions {
   }
 }
 
+/// What the rules on the device say about a placement, before anything is asked of a server (§8.4).
+public enum SlotContent: Sendable {
+  /// Nothing can show here.
+  case no
+  /// The catalog itself has something to show.
+  case always(Decision)
+  /// Only the app's server knows; `otherwise` is for when it has nothing.
+  case maybe(AskRule, otherwise: Decision?)
+}
+
 /// The manifest's placement rules evaluated on the device (docs/PROTOCOL.md §8).
 public struct LocalRulesDecider: Sendable {
   public let frequency: FrequencyStore
@@ -92,13 +102,34 @@ public struct LocalRulesDecider: Sendable {
   }
 
   public func decide(_ placement: String, in manifest: Manifest?, context c: DecisionContext) async -> Decision? {
+    await rule(placement, manifest, c, []).map(decision)
+  }
+
+  /// Whether `placement` has something to show: no, always, or only the server knows (§8.4). `uncapped`
+  /// names the rules and asks (`ask:<id>`) whose caps don't count now, for one already on screen.
+  public func content(_ placement: String, in manifest: Manifest?, context c: DecisionContext, uncapped: Set<String> = []) async -> SlotContent {
+    let rule = await rule(placement, manifest, c, uncapped)
+    var asks: [AskRule] = []
+    for a in manifest?.asks ?? [] where a.placement == placement {
+      if await applies("ask:\(a.id)", a.startEpochMs, a.endEpochMs, a.conditions, a.rollout, a.arm, a.frequency, c, manifest, uncapped) { asks.append(a) }
+    }
+    let ask = asks.max(by: { a, b in a.priority != b.priority ? a.priority < b.priority : a.id > b.id })
+    if let ask, rule.map({ ask.priority > $0.priority }) ?? true { return .maybe(ask, otherwise: rule.map(decision)) }
+    if let rule { return .always(decision(rule)) }
+    return .no
+  }
+
+  private func rule(_ placement: String, _ manifest: Manifest?, _ c: DecisionContext, _ uncapped: Set<String>) async -> PlacementRule? {
     var eligible: [PlacementRule] = []
     for r in manifest?.placements ?? [] where r.placement == placement {
-      if await isEligible(r, c, manifest) { eligible.append(r) }
+      if await applies(r.id, r.startEpochMs, r.endEpochMs, r.conditions, r.rollout, r.arm, r.frequency, c, manifest, uncapped) { eligible.append(r) }
     }
-    guard let rule = eligible.max(by: { a, b in a.priority != b.priority ? a.priority < b.priority : a.id > b.id }) else { return nil }
-    return Decision(
-      placement: placement, decisionId: "local:\(rule.id)", template: rule.template, data: rule.data,
+    return eligible.max(by: { a, b in a.priority != b.priority ? a.priority < b.priority : a.id > b.id })
+  }
+
+  private func decision(_ rule: PlacementRule) -> Decision {
+    Decision(
+      placement: rule.placement, decisionId: "local:\(rule.id)", template: rule.template, data: rule.data,
       tracking: rule.tracking, experiments: experimentsOf(rule), presentation: rule.presentation, screens: rule.screens)
   }
 
@@ -113,19 +144,24 @@ public struct LocalRulesDecider: Sendable {
     if d.decisionId.hasPrefix("local:") { await frequency.record(String(d.decisionId.dropFirst(6)), at: at) }
   }
 
-  private func isEligible(_ r: PlacementRule, _ c: DecisionContext, _ m: Manifest?) async -> Bool {
-    if let s = r.startEpochMs, c.nowEpochMs < s { return false }
-    if let e = r.endEpochMs, c.nowEpochMs >= e { return false }
-    if !r.conditions.matches(c) { return false }
-    if let ref = r.arm {
+  private func applies(
+    _ key: String, _ start: Int64?, _ end: Int64?, _ conditions: Conditions, _ rollout: Rollout?, _ arm: ArmRef?, _ cap: FrequencyCap?,
+    _ c: DecisionContext, _ m: Manifest?, _ uncapped: Set<String>
+  ) async -> Bool {
+    if let start, c.nowEpochMs < start { return false }
+    if let end, c.nowEpochMs >= end { return false }
+    if !conditions.matches(c) { return false }
+    if let ref = arm {
       guard let e = m?.experiments.first(where: { $0.id == ref.experiment }), LocalBucketing.running(e, c) else { return false }
       if await experiments.assign(e, context: c) != ref.arm { return false }
     }
-    if let ro = r.rollout {
+    if let ro = rollout {
       let b = Self.bucket(ro.experiment, c.bucketingId)
       if !(b >= ro.fromBasisPoints && b < ro.toBasisPoints) { return false }
     }
-    if let f = r.frequency, await frequency.impressions(r.id, since: c.nowEpochMs - f.perSeconds * 1000) >= f.maxImpressions { return false }
+    if let cap, !uncapped.contains(key) {
+      if await frequency.impressions(key, since: c.nowEpochMs - cap.perSeconds * 1000) >= cap.maxImpressions { return false }
+    }
     return true
   }
 

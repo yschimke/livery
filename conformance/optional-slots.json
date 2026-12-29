@@ -1,0 +1,391 @@
+{
+  "nowEpochMs": 10000000,
+  "experiments": [
+    {
+      "id": "polls",
+      "arms": [
+        {
+          "id": "control",
+          "weight": 0
+        },
+        {
+          "id": "on"
+        }
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "name": "nothing for the placement",
+      "expect": {
+        "content": "no"
+      }
+    },
+    {
+      "name": "another placement's ask",
+      "asks": [
+        {
+          "id": "cards",
+          "placement": "session"
+        }
+      ],
+      "expect": {
+        "content": "no"
+      }
+    },
+    {
+      "name": "a rule",
+      "rules": [
+        {
+          "id": "house",
+          "placement": "home",
+          "template": {
+            "designId": "house"
+          }
+        }
+      ],
+      "expect": {
+        "content": "always",
+        "decisionId": "local:house"
+      }
+    },
+    {
+      "name": "an ask",
+      "asks": [
+        {
+          "id": "cards",
+          "placement": "home"
+        }
+      ],
+      "expect": {
+        "content": "maybe",
+        "ask": "cards"
+      }
+    },
+    {
+      "name": "a rule and an ask of one priority",
+      "rules": [
+        {
+          "id": "house",
+          "placement": "home",
+          "template": {
+            "designId": "house"
+          }
+        }
+      ],
+      "asks": [
+        {
+          "id": "cards",
+          "placement": "home"
+        }
+      ],
+      "expect": {
+        "content": "always",
+        "decisionId": "local:house"
+      }
+    },
+    {
+      "name": "an ask above a rule",
+      "rules": [
+        {
+          "id": "house",
+          "placement": "home",
+          "template": {
+            "designId": "house"
+          }
+        }
+      ],
+      "asks": [
+        {
+          "id": "cards",
+          "placement": "home",
+          "priority": 1
+        }
+      ],
+      "expect": {
+        "content": "maybe",
+        "ask": "cards",
+        "decisionId": "local:house"
+      }
+    },
+    {
+      "name": "an ask below a rule",
+      "rules": [
+        {
+          "id": "house",
+          "placement": "home",
+          "template": {
+            "designId": "house"
+          },
+          "priority": 2
+        }
+      ],
+      "asks": [
+        {
+          "id": "cards",
+          "placement": "home",
+          "priority": 1
+        }
+      ],
+      "expect": {
+        "content": "always",
+        "decisionId": "local:house"
+      }
+    },
+    {
+      "name": "the higher ask",
+      "asks": [
+        {
+          "id": "cards",
+          "placement": "home"
+        },
+        {
+          "id": "late",
+          "placement": "home",
+          "priority": 1
+        }
+      ],
+      "expect": {
+        "content": "maybe",
+        "ask": "late"
+      }
+    },
+    {
+      "name": "asks of one priority: the lower id",
+      "asks": [
+        {
+          "id": "cards",
+          "placement": "home"
+        },
+        {
+          "id": "a",
+          "placement": "home"
+        }
+      ],
+      "expect": {
+        "content": "maybe",
+        "ask": "a"
+      }
+    },
+    {
+      "name": "an ask that hasn't started",
+      "asks": [
+        {
+          "id": "cards",
+          "placement": "home",
+          "startEpochMs": 20000000
+        }
+      ],
+      "expect": {
+        "content": "no"
+      }
+    },
+    {
+      "name": "an ask that ends now",
+      "asks": [
+        {
+          "id": "cards",
+          "placement": "home",
+          "endEpochMs": 10000000
+        }
+      ],
+      "expect": {
+        "content": "no"
+      }
+    },
+    {
+      "name": "an ask for another segment",
+      "asks": [
+        {
+          "id": "cards",
+          "placement": "home",
+          "conditions": {
+            "segments": [
+              "staff"
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "content": "no"
+      }
+    },
+    {
+      "name": "an ask rolled out to nobody",
+      "asks": [
+        {
+          "id": "cards",
+          "placement": "home",
+          "rollout": {
+            "experiment": "polls",
+            "arm": "on",
+            "toBasisPoints": 0
+          }
+        }
+      ],
+      "expect": {
+        "content": "no"
+      }
+    },
+    {
+      "name": "an ask for the user's arm",
+      "asks": [
+        {
+          "id": "cards",
+          "placement": "home",
+          "arm": {
+            "experiment": "polls",
+            "arm": "on"
+          }
+        }
+      ],
+      "expect": {
+        "content": "maybe",
+        "ask": "cards"
+      }
+    },
+    {
+      "name": "an ask for another arm",
+      "asks": [
+        {
+          "id": "cards",
+          "placement": "home",
+          "arm": {
+            "experiment": "polls",
+            "arm": "control"
+          }
+        }
+      ],
+      "expect": {
+        "content": "no"
+      }
+    },
+    {
+      "name": "an ask shown as often as it may be",
+      "asks": [
+        {
+          "id": "cards",
+          "placement": "home",
+          "frequency": {
+            "maxImpressions": 3,
+            "perSeconds": 3600
+          }
+        }
+      ],
+      "impressions": {
+        "ask:cards": 3,
+        "house": 3
+      },
+      "expect": {
+        "content": "no"
+      }
+    },
+    {
+      "name": "a spent ask leaves the rule",
+      "rules": [
+        {
+          "id": "house",
+          "placement": "home",
+          "template": {
+            "designId": "house"
+          }
+        }
+      ],
+      "asks": [
+        {
+          "id": "cards",
+          "placement": "home",
+          "priority": 1,
+          "frequency": {
+            "maxImpressions": 3,
+            "perSeconds": 3600
+          }
+        }
+      ],
+      "impressions": {
+        "ask:cards": 3,
+        "house": 3
+      },
+      "expect": {
+        "content": "always",
+        "decisionId": "local:house"
+      }
+    },
+    {
+      "name": "a spent rule leaves the ask",
+      "rules": [
+        {
+          "id": "house",
+          "placement": "home",
+          "template": {
+            "designId": "house"
+          },
+          "priority": 1,
+          "frequency": {
+            "maxImpressions": 3,
+            "perSeconds": 3600
+          }
+        }
+      ],
+      "asks": [
+        {
+          "id": "cards",
+          "placement": "home"
+        }
+      ],
+      "impressions": {
+        "ask:cards": 3,
+        "house": 3
+      },
+      "expect": {
+        "content": "maybe",
+        "ask": "cards"
+      }
+    },
+    {
+      "name": "a rule's impressions aren't an ask's",
+      "asks": [
+        {
+          "id": "house",
+          "placement": "home",
+          "frequency": {
+            "maxImpressions": 3,
+            "perSeconds": 3600
+          }
+        }
+      ],
+      "impressions": {
+        "ask:cards": 3,
+        "house": 3
+      },
+      "expect": {
+        "content": "maybe",
+        "ask": "house"
+      }
+    },
+    {
+      "name": "a spent ask still on screen",
+      "asks": [
+        {
+          "id": "cards",
+          "placement": "home",
+          "frequency": {
+            "maxImpressions": 3,
+            "perSeconds": 3600
+          }
+        }
+      ],
+      "impressions": {
+        "ask:cards": 3,
+        "house": 3
+      },
+      "uncapped": [
+        "ask:cards"
+      ],
+      "expect": {
+        "content": "maybe",
+        "ask": "cards"
+      }
+    }
+  ]
+}

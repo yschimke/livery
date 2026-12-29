@@ -55,6 +55,7 @@ class ManifestVerifier(private val crypto: Crypto, private val policy: TrustPoli
         if (manifest.imageProxy != null) add("imageProxy")
         if (manifest.themes.isNotEmpty()) add("themes")
         if (manifest.placements.isNotEmpty()) add("placements")
+        if (manifest.asks.isNotEmpty()) add("asks")
         if (manifest.experiments.isNotEmpty()) add("experiments")
         if (manifest.projections.isNotEmpty()) add("projections")
       }

@@ -199,6 +199,24 @@
       "expect": "rejected"
     },
     {
+      "name": "scoped key with asks",
+      "manifestBase64": "eyJjYXRhbG9nIjoiY29uZm9ybWFuY2UiLCJzZXJpYWwiOjcsImdlbmVyYXRlZEF0RXBvY2hNcyI6MCwiZXhwaXJlc0F0RXBvY2hNcyI6MSwiYXNrcyI6W3siaWQiOiJhIiwicGxhY2VtZW50IjoiaG9tZS50b3AifV19",
+      "signature": {
+        "keyId": "k1",
+        "signature": "5WWQSvoN9g5o963WPEeWmKzAihsIpO8olgW7o9gznJXkYnN+CfpYfthVtlGuPN/P5nOLNmIwlsg/AlDK+c03Dw=="
+      },
+      "trust": [
+        {
+          "keyId": "k1",
+          "publicKey": "6nSLkZ4uBk5m8ojXlSlVxuxPSRrvUqs/4hQWZ71QjD4=",
+          "contractPrefixes": [
+            "ads/"
+          ]
+        }
+      ],
+      "expect": "rejected"
+    },
+    {
       "name": "scoped key with experiments",
       "manifestBase64": "eyJjYXRhbG9nIjoiY29uZm9ybWFuY2UiLCJzZXJpYWwiOjcsImdlbmVyYXRlZEF0RXBvY2hNcyI6MCwiZXhwaXJlc0F0RXBvY2hNcyI6MSwiZXhwZXJpbWVudHMiOlt7ImlkIjoiZSIsImFybXMiOlt7ImlkIjoiY29udHJvbCJ9XX1dfQ==",
       "signature": {

@@ -12,7 +12,7 @@ validates it and posts a review report; merging publishes it, signed. No server,
 ```
 catalog/                 the source tree (see Getting started)
   catalog.json
-  contracts/  designs/  placements/  experiments/  seasons/  themes/
+  contracts/  designs/  placements/  asks/  experiments/  seasons/  themes/
 .github/workflows/
   catalog-review.yml     on pull requests: build, inspect, compare with the base, draw, comment
   catalog-publish.yml    on main: build, sign, release

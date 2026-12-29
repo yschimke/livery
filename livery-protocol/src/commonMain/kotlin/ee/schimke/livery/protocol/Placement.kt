@@ -120,6 +120,33 @@ data class PlacementRule(
   val screens: Map<String, Screen> = emptyMap(),
 )
 
+/**
+ * A rule that only the app's server can finish (PROTOCOL.md §8.4): something *may* show at [placement],
+ * so the app asks. Like a [PlacementRule] it ships in the manifest and is evaluated on the device, so
+ * a placement with no eligible rule and no eligible ask is known to be empty without a request.
+ * Clients that don't know asks ignore them, and show nothing for one.
+ */
+@Serializable
+data class AskRule(
+  val id: String,
+  val placement: String,
+  /** Against [PlacementRule.priority] too: a higher rule draws without asking; at a tie the rule wins. */
+  val priority: Int = 0,
+  val startEpochMs: Long? = null,
+  val endEpochMs: Long? = null,
+  val conditions: Conditions = Conditions(),
+  val rollout: Rollout? = null,
+  val arm: ArmRef? = null,
+  /** How often anything this ask brought may show. Once it is reached, the app stops asking. */
+  val frequency: FrequencyCap? = null,
+  /** How often each answer, by its id, may show ("this card at most 3 times"). */
+  val answerFrequency: FrequencyCap? = null,
+  /** How long an answer holds before the app asks again. "Nothing" is an answer too. */
+  val ttlSeconds: Long = 300,
+  /** While an answer is on screen, how often to ask again, for a card that changes; null: after [ttlSeconds]. */
+  val everySeconds: Long? = null,
+)
+
 @Serializable
 data class Conditions(
   val platforms: Set<String> = emptySet(),
