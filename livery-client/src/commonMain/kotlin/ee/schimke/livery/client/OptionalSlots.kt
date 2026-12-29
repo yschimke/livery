@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.channelFlow
@@ -164,10 +165,13 @@ class OptionalSlots(
       is SlotContent.Always -> SlotShown.Local(c.decision)
       is SlotContent.Maybe -> {
         val h = held.value[Place(placement, params)]?.takeIf { fresh(c.ask, it) } ?: return SlotShown.Nothing
-        val answer = h.answer ?: return c.otherwise?.let { SlotShown.Local(it) } ?: SlotShown.Nothing
-        // Its count is on the disk: [follow] reads it.
-        if (c.ask.answerFrequency != null && !lately(answerKey(c.ask, answer))) return SlotShown.Nothing
-        SlotShown.Answered(c.ask, answer)
+        val answer = h.answer
+        when {
+          answer == null -> c.otherwise?.let { SlotShown.Local(it) } ?: SlotShown.Nothing
+          // Its count is on the disk: [follow] reads it.
+          c.ask.answerFrequency != null && !lately(answerKey(c.ask, answer)) -> SlotShown.Nothing
+          else -> SlotShown.Answered(c.ask, answer)
+        }
       }
     }
     // Something was counted since: a cap may be reached.
@@ -192,8 +196,8 @@ class OptionalSlots(
           val left = if (until == Long.MAX_VALUE) until else max(1, until - clock.nowEpochMs())
           withTimeoutOrNull(left) {
             when (c) {
-              SlotContent.No -> { show(visit, placement, SlotShown.Nothing); awaitCancellation() }
-              is SlotContent.Always -> { show(visit, placement, SlotShown.Local(c.decision)); awaitCancellation() }
+              SlotContent.No -> { show(visit, placement, SlotShown.Nothing); still(placement, c) }
+              is SlotContent.Always -> { show(visit, placement, SlotShown.Local(c.decision)); still(placement, c) }
               // Until the ask no longer applies.
               is SlotContent.Maybe -> asking(visit, place, c.ask)
             }
@@ -204,6 +208,18 @@ class OptionalSlots(
       leave(visit, visit.keys.toSet())
     }
   }.distinctUntilChanged()
+
+  /**
+   * Waits while [content] is what the device says for [placement]. A cap that has run its time lets something
+   * show again; the counts don't say when, so a placement with caps is worked out again now and then.
+   */
+  private suspend fun still(placement: String, content: SlotContent) {
+    val m = repository.current()
+    val windows = m?.placements.orEmpty().filter { it.placement == placement }.mapNotNull { it.frequency?.perSeconds } +
+      m?.asks.orEmpty().filter { it.placement == placement }.mapNotNull { it.frequency?.perSeconds }
+    val every = (windows.minOrNull() ?: awaitCancellation()).coerceIn(1, CAP_CHECK_SECONDS) * 1000
+    do delay(every) while (content(placement) == content)
+  }
 
   private class Visit {
     val shown = MutableStateFlow<SlotShown>(SlotShown.Nothing)
@@ -470,6 +486,7 @@ class OptionalSlots(
     const val NEWER_CATALOG_MILLIS = 5 * 60_000L
     const val SAVE_MILLIS = 30_000L
     const val MAX_HELD = 32
+    const val CAP_CHECK_SECONDS = 60L
     val json = Json { ignoreUnknownKeys = true }
     val serializer = ListSerializer(Held.serializer())
   }

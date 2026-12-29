@@ -271,6 +271,42 @@ val OptionalSlotsTest by testSuite {
     assertEquals(listOf<String?>(null), app.shown)
   }
 
+  test("an open slot asks again once its cap has run its time") {
+    val app = App(testScope, asks = listOf(ask(ttl = 10).copy(frequency = FrequencyCap(1, 3_600))))
+    app.answer = { card("poll") }
+    app.visit { delay(1_000) }
+    delay(120_000)
+    app.visit {
+      delay(3_000_000)
+      assertNull(app.shown.last())
+      assertEquals(1, app.asked.size)
+      delay(600_000)
+      assertEquals("poll", app.shown.last())
+    }
+  }
+
+  test("a capped ask takes over from the catalog's own content once its cap has run its time") {
+    val app = App(testScope, rules = listOf(rule("house")), asks = listOf(ask(ttl = 10).copy(priority = 1, frequency = FrequencyCap(1, 3_600))))
+    app.answer = { card("poll") }
+    app.visit { delay(1_000) }
+    delay(120_000)
+    app.visit {
+      delay(3_000_000)
+      assertEquals("local:house", app.shown.last())
+      delay(600_000)
+      assertEquals("poll", app.shown.last())
+    }
+  }
+
+  test("the catalog's own content at its cap isn't on the first frame of a later visit") {
+    val house = rule("house").copy(frequency = FrequencyCap(1, 86_400))
+    val app = App(testScope, rules = listOf(house), asks = listOf(ask(ttl = 300).copy(priority = 1)))
+    app.visit { delay(5_000) }
+    assertEquals("local:house", app.first())
+    delay(120_000)
+    assertNull(app.first())
+  }
+
   test("screens share the wait after a failure") {
     val app = App(testScope, asks = listOf(ask(ttl = 3_600)))
     app.answer = { error("down") }
