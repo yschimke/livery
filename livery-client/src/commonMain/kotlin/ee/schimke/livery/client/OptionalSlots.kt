@@ -77,6 +77,7 @@ sealed interface SlotShown {
  *
  * A cap decides whether something may start to show, never whether it must leave: what is on screen
  * stays, and a slot back within [sameVisitMillis] (a scroll, a rotation) is the same showing, counted once.
+ * A card scrolled out of a list for longer has left: it counts again when it is back, or stays away at its cap.
  */
 class OptionalSlots(
   val repository: TemplateRepository,
@@ -111,11 +112,17 @@ class OptionalSlots(
   private val known = MutableStateFlow(emptyMap<String, Known>())
   private val held = MutableStateFlow(emptyMap<Place, Held>())
   /** What each thing shown counts against, by placement and decision id. */
-  private val counters = MutableStateFlow(emptyMap<Pair<String, String>, List<String>>())
+  private val counters = MutableStateFlow(emptyMap<Pair<String?, String?>, List<String>>())
   /** When each counted thing was last on screen, as of when its slot last left. */
   private val seen = MutableStateFlow(emptyMap<String, Long>())
   /** The visits each counted thing is part of now. */
   private val visible = MutableStateFlow(emptyMap<String, Int>())
+  /** The cards drawing each thing now, by their events. */
+  private val drawn = MutableStateFlow(emptyMap<String, Int>())
+  /** What its slot still shows but no card draws: scrolled out of a list. As of [seen], it has left the screen. */
+  private val away = MutableStateFlow(emptySet<String>())
+  /** Something has been [away] too long to be the same showing. */
+  private val recheck = MutableStateFlow(0)
   private val askedForKind = MutableStateFlow(emptyMap<String, Long>())
   private val generation = MutableStateFlow(0)
   private val turns = MutableStateFlow(emptyMap<Place, Mutex>())
@@ -222,7 +229,10 @@ class OptionalSlots(
     val windows = m?.placements.orEmpty().filter { it.placement == placement }.mapNotNull { it.frequency?.perSeconds } +
       m?.asks.orEmpty().filter { it.placement == placement }.mapNotNull { it.frequency?.perSeconds }
     val every = (windows.minOrNull() ?: awaitCancellation()).coerceIn(1, CAP_CHECK_SECONDS) * 1000
-    do delay(every) while (content(placement) == content)
+    do {
+      val r = recheck.value
+      withTimeoutOrNull(every) { recheck.first { it != r } }
+    } while (content(placement) == content)
   }
 
   private class Visit {
@@ -238,6 +248,7 @@ class OptionalSlots(
       // Another showing than the last: its impression counts.
       seen.update { s -> s - new.filterNot(::lately).toSet() }
       visible.update { v -> v + new.associateWith { (v[it] ?: 0) + 1 } }
+      away.update { it - new.toSet() }
       visit.keys += new
       counters.update { it + ((placement to id) to keys) }
     }
@@ -248,8 +259,9 @@ class OptionalSlots(
   /** [keys] are no longer on screen in [visit]: when they were last seen decides whether they count again. */
   private fun leave(visit: Visit, keys: Set<String>) {
     val now = clock.nowEpochMs()
-    seen.update { s -> s + keys.filter { it in s }.associateWith { now } }
+    seen.update { s -> s + keys.filter { it in s && it !in away.value }.associateWith { now } }
     visible.update { v -> v - keys + keys.filter { (v[it] ?: 0) > 1 }.associateWith { v.getValue(it) - 1 } }
+    away.update { a -> a - keys.filter { it !in visible.value }.toSet() }
     visit.keys -= keys
   }
 
@@ -264,7 +276,7 @@ class OptionalSlots(
       poll(visit, place, ask)
       over.value = true
     }
-    combine(held.map { it[place] }.distinctUntilChanged(), failing, over, ::Triple).transformWhile { (h, failed, ended) ->
+    combine(held.map { it[place] }.distinctUntilChanged(), failing, over, recheck) { h, failed, ended, _ -> Triple(h, failed, ended) }.transformWhile { (h, failed, ended) ->
       // Worked out for each answer: a cap reached since keeps what isn't on screen from starting to show.
       val c = if (ended) null else applying(place, ask)
       if (c != null) emit(choose(visit.shown.value, c, h, failed))
@@ -308,11 +320,12 @@ class OptionalSlots(
   private suspend fun choose(shown: SlotShown, c: SlotContent.Maybe, h: Held?, failing: Boolean): SlotShown {
     val otherwise = c.otherwise?.let { SlotShown.Local(it) } ?: SlotShown.Nothing
     val answer = h?.answer
-    if (answer != null && (shown as? SlotShown.Answered)?.answer?.id == answer.id) return SlotShown.Answered(c.ask, answer)
+    val capped = answer != null && c.ask.answerFrequency?.let { cap ->
+      answerKey(c.ask, answer).let { !lately(it) && rules.reached(it, cap, clock.nowEpochMs()) }
+    } == true
+    if (answer != null && !capped && (shown as? SlotShown.Answered)?.answer?.id == answer.id) return SlotShown.Answered(c.ask, answer)
     if (h == null || !fresh(c.ask, h)) return if (failing) otherwise else shown.takeIf { it == otherwise } ?: SlotShown.Nothing
     if (answer == null) return otherwise
-    val key = answerKey(c.ask, answer)
-    val capped = c.ask.answerFrequency?.let { !lately(key) && rules.reached(key, it, clock.nowEpochMs()) } == true
     return if (capped) otherwise else SlotShown.Answered(c.ask, answer)
   }
 
@@ -429,7 +442,25 @@ class OptionalSlots(
   /** [sink], with each impression of an optional slot counted for its caps, in [scope]. */
   fun events(sink: EventSink, scope: CoroutineScope): EventSink = EventSink { e ->
     sink.emit(e)
-    if (e.type == TemplateEvent.Type.Impression) scope.launch { count(e) }
+    val keys = counters.value[e.placement to e.decisionId]
+    when {
+      keys == null -> Unit
+      e.type == TemplateEvent.Type.Impression -> {
+        drawn.update { d -> d + keys.associateWith { (d[it] ?: 0) + 1 } }
+        scope.launch { count(e) }
+      }
+      e.type == TemplateEvent.Type.Leave -> {
+        drawn.update { d -> d - keys.toSet() + keys.filter { (d[it] ?: 0) > 1 }.associateWith { d.getValue(it) - 1 } }
+        val gone = keys.filter { it !in drawn.value }
+        val now = clock.nowEpochMs()
+        seen.update { s -> s + gone.filter { it in s }.associateWith { now } }
+        away.update { it + gone.filter { k -> k in visible.value } }
+        if (gone.isNotEmpty()) scope.launch {
+          delay(sameVisitMillis + 1)
+          recheck.update { it + 1 }
+        }
+      }
+    }
   }
 
   /** Counts an impression, unless it is of the same showing. What [events] does with each. */
@@ -439,11 +470,13 @@ class OptionalSlots(
     val new = keys.filterNot(::lately)
     val now = clock.nowEpochMs()
     seen.update { s -> s + keys.associateWith { now } }
+    // Back on screen, unless it has left again meanwhile.
+    away.update { it - keys.filter { k -> k in drawn.value }.toSet() }
     for (key in new) rules.frequency.record(key, impression.atEpochMs)
     if (new.isNotEmpty()) known.update { all -> all[placement]?.let { all + (placement to it.copy(doubted = it.doubted + new.filter { k -> k in it.capped })) } ?: all }
   }
 
-  private fun lately(key: String): Boolean = seen.value[key]?.let { key in visible.value || clock.nowEpochMs() - it < sameVisitMillis } == true
+  private fun lately(key: String): Boolean = seen.value[key]?.let { (key in visible.value && key !in away.value) || clock.nowEpochMs() - it < sameVisitMillis } == true
 
   private fun fresh(ask: AskRule, h: Held): Boolean = clock.nowEpochMs() - h.askedAtEpochMs in 0 until ask.ttlSeconds * 1000
 

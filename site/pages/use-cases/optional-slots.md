@@ -88,7 +88,8 @@ LazyColumn {
 
 Call `rememberOptionalSlot` where the screen is, not inside the list item. It asks only while the
 screen is started. A card that is on screen stays there when its limit is reached or the server is
-down, and one that nothing can draw takes no room.
+down, and one that nothing can draw takes no room. One scrolled out of a list for more than a
+minute has left: it counts again when it is back, or is gone if it has reached its limit.
 
 When a tap changes a card (a vote), send it from the action's handler and hand the server's reply to
 `slots.update(answer)`: the card changes at once, and an older answer still on its way is ignored.

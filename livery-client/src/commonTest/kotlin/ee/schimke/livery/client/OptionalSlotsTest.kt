@@ -320,6 +320,38 @@ val OptionalSlotsTest by testSuite {
     assertEquals("local:house", alone.first())
   }
 
+  for ((what, limited) in listOf(
+    "the ask's" to ask(ttl = 3_600).copy(frequency = FrequencyCap(2, 86_400)),
+    "its own" to ask(ttl = 3_600).copy(answerFrequency = FrequencyCap(2, 86_400)),
+  )) test("a card scrolled away counts again when it is back, and at $what cap stays away") {
+    val app = App(testScope, asks = listOf(limited))
+    app.answer = { card("poll") }
+    val events = app.slots.events(EventSink {}, testScope.backgroundScope)
+    fun event(type: TemplateEvent.Type) = events.emit(TemplateEvent(type, testScope.currentTime, "home", "poll"))
+    suspend fun counted() = app.counts.impressions("ask:cards:poll", 0)
+    val screen = testScope.launch { app.slots.follow("home").collect { app.last = it } }
+    delay(1_000)
+    event(TemplateEvent.Type.Impression)
+    delay(300_000)
+    // Out of the list and soon back: the same showing.
+    event(TemplateEvent.Type.Leave)
+    delay(10_000)
+    event(TemplateEvent.Type.Impression)
+    delay(300_000)
+    assertEquals(1, counted())
+    event(TemplateEvent.Type.Leave)
+    delay(120_000)
+    assertIs<SlotShown.Answered>(app.last)
+    event(TemplateEvent.Type.Impression)
+    delay(300_000)
+    assertEquals(2, counted())
+    assertIs<SlotShown.Answered>(app.last)
+    event(TemplateEvent.Type.Leave)
+    delay(120_000)
+    assertEquals(SlotShown.Nothing, app.last)
+    screen.cancel()
+  }
+
   test("screens share the wait after a failure") {
     val app = App(testScope, asks = listOf(ask(ttl = 3_600)))
     app.answer = { error("down") }
@@ -447,12 +479,13 @@ private class App(
   /** The server's answer to its nth question. */
   var answer: suspend (Int) -> PlacementAnswer? = { null }
   val asked = mutableListOf<PlacementAsk>()
+  val counts = MemoryFrequencyStore()
 
   /** Who is signed in. */
   var segments = emptySet<String>()
 
   val slots = OptionalSlots(
-    repository, LocalRulesDecider({ repository.current() }, MemoryFrequencyStore()),
+    repository, LocalRulesDecider({ repository.current() }, counts),
     server = { asked += it; delay(50); answer(asked.size) },
     reader = { _, a -> if (a.kind == "test.tile") ContractDataset("live/status-tile@1", a.value) else null },
     planner = planner, clock = clock,
