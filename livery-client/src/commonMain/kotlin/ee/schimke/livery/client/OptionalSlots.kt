@@ -121,7 +121,7 @@ class OptionalSlots(
   private val drawn = MutableStateFlow(emptyMap<String, Int>())
   /** What its slot still shows but no card draws: scrolled out of a list. As of [seen], it has left the screen. */
   private val away = MutableStateFlow(emptySet<String>())
-  /** Something has been [away] too long to be the same showing. */
+  /** Something has been [away] too long to be the same showing, or is back. */
   private val recheck = MutableStateFlow(0)
   private val askedForKind = MutableStateFlow(emptyMap<String, Long>())
   private val generation = MutableStateFlow(0)
@@ -270,13 +270,13 @@ class OptionalSlots(
    * is reached and its last card has left, or the user no longer meets its conditions.
    */
   private suspend fun ProducerScope<SlotShown>.asking(visit: Visit, place: Place, ask: AskRule): Unit = coroutineScope {
-    val failing = attempts.map { (it[place]?.failures ?: 0) > 0 }.distinctUntilChanged()
+    val failures = attempts.map { it[place]?.failures ?: 0 }.distinctUntilChanged()
     val over = MutableStateFlow(false)
     val polling = launch {
       poll(visit, place, ask)
       over.value = true
     }
-    combine(held.map { it[place] }.distinctUntilChanged(), failing, over, recheck) { h, failed, ended, _ -> Triple(h, failed, ended) }.transformWhile { (h, failed, ended) ->
+    combine(held.map { it[place] }.distinctUntilChanged(), failures, over, recheck) { h, failed, ended, _ -> Triple(h, failed > 0, ended) }.transformWhile { (h, failed, ended) ->
       // Worked out for each answer: a cap reached since keeps what isn't on screen from starting to show.
       val c = if (ended) null else applying(place, ask)
       if (c != null) emit(choose(visit.shown.value, c, h, failed))
@@ -294,7 +294,7 @@ class OptionalSlots(
     while (true) {
       val h = held.value[place]
       val tried = attempts.value[place]
-      val onScreen = visit.shown.value is SlotShown.Answered
+      val onScreen = onScreen(visit.shown.value)
       val interval = max(MIN_INTERVAL_MILLIS, (ask.everySeconds?.takeIf { onScreen } ?: ask.ttlSeconds) * 1000)
       val wait = if (tried != null && tried.failures > 0) {
         left(tried.atEpochMs, min(MAX_RETRY_MILLIS, min(interval, RETRY_MILLIS) shl min(tried.failures - 1, 8)))
@@ -304,14 +304,19 @@ class OptionalSlots(
       // A card that comes or goes meanwhile changes how long to wait.
       // So does another screen's answer or attempt, or one forgotten when someone signs in.
       if (wait > 0 && withTimeoutOrNull(wait) {
-          combine(visit.shown, held.map { it[place]?.askedAtEpochMs }.distinctUntilChanged(), attempts.map { it[place] }.distinctUntilChanged(), ::Triple)
-            .first { (shown, asked, attempt) -> (shown is SlotShown.Answered) != onScreen || asked != h?.askedAtEpochMs || attempt != tried }
+          combine(visit.shown, held.map { it[place]?.askedAtEpochMs }.distinctUntilChanged(), attempts.map { it[place] }.distinctUntilChanged(), recheck) { shown, asked, attempt, _ ->
+            asked != h?.askedAtEpochMs || attempt != tried || onScreen(shown) != onScreen
+          }.first { it }
         } != null
       ) continue
       if (applying(place, ask) == null) return
       ask(place, h?.askedAtEpochMs, tried)
     }
   }
+
+  /** Whether [shown] is a server's card, and not one scrolled away for so long that it has left. */
+  private fun onScreen(shown: SlotShown): Boolean =
+    shown is SlotShown.Answered && answerKey(shown.ask, shown.answer).let { it !in away.value || lately(it) }
 
   /** How much of [interval] is left since [atEpochMs]: never more than all of it, for a clock set back since. */
   private fun left(atEpochMs: Long, interval: Long): Long = min(interval, atEpochMs + interval - clock.nowEpochMs())
@@ -323,8 +328,9 @@ class OptionalSlots(
     val capped = answer != null && c.ask.answerFrequency?.let { cap ->
       answerKey(c.ask, answer).let { !lately(it) && rules.reached(it, cap, clock.nowEpochMs()) }
     } == true
-    if (answer != null && !capped && (shown as? SlotShown.Answered)?.answer?.id == answer.id) return SlotShown.Answered(c.ask, answer)
-    if (h == null || !fresh(c.ask, h)) return if (failing) otherwise else shown.takeIf { it == otherwise } ?: SlotShown.Nothing
+    val fresh = h != null && fresh(c.ask, h)
+    if (answer != null && !capped && (shown as? SlotShown.Answered)?.answer?.id == answer.id && (fresh || onScreen(shown))) return SlotShown.Answered(c.ask, answer)
+    if (!fresh) return if (failing) otherwise else shown.takeIf { it == otherwise } ?: SlotShown.Nothing
     if (answer == null) return otherwise
     return if (capped) otherwise else SlotShown.Answered(c.ask, answer)
   }
@@ -471,7 +477,11 @@ class OptionalSlots(
     val now = clock.nowEpochMs()
     seen.update { s -> s + keys.associateWith { now } }
     // Back on screen, unless it has left again meanwhile.
-    away.update { it - keys.filter { k -> k in drawn.value }.toSet() }
+    val back = keys.filter { it in away.value && it in drawn.value }
+    if (back.isNotEmpty()) {
+      away.update { it - back.toSet() }
+      recheck.update { it + 1 }
+    }
     for (key in new) rules.frequency.record(key, impression.atEpochMs)
     if (new.isNotEmpty()) known.update { all -> all[placement]?.let { all + (placement to it.copy(doubted = it.doubted + new.filter { k -> k in it.capped })) } ?: all }
   }

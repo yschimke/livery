@@ -352,6 +352,48 @@ val OptionalSlotsTest by testSuite {
     screen.cancel()
   }
 
+  test("a card scrolled away isn't shown anew from an expired answer") {
+    val app = App(testScope, asks = listOf(ask(ttl = 100, every = 5)))
+    app.answer = { card("poll") }
+    val events = app.slots.events(EventSink {}, testScope.backgroundScope)
+    fun event(type: TemplateEvent.Type) = events.emit(TemplateEvent(type, testScope.currentTime, "home", "poll"))
+    val screen = testScope.launch { app.slots.follow("home").collect { app.last = it } }
+    delay(1_000)
+    event(TemplateEvent.Type.Impression)
+    delay(10_000)
+    app.answer = { error("down") }
+    delay(300_000)
+    // On screen it stays, however old.
+    assertIs<SlotShown.Answered>(app.last)
+    event(TemplateEvent.Type.Leave)
+    delay(70_000)
+    assertEquals(SlotShown.Nothing, app.last)
+    app.answer = { card("poll") }
+    delay(300_000)
+    assertIs<SlotShown.Answered>(app.last)
+    screen.cancel()
+  }
+
+  test("a card scrolled away is asked about as rarely as an empty slot") {
+    val app = App(testScope, asks = listOf(ask(ttl = 1_000, every = 5)))
+    app.answer = { card("poll") }
+    val events = app.slots.events(EventSink {}, testScope.backgroundScope)
+    fun event(type: TemplateEvent.Type) = events.emit(TemplateEvent(type, testScope.currentTime, "home", "poll"))
+    val screen = testScope.launch { app.slots.follow("home").collect { app.last = it } }
+    delay(1_000)
+    event(TemplateEvent.Type.Impression)
+    event(TemplateEvent.Type.Leave)
+    delay(70_000)
+    val asked = app.asked.size
+    delay(300_000)
+    assertEquals(asked, app.asked.size)
+    // Back on screen: asked about at once, then every few seconds again.
+    event(TemplateEvent.Type.Impression)
+    delay(11_000)
+    assertEquals(asked + 3, app.asked.size)
+    screen.cancel()
+  }
+
   test("screens share the wait after a failure") {
     val app = App(testScope, asks = listOf(ask(ttl = 3_600)))
     app.answer = { error("down") }
