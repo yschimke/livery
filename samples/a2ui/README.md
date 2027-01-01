@@ -40,7 +40,7 @@ export LIVERY_LOCAL=1 ORG_GRADLE_PROJECT_liveryVersion=0.1.0-SNAPSHOT
 For iOS, on a Mac:
 
 ```sh
-./gradlew :livery-embed:assembleLiveryEmbedReleaseXCFramework
+./gradlew --max-workers=1 -Dorg.gradle.jvmargs=-Xmx4g :livery-embed:assembleLiveryEmbedReleaseXCFramework
 export LIVERY_EMBED_XCFRAMEWORK=$PWD/livery-embed/build/XCFrameworks/release/LiveryEmbed.xcframework
 ```
 

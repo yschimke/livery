@@ -112,8 +112,12 @@ class LiveryEmbedCard(val session: LiveryEmbedSession, private val onMessage: (S
           data = listOf(drawn, space, attempt),
           host = host,
           fallback = { reason ->
-            // `pending` is read in the effect: a plan off the main thread can set it after this composition began.
-            if (reason != null) LaunchedEffect(reason, pending.value) { say("fallback") { put("reason", reason); put("pending", pending.value) } }
+            // `pending` is read in the effect: a plan off the main thread can set it after this composition began. An
+            // effect that runs once the documents are here says nothing: the next plan has the answer.
+            val planned = attempt
+            if (reason != null) LaunchedEffect(reason, pending.value, planned) {
+              if (attempt == planned) say("fallback") { put("reason", reason); put("pending", pending.value) }
+            }
           },
           // A card like one already drawn has its first frame at once, and new data its next one.
           planNow = { session.contractNow(asked)?.let { session.planner.planNow(it, asked.props, space) }?.let(PlanResult::Ready) },

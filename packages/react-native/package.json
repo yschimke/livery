@@ -23,6 +23,7 @@
       "types": "./lib/typescript/a2ui/v1.d.ts",
       "default": "./lib/module/a2ui/v1.js"
     },
+    "./app.plugin.js": "./app.plugin.js",
     "./package.json": "./package.json"
   },
   "files": [

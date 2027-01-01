@@ -222,7 +222,7 @@ val LiveryEmbedTest by testSuite {
         session.close()
         waitUntil(timeoutMillis = 5_000) { said("fallback").isNotEmpty() }
         assertEquals(false, said("fallback").single().getValue("pending").jsonPrimitive.boolean)
-        onNodeWithText("Still here", useUnmergedTree = true).assertDoesNotExist()
+        waitUntil(timeoutMillis = 5_000) { runCatching { onNodeWithText("Still here", useUnmergedTree = true).assertDoesNotExist() }.isSuccess }
       }
     }
 
@@ -263,7 +263,8 @@ val LiveryEmbedTest by testSuite {
         card.update("""{"component":"PromoBanner","props":{"template":{"query":{}}}}""")
         setContent { Box(Modifier.width(360.dp)) { card.Content() } }
         waitUntil(timeoutMillis = 10_000) { said.any { "\"shown\"" in it } }
-        onNodeWithText("From the server", useUnmergedTree = true).assertExists()
+        // A player's text reaches the tree a frame after it draws.
+        waitUntil(timeoutMillis = 5_000) { runCatching { onNodeWithText("From the server", useUnmergedTree = true).assertExists() }.isSuccess }
         assertTrue(said.none { "\"pending\":false" in it }, "no final fallback on the way: $said")
       }
     } finally {
