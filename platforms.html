@@ -256,8 +256,8 @@
 <h2 id="kotlin">Kotlin<a class="headerlink" href="#kotlin" title="Permanent link">#</a></h2>
 <ul>
 <li>HTTP through Ktor: OkHttp on Android and the JVM, Darwin on iOS, <code>fetch</code> on Wasm.</li>
-<li><code>JavaCrypto</code> (JVM, Android 13+) verifies Ed25519; on older Android or other targets pass your
-  own <code>Crypto</code>.</li>
+<li><code>JavaCrypto</code> (JVM, Android 17+) verifies Ed25519. Older Android can't read the public key, so
+  <code>JavaCrypto</code> refuses every signed catalog there: pass your own <code>Crypto</code>, backed by Tink for example.</li>
 <li>Android modules compile against SDK 37.1.</li>
 </ul>
 <h2 id="compose-multiplatform">Compose Multiplatform<a class="headerlink" href="#compose-multiplatform" title="Permanent link">#</a></h2>
