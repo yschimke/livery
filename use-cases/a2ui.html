@@ -90,6 +90,16 @@ to the agent as events.</p>
 <td><code>LiveryA2UI</code>, in <code>swift/LiveryA2UI</code></td>
 <td>Prototype: use it by path from a checkout. Named and inline documents and server queries are <em>Planned</em></td>
 </tr>
+<tr>
+<td>Android and iOS in React Native</td>
+<td><a href="https://github.com/yschimke/livery/tree/main/packages/react-native"><code>@yschimke/livery-react-native</code></a></td>
+<td>Prototype: use it from a checkout</td>
+</tr>
+<tr>
+<td>Android and iOS in Flutter</td>
+<td><a href="https://github.com/yschimke/livery/tree/main/packages/flutter/livery_flutter_a2ui"><code>livery_flutter_a2ui</code></a></td>
+<td>Prototype: use it from a checkout</td>
+</tr>
 </tbody>
 </table>
 <h2 id="1-give-the-agent-the-schema">1. Give the agent the schema<a class="headerlink" href="#1-give-the-agent-the-schema" title="Permanent link">#</a></h2>
@@ -267,8 +277,8 @@ run the banner, poll and stepper above in a real A2UI surface.</p>
 <h2 id="5-run-a-complete-sample">5. Run a complete sample<a class="headerlink" href="#5-run-a-complete-sample" title="Permanent link">#</a></h2>
 <p><a href="https://github.com/yschimke/livery/tree/main/samples/a2ui"><code>samples/a2ui</code></a> is one scripted chat built for the
 web, desktop and Android from the same messages and signed catalog. Tapping a card sends the agent an event, and
-its answer changes the card on screen. There is a
-SwiftUI one too.</p>
+its answer changes the card on screen. There are
+SwiftUI, React Native and Flutter ones too.</p>
 <p><img alt="The same chat on the web, desktop and Android" src="../assets/a2ui/samples.png" /></p>
 <h2 id="check-messages-before-sending-them">Check messages before sending them<a class="headerlink" href="#check-messages-before-sending-them" title="Permanent link">#</a></h2>
 <p>An agent with <a href="../ai-workflows.html"><code>livery-mcp</code></a> has <code>a2ui_component_schema</code> for the schema and
