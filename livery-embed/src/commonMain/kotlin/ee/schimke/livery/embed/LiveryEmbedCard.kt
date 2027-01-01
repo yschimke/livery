@@ -107,19 +107,24 @@ class LiveryEmbedCard(val session: LiveryEmbedSession, private val onMessage: (S
           item = listOf(asked.contract, asked.component, asked.decisionId),
           data = listOf(drawn, space, attempt),
           host = host,
-          fallback = { reason -> if (reason != null) Say("fallback", pending.value) { put("reason", reason); put("pending", pending.value) } },
+          fallback = { reason ->
+            // `pending` is read in the effect: a plan off the main thread can set it after this composition began.
+            if (reason != null) LaunchedEffect(reason, pending.value) { say("fallback") { put("reason", reason); put("pending", pending.value) } }
+          },
           // A card like one already drawn has its first frame at once, and new data its next one.
           planNow = { session.contractNow(asked)?.let { session.planner.planNow(it, asked.props, space) }?.let(PlanResult::Ready) },
         ) {
-          when (val planned = plan(asked, space)) {
+          val planned = plan(asked, space)
+          // Also when it drew, or can't yet: a query takes the automatic design, if there is one for its data, until
+          // its answer is here.
+          if (planned is A2uiPlanner.Planned.Waiting || session.planning { hasPending }) pending.value = true
+          when (planned) {
             is A2uiPlanner.Planned.Ready -> {
-              // A query draws the automatic design while its answer is fetched.
-              if (session.planning { hasPending }) pending.value = true
               val entry = planned.plan.template.entry
               chosen = Chosen(entry.designId, entry.target.size.minHeightDp ?: 0)
               PlanResult.Ready(planned.plan)
             }
-            is A2uiPlanner.Planned.Waiting -> { pending.value = true; PlanResult.Fallback(planned.reason) }
+            is A2uiPlanner.Planned.Waiting -> PlanResult.Fallback(planned.reason)
             is A2uiPlanner.Planned.Refused -> PlanResult.Fallback(planned.reason)
           }
         }
@@ -190,20 +195,13 @@ class LiveryEmbedCard(val session: LiveryEmbedSession, private val onMessage: (S
     }
   }
 
-  @Composable
-  private fun Say(type: String, key: Any?, body: JsonObjectBuilder.() -> Unit) {
-    val text = message(type, body)
-    LaunchedEffect(text, key) { sayText(text) }
-  }
-
   private fun message(type: String, body: JsonObjectBuilder.() -> Unit) = buildJsonObject { put("type", type); body() }.toString()
 
   /** States are said once: a card that plans again for new data doesn't repeat what the view knows. */
   private val last = HashMap<String, String>()
 
-  private fun say(type: String, body: JsonObjectBuilder.() -> Unit) = sayText(message(type, body), type)
-
-  private fun sayText(text: String, type: String = "fallback") {
+  private fun say(type: String, body: JsonObjectBuilder.() -> Unit) {
+    val text = message(type, body)
     if (last[type] == text) return
     last[type] = text
     // A card drawn again after a fallback, or the other way round, is news even if said before.

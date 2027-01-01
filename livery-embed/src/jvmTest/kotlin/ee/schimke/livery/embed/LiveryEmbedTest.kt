@@ -25,10 +25,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.livery.client.Clock
+import ee.schimke.livery.client.Decider
+import ee.schimke.livery.client.DecisionContext
+import ee.schimke.livery.client.DecisionRequest
 import ee.schimke.livery.client.JavaCrypto
 import ee.schimke.livery.client.MemoryBlobStore
 import ee.schimke.livery.client.MemoryKeyValueStore
 import ee.schimke.livery.client.TemplateRepository
+import ee.schimke.livery.protocol.Decision
+import ee.schimke.livery.protocol.TemplateRef
 import ee.schimke.livery.publisher.CatalogBuilder
 import ee.schimke.livery.publisher.Layout
 import ee.schimke.livery.publisher.build
@@ -46,6 +51,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
@@ -226,6 +232,30 @@ val LiveryEmbedTest by testSuite {
         card.update(banner("Same").replaceFirst("{", """{"colorScheme":"dark","""))
         waitUntil(timeoutMillis = 5_000) { !light.contentEquals(capture("dark")) }
       }
+    }
+  }
+
+  test("a query whose own data draws nothing waits for its answer") {
+    val (config, platform) = EmbedFixture.catalog()
+    val answers = object : Decider {
+      override suspend fun decide(placement: String, context: DecisionContext): Decision? = null
+      override suspend fun decide(request: DecisionRequest) =
+        Decision("chat", "d1", TemplateRef(designId = "banner-classic"), JsonObject(mapOf("headline" to JsonPrimitive("From the server"), "cta" to JsonPrimitive("Go"))))
+    }
+    val context = """"decisionContext":{"platform":"test","locale":"en","appVersion":1,"bucketingId":"b"}"""
+    val session = LiveryEmbedSession.open(config.replaceFirst("{", "{$context,"), EmbedPlatform(platform.crypto, platform.stores, platform.clock, platform.bundled, decider = answers))
+    try {
+      runComposeUiTest {
+        val said = mutableListOf<String>()
+        val card = LiveryEmbedCard(session) { said += it }
+        card.update("""{"component":"PromoBanner","props":{"template":{"query":{}}}}""")
+        setContent { Box(Modifier.width(360.dp)) { card.Content() } }
+        waitUntil(timeoutMillis = 10_000) { said.any { "\"shown\"" in it } }
+        onNodeWithText("From the server", useUnmergedTree = true).assertExists()
+        assertTrue(said.none { "\"pending\":false" in it }, "no final fallback on the way: $said")
+      }
+    } finally {
+      session.close()
     }
   }
 

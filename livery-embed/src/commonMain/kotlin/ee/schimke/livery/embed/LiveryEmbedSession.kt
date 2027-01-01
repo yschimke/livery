@@ -5,6 +5,7 @@ import ee.schimke.livery.a2ui.LiveryA2ui
 import ee.schimke.livery.client.BlobStore
 import ee.schimke.livery.client.Clock
 import ee.schimke.livery.client.Crypto
+import ee.schimke.livery.client.Decider
 import ee.schimke.livery.client.EventSink
 import ee.schimke.livery.client.Fetcher
 import ee.schimke.livery.client.ImageResolver
@@ -50,6 +51,8 @@ class EmbedPlatform(
   val bundled: (path: String) -> TemplateRepository.Bundled? = { null },
   /** Serves catalog URLs that aren't `https:` (a file, an asset); for tests and development. */
   val local: Fetcher? = null,
+  /** Answers agents' queries in place of the configuration's decision endpoint; for tests. */
+  val decider: Decider? = null,
 ) {
   class Stores(val blobs: BlobStore, val values: KeyValueStore)
 }
@@ -186,7 +189,7 @@ class LiveryEmbedSession private constructor(
       val decider = c.decisionEndpoint?.let { KtorDecider(it, http) }
       val planner = A2uiPlanner(
         repository, SlotPlanner(repository, emitter, platform.clock), c.capabilities, platform.clock, documents,
-        documentFetcher = fetcher, decider = decider,
+        documentFetcher = fetcher, decider = platform.decider ?: decider,
         decisionContext = c.decisionContext?.let { context -> { context.copy(nowEpochMs = platform.clock.nowEpochMs()) } },
       )
       val images = ImageResolver(repository, fetcher, platform.crypto, directHosts = c.imageHosts)
