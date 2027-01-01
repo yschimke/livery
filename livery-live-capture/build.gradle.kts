@@ -23,6 +23,7 @@ kotlin {
       api(project(":livery-live"))
       api(project(":livery-catalog"))
       api(project(":livery-capture-cmp"))
+      api(project.dependencies.platform(libs.rc.players.bom))
       api(libs.rc.structured.data.creation)
       implementation(project(":livery-instantiate"))
       implementation(libs.rc.player.edit)
