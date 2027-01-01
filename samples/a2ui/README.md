@@ -10,7 +10,7 @@ code for them.
 | --- | --- | --- |
 | Web, in Lit | in `web/`: `npm install && npm start`, then open <http://localhost:8080/> | [`app.js`](web/app.js) |
 | Desktop | `./gradlew :samples-a2ui-desktop:run` | [`ConferenceAgentApp.kt`](compose/shared/kotlin/ee/schimke/livery/samples/a2ui/ConferenceAgentApp.kt) |
-| Android 13 or later | `./gradlew :samples-a2ui-android:installDebug` | the same file |
+| Android 8 or later | `./gradlew :samples-a2ui-android:installDebug` | the same file |
 | iOS 17 or later, and Mac Catalyst | open `swift/LiveryA2UISample.xcodeproj` in Xcode and press Run ([more](swift/README.md)) | [`SampleApp.swift`](swift/LiveryA2UISample/SampleApp.swift) |
 | React Native, Android 8 and iOS 15 | see [below](#react-native-and-flutter) | [`App.tsx`](react-native/App.tsx) |
 | Flutter, Android 8 and iOS 15 | see [below](#react-native-and-flutter) | [`main.dart`](flutter/lib/main.dart) |
