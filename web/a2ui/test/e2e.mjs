@@ -289,7 +289,7 @@ try {
   const lifecycle = await page.evaluate(() => window.__livery.exercisePlayers());
   check(lifecycle.drawn && (player === 'ts' || lifecycle.cmpCount === 5), `twelve more components draw, with at most eight CMP viewports across the page: ${JSON.stringify(lifecycle)}`);
   check(lifecycle.queued[0] === false && lifecycle.queued[1] === true && lifecycle.reloaded && lifecycle.forgotten, 'queued shows supersede, changed keys reload, forget forces a reload');
-  check(lifecycle.cancelled === false && lifecycle.remaining === 0, 'dispose cancels an in-flight show and leaves no canvas');
+  check(lifecycle.cancelled === false && lifecycle.remaining === 0, `dispose cancels an in-flight show and leaves no canvas: ${JSON.stringify({ cancelled: lifecycle.cancelled, remaining: lifecycle.remaining })}`);
   check(!logs.some((l) => l.startsWith('pageerror:')), `no uncaught browser errors: ${logs.filter((l) => l.startsWith('pageerror:'))}`);
 
   // The automatic banner remains visible during a delayed contract decision, then gets server data.

@@ -36,6 +36,8 @@ val published = mapOf(
   ":livery-client" to ("Livery client" to "Fetch, verify, cache, select and bind Remote Compose templates: Kotlin Multiplatform"),
   ":livery-projection" to ("Livery projection" to "Draw data an app was released without: a catalog's CEL expressions turn a raw value into a contract's dataset, in a dependency-free CEL subset: Kotlin Multiplatform"),
   ":livery-compose" to ("Livery Compose" to "LiveryTemplate and LiverySlot over rc-players' Compose player: Compose Multiplatform"),
+  ":livery-live" to ("Livery live data" to "Livery templates that follow an app's data as it changes, over rc-players' structured data: a contract from a class, a slot that redraws what changed. Experimental: Compose Multiplatform"),
+  ":livery-live-capture" to ("Livery live data capture" to "Author and check live Livery templates with rc-players' Compose Multiplatform creation API. Experimental: JVM and Wasm"),
   ":livery-compose-material3" to ("Livery Compose Material 3" to "A Material 3 ColorScheme as Livery theme roles: Compose Multiplatform"),
   ":livery-share" to ("Livery share" to "A card, a template's or an app's own, as a sharp PNG in the platform's share sheet: Compose Multiplatform"),
   ":livery-catalog" to ("Livery catalog" to "Build, check and preview Livery catalogs from a source tree, with no file system: Kotlin Multiplatform"),

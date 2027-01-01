@@ -11,7 +11,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -422,7 +421,7 @@ private val clock = Clock { 1_000L }
 
 private val contract = Contract("promo/banner", 1)
 
-private val red = RemotePaint { color = RemoteColor(Color.Red) }
+private val red = RemotePaint { color = RemoteColor(0xFFFF0000.toInt()) }
 
 private fun capture(content: @androidx.compose.runtime.Composable () -> Unit): LoadedTemplate {
     val bytes = runBlocking { captureCommonRemoteDocument(RemoteCreationDisplayInfo(320, 120, 160), content = content) }.toByteString()

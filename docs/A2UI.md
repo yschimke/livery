@@ -321,7 +321,7 @@ the other clients and needs no fixture of its own beyond the ones Kotlin already
   reloads the document, as `LiveryTemplate` does on Compose. Only what that player can't set live
   is written into the document (`TemplateInstantiator`): bound images (`livery:value/<input>`) and
   `long` values; a change to one of those is a new document.
-- **Many cards of one template.** With an rc-players release whose bundle has `prepareDocument`,
+- **Many cards of one template.** With rc-players 5.0.0 or later (whose bundle has `prepareDocument`),
   the TypeScript player parses a document once for the page and draws every card of it from that
   copy; a card gets a player of its own when it is pressed or moves on screen. Bound images are
   then given to the player beside the document (`separateImages`, `liveryImage`), so photo cards

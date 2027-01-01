@@ -43,6 +43,12 @@ include(":livery-publish")
 include(":livery-server")
 include(":livery-host")
 include(":livery-compose")
+
+// Templates that follow data as it changes (docs/LIVE_DATA.md): what an app plays them with, and
+// what a build captures them with.
+include(":livery-live")
+
+include(":livery-live-capture")
 include(":livery-compose-material3")
 // The AndroidX View and embedded Remote Compose players behind LiveryPlayer. Not published while they are alpha.
 include(":livery-share")
