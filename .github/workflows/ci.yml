@@ -82,6 +82,11 @@ jobs:
       # publishes, it is recovered and plays, as its fix does.
       - name: livery play on Android 16's widget player
         run: |
+          # What `play` downloads, from what livery-verify's tests already have: Maven Central often answers
+          # a shared runner with 429. Anything missing here, `play` still downloads.
+          cache=~/.cache/livery/robolectric; mkdir -p "$cache"
+          cp livery-verify/build/robolectric-sdk/*.jar "$cache/" || true
+          find ~/.gradle/caches/modules-2/files-2.1/org.robolectric/nativeruntime-dist-compat -name '*.jar' ! -name '*-sources.jar' -exec cp {} "$cache/" \; || true
           export LIVERY_JAVA="$JAVA_HOME_21_X64/bin/java"
           livery=livery-publish/build/install/livery/bin/livery
           f=livery-verify/src/test/resources/fixtures
