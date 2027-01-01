@@ -61,7 +61,7 @@ internal class LiveryEmbedViewTestContent : RobolectricTestSuiteContent({
       val views = said.mapIndexed { i, to -> LiveryEmbedView(activity, hostLaysOut = i == 1) { to += it } }
       fun add() = views.forEachIndexed { i, view -> root.addView(view, FrameLayout.LayoutParams(360.dp, 200.dp).apply { topMargin = (i * 200).dp }) }
       add()
-      for (view in views) assertTrue(view.update(session, BANNER))
+      for (view in views) view.update(session, BANNER)
       until({ said }) { said.all { to -> to.any { "\"size\"" in it } && to.any { "\"shown\"" in it } } }
       assertTrue(said.flatten().none { "fallback" in it }, said.toString())
 
@@ -75,9 +75,13 @@ internal class LiveryEmbedViewTestContent : RobolectricTestSuiteContent({
       until({ said }) { said.all { to -> "shown" in to.last() } }
     }
 
-    test("a session that isn't open draws nothing") {
-      assertFalse(LiveryEmbedView(activity) { messages += it }.update(-1, BANNER))
-      assertEquals(emptyList(), messages)
+    test("what can't be drawn is said, never thrown") {
+      val view = LiveryEmbedView(activity) { messages += it }
+      view.update(-1, BANNER)
+      view.update(open(), "{}")
+      assertEquals(2, messages.size)
+      assertTrue("session -1 is not open" in messages[0], messages[0])
+      assertTrue("a contract or a component" in messages[1], messages[1])
     }
   }
 })

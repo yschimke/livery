@@ -225,3 +225,28 @@ class LiveryEmbedCard(val session: LiveryEmbedSession, private val onMessage: (S
     )
   }
 }
+
+/** The card in a native view, which a host gives a session and a request at any time and in any order. */
+internal class CardSlot(private val onMessage: (String) -> Unit) {
+  var card by mutableStateOf<LiveryEmbedCard?>(null)
+    private set
+
+  /** Never throws: the caller is another language's runtime. */
+  fun update(session: Int, request: String) {
+    val open = LiveryEmbedSessions[session] ?: return refuse("session $session is not open")
+    val next = card?.takeIf { it.session === open } ?: LiveryEmbedCard(open, onMessage)
+    try {
+      next.update(request)
+    } catch (e: IllegalArgumentException) {
+      return refuse(e.message ?: "not a request")
+    }
+    card = next
+  }
+
+  fun clear() { card = null }
+
+  private fun refuse(reason: String) {
+    card = null
+    onMessage(buildJsonObject { put("type", "fallback"); put("reason", reason); put("pending", false) }.toString())
+  }
+}

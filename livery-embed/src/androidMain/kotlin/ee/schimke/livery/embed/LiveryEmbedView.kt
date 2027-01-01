@@ -6,9 +6,6 @@ import android.os.Bundle
 import android.view.View
 import android.widget.FrameLayout
 import androidx.compose.runtime.Recomposer
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
@@ -31,8 +28,8 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
  * With [hostLaysOut] (React Native) the host sizes its views itself and ignores [requestLayout] from
  * inside them, so the view measures its own content again when it asks.
  */
-class LiveryEmbedView(context: Context, private val hostLaysOut: Boolean = false, private val onMessage: (String) -> Unit) : FrameLayout(context) {
-  private var card by mutableStateOf<LiveryEmbedCard?>(null)
+class LiveryEmbedView(context: Context, private val hostLaysOut: Boolean = false, onMessage: (String) -> Unit) : FrameLayout(context) {
+  private val slot = CardSlot(onMessage)
   private val compose = ComposeView(context)
   private var owner: HostlessOwner? = null
   private var recomposer: Recomposer? = null
@@ -40,17 +37,11 @@ class LiveryEmbedView(context: Context, private val hostLaysOut: Boolean = false
 
   init {
     compose.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
-    compose.setContent { card?.Content() }
+    compose.setContent { slot.card?.Content() }
   }
 
-  /** Draws [request] (an [EmbedRequest] as JSON) with [session]'s catalog; false when that session isn't open. */
-  fun update(session: Int, request: String): Boolean {
-    val open = LiveryEmbedSessions[session] ?: return false
-    val current = card?.takeIf { it.session === open } ?: LiveryEmbedCard(open, onMessage)
-    current.update(request)
-    card = current
-    return true
-  }
+  /** Draws [request] (an [EmbedRequest] as JSON) with [session]'s catalog. What can't be drawn is a `fallback` message. */
+  fun update(session: Int, request: String) = slot.update(session, request)
 
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
@@ -97,7 +88,7 @@ class LiveryEmbedView(context: Context, private val hostLaysOut: Boolean = false
   /** The view won't be shown again. */
   fun dispose() {
     compose.disposeComposition()
-    card = null
+    slot.clear()
   }
 
   private companion object {

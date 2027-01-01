@@ -1,8 +1,5 @@
 package ee.schimke.livery.embed
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.window.ComposeUIViewController
 import ee.schimke.livery.client.BlobStore
@@ -74,22 +71,18 @@ class LiveryEmbedApple(verifier: LiveryEmbedVerifier) {
  * [viewController] to the controller the view is in, or its card never draws. [onMessage] gets the
  * card's messages on the main thread; its `size` is how tall the host should make the view.
  */
-class LiveryEmbedCardController(private val onMessage: (String) -> Unit) {
-  private var card by mutableStateOf<LiveryEmbedCard?>(null)
+class LiveryEmbedCardController(onMessage: (String) -> Unit) {
+  private val slot = CardSlot(onMessage)
 
   @OptIn(ExperimentalComposeUiApi::class)
   // Clear, so the screen behind shows at the card's corners.
-  val viewController: UIViewController by lazy { ComposeUIViewController(configure = { opaque = false }) { card?.Content() } }
+  val viewController: UIViewController by lazy { ComposeUIViewController(configure = { opaque = false }) { slot.card?.Content() } }
 
-  /** Draws [request] (an [EmbedRequest] as JSON) with [session]'s catalog; false when that session isn't open. */
-  fun update(session: Int, request: String): Boolean {
-    val open = LiveryEmbedSessions[session] ?: return false
-    val current = card?.takeIf { it.session === open } ?: LiveryEmbedCard(open, onMessage)
-    // Swift can't catch what Kotlin throws.
-    if (runCatching { current.update(request) }.isFailure) return false
-    card = current
-    return true
-  }
+  /** Draws [request] (an [EmbedRequest] as JSON) with [session]'s catalog. What can't be drawn is a `fallback` message. */
+  fun update(session: Int, request: String) = slot.update(session, request)
+
+  /** Draws nothing, as for a view kept to be used again. */
+  fun clear() = slot.clear()
 }
 
 /** The catalog in the app's folder [path], as `AndroidBundled` reads one from assets: trusted as the app's own code is. */
