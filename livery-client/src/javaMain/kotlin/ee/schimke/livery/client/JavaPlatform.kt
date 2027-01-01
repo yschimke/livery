@@ -4,14 +4,10 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import java.io.File
 import java.net.URI
-import java.security.KeyFactory
-import java.security.Signature
-import java.security.spec.X509EncodedKeySpec
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
-import okio.Buffer
 import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
@@ -21,23 +17,22 @@ import okio.Path
 import okio.Path.Companion.toOkioPath
 
 /**
- * JDK Ed25519 (SHA-256 is Okio's, from [Crypto]). Ed25519 needs JDK 15+ on the JVM and API 37+ on Android,
- * where older versions can't read the public key and every signature is refused; an app supporting them
- * passes a [Crypto] backed by Tink or BouncyCastle instead.
+ * Ed25519 for the JVM (the JDK's own, from 15) and Android (Tink's: before Android 17 the platform can't read
+ * a public key). SHA-256 is Okio's, from [Crypto].
  */
 object JavaCrypto : Crypto {
   /** [sha256Hex] for callers that are not suspending (build tools, file names). */
   fun sha256HexBlocking(bytes: ByteString): String = bytes.sha256().hex()
 
-  override suspend fun verifyEd25519(publicKey: ByteString, message: ByteString, signature: ByteString): Boolean = runCatching {
-    val spec = Buffer().write(ED25519_X509_PREFIX).write(publicKey).readByteArray()
-    val key = KeyFactory.getInstance("Ed25519").generatePublic(X509EncodedKeySpec(spec))
-    Signature.getInstance("Ed25519").run { initVerify(key); update(message.toByteArray()); verify(signature.toByteArray()) }
-  }.getOrDefault(false)
+  override suspend fun verifyEd25519(publicKey: ByteString, message: ByteString, signature: ByteString): Boolean =
+    runCatching { ed25519Verifies(publicKey, message, signature) }.getOrDefault(false)
 
   /** DER prefix that wraps a raw 32-byte Ed25519 key as SubjectPublicKeyInfo. */
   val ED25519_X509_PREFIX: ByteString = byteArrayOf(0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00).toByteString()
 }
+
+/** Whether [signature] is the raw 32-byte [publicKey]'s for [message]; false or a throw when it is not. */
+internal expect fun ed25519Verifies(publicKey: ByteString, message: ByteString, signature: ByteString): Boolean
 
 actual fun defaultHttpClient(): HttpClient = HttpClient(OkHttp) { liveryDefaults() }
 
