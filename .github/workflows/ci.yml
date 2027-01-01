@@ -384,10 +384,11 @@ jobs:
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - name: Check and test the Flutter packages and sample
         run: |
-          dart format --output=none --set-exit-if-changed packages/flutter samples/a2ui/flutter/lib
           for package in packages/flutter/livery_flutter packages/flutter/livery_flutter_a2ui samples/a2ui/flutter; do
             (cd "$package" && flutter pub get && flutter analyze)
           done
+          # After `pub get`: the style follows each package's Dart version.
+          dart format --output=none --set-exit-if-changed packages/flutter samples/a2ui/flutter/lib
           for package in packages/flutter/livery_flutter packages/flutter/livery_flutter_a2ui; do
             (cd "$package" && flutter test)
           done
