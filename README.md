@@ -65,6 +65,7 @@ Early. In this repository today:
 | `livery-a2ui` | contracts as [A2UI](https://a2ui.org) components, with no A2UI library: the schema to prompt an agent with, a message validator and a builder ([guide](site/pages/use-cases/a2ui.md)) |
 | `@yschimke/livery-a2ui` (`web/a2ui`), `livery-web`, `livery-web-compose` | those components in A2UI's Lit, React and Angular renderers, over the Kotlin client compiled to Wasm; on npm |
 | `livery-a2ui-compose` | prototype, not published: those components in A2UI's Compose renderer |
+| `livery-embed`, `@yschimke/livery-react-native` ([`packages/react-native`](packages/react-native)), `livery_flutter` and `livery_flutter_a2ui` ([`packages/flutter`](packages/flutter)) | prototype: cards in React Native and Flutter apps, and as A2UI components there. `livery-embed` is the Kotlin client and player with JSON in and out; the packages are thin wrappers, not on npm or pub.dev yet |
 | `livery-web-core` / `web/core` | experimental: standalone Kotlin/Wasm component-preview pipeline and browser player, with a runnable local quantity-stepper demo; see [web preview](web/core/README.md) |
 | `livery-uibuilder` | optional: Compose UI Builder as an authoring tool: `livery ui-builder scaffold` / `import`, and `ui_builder_*` tools for `livery-mcp` |
 | `livery-uibuilder-capture` | optional: Compose UI Builder documents (`.uid`) captured as templates on the JVM, with no server: a generic interpreter drawn with the app's registered `UiBuilderCatalog`, host inputs bound through `LiveryValues`; the Gradle plugin's `capture { uiBuilder() }` |

@@ -39,12 +39,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+
+private val Pretty by lazy { Json { prettyPrint = true; prettyPrintIndent = "  " } }
 
 /** A card as a React Native or Flutter app drives it: JSON in, JSON out, offline from a bundled catalog. */
 val LiveryEmbedTest by testSuite {
@@ -56,6 +59,11 @@ val LiveryEmbedTest by testSuite {
       assertTrue("headline" in banner.getValue("schema").jsonObject.getValue("properties").jsonObject)
       val quantity = offered.single { it.getValue("name").jsonPrimitive.content == "ShopQuantity" }
       assertEquals(listOf("quantity"), quantity.getValue("setInputs").jsonArray.map { it.jsonPrimitive.content })
+
+      // What the React Native and Flutter packages' tests take for this answer.
+      val expected = File(System.getProperty("livery.components.file"))
+      if (System.getProperty("livery.components.update") == "true") expected.writeText(Pretty.encodeToString(JsonArray.serializer(), JsonArray(listOf(quantity))) + "\n")
+      assertEquals(Json.parseToJsonElement(expected.readText()), JsonArray(listOf(quantity)), "update with -Plivery.components.update=true")
     }
 
     test("an agents component draws and says its height") {

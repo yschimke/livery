@@ -1,0 +1,31 @@
+def pkg = new groovy.json.JsonSlurper().parse(file("../package.json"))
+
+apply plugin: "com.android.library"
+if (project.extensions.findByName("kotlin") == null) {
+  apply plugin: "kotlin-android"
+}
+apply plugin: "com.facebook.react"
+
+// From the app's root build, or its gradle.properties.
+def appOr = { name, value -> rootProject.findProperty(name) ?: value }
+
+android {
+  namespace "ee.schimke.livery.reactnative"
+  // What the Compose libraries under livery-embed ask for. The app needs it too (app.plugin.js).
+  compileSdk {
+    version = release(37) { minorApiLevel = 1 }
+  }
+
+  defaultConfig {
+    // Livery's own. An app that still supports Android 7 has to raise its minSdkVersion to 26.
+    minSdkVersion Math.max(26, appOr("minSdkVersion", 26) as int)
+  }
+}
+
+dependencies {
+  implementation "com.facebook.react:react-android"
+  // Livery's Kotlin, as released with this package: a release publishes only the modules that
+  // changed, and its BOM names each one's version. A `liveryVersion` property picks another release.
+  implementation platform("ee.schimke.composeai:livery-bom:${appOr("liveryVersion", pkg.version)}")
+  implementation "ee.schimke.composeai:livery-embed"
+}

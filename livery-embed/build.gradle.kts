@@ -43,8 +43,10 @@ kotlin {
       implementation(libs.androidx.savedstate)
     }
     commonMain.dependencies {
-      api(project(":livery-compose"))
-      api(project(":livery-a2ui"))
+      // Not `api`: a host sees only this module's own functions, so an app on an older Kotlin than
+      // the players were built with can still compile against it.
+      implementation(project(":livery-compose"))
+      implementation(project(":livery-a2ui"))
       implementation(libs.cmp.runtime)
       implementation(libs.cmp.foundation)
       implementation(libs.kotlinx.serialization.json)
@@ -87,4 +89,12 @@ apply(from = rootProject.file("gradle/sample-catalogs.gradle.kts"))
 // -Plivery.render.out=<dir> keeps the test renders, to look at them.
 tasks.withType<Test>().configureEach {
   providers.gradleProperty("livery.render.out").orNull?.let { systemProperty("livery.render.out", it) }
+}
+
+// The answer the React Native and Flutter packages' tests are given; -Plivery.components.update=true writes it.
+tasks.named<Test>("jvmTest") {
+  val components = rootProject.layout.projectDirectory.file("packages/test-data/components.json")
+  inputs.files(components)
+  systemProperty("livery.components.file", components.asFile.absolutePath)
+  providers.gradleProperty("livery.components.update").orNull?.let { systemProperty("livery.components.update", it) }
 }

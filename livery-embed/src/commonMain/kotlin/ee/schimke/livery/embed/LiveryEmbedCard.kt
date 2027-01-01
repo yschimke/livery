@@ -47,8 +47,8 @@ import kotlinx.serialization.json.put
  * - `shown` `{design}`: this design is drawn.
  * - `fallback` `{reason, pending}`: nothing can draw. With `pending` a document is being fetched, and
  *   another message follows; otherwise show the app's own version, and tell the agent [reason].
- * - `action` `{route, …}`: a checked action. `route` is `agent` `{action, shadowed}` (the A2UI action
- *   the agent wired, with the template's arguments in its context), `set` `{input, value, agent?}`
+ * - `action` `{route, …}`: a checked action. `route` is `agent` `{name, action, shadowed}` (the A2UI
+ *   action the agent wired to the template's [name], with the template's arguments in its context), `set` `{input, value, agent?}`
  *   (write the value back) or `app` `{kind, action, args}`.
  */
 class LiveryEmbedCard(val session: LiveryEmbedSession, private val onMessage: (String) -> Unit) {
@@ -159,7 +159,7 @@ class LiveryEmbedCard(val session: LiveryEmbedSession, private val onMessage: (S
     val agent = wired?.let {
       val payload = LiveryA2ui.eventPayload(it.mapValues { (_, v) -> v }, args)
       buildJsonObject {
-        put("route", "agent"); put("action", LiveryA2ui.toJson(payload.action)); put("shadowed", JsonArray(payload.shadowed.map(::JsonPrimitive)))
+        put("route", "agent"); put("name", action); put("action", LiveryA2ui.toJson(payload.action)); put("shadowed", JsonArray(payload.shadowed.map(::JsonPrimitive)))
       }
     }
     when {
