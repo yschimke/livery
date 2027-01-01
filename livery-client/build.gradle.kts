@@ -30,6 +30,8 @@ kotlin {
     }
     jvmMain.get().dependsOn(javaMain)
     androidMain.get().dependsOn(javaMain)
+    // Ed25519, which Android reads no public keys for before 17.
+    androidMain.dependencies { implementation(libs.tink.android) }
     // A custom source set turns off the default hierarchy, so the Apple one is declared too.
     val iosMain by creating {
       dependsOn(commonMain.get())

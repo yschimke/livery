@@ -38,16 +38,15 @@ val LiveryEmbedViewTest by testSuite {
     testConfig = TestConfig.robolectric { sdk = 35; application = Application::class },
   )
 
-  test("the crypto of a phone agrees with the JDK on a signature") {
+  test("JavaCrypto on Android agrees with the JDK on a signature") {
     val pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
     val raw = pair.public.encoded.takeLast(32).toByteArray().toByteString()
     val message = "a manifest".encodeUtf8()
     val signature = Signature.getInstance("Ed25519").run { initSign(pair.private); update(message.toByteArray()); sign() }.toByteString()
     assertTrue(JavaCrypto.verifyEd25519(raw, message, signature))
-    assertTrue(AndroidCrypto.verifyEd25519(raw, message, signature))
-    assertFalse(AndroidCrypto.verifyEd25519(raw, "another".encodeUtf8(), signature))
-    assertFalse(AndroidCrypto.verifyEd25519(raw, message, ByteString.EMPTY))
-    assertFalse(AndroidCrypto.verifyEd25519(ByteString.of(1, 2, 3), message, signature))
+    assertFalse(JavaCrypto.verifyEd25519(raw, "another".encodeUtf8(), signature))
+    assertFalse(JavaCrypto.verifyEd25519(raw, message, ByteString.EMPTY))
+    assertFalse(JavaCrypto.verifyEd25519(ByteString.of(1, 2, 3), message, signature))
   }
 }
 

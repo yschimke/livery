@@ -14,8 +14,7 @@ android {
   compileSdk { version = release(37) { minorApiLevel = 1 } }
   defaultConfig {
     applicationId = "ee.schimke.livery.samples.a2ui"
-    // JavaCrypto checks the catalog's Ed25519 signature with the platform, which has it from API 33.
-    minSdk = 33
+    minSdk = 26
     targetSdk = 37
     versionCode = 1
     versionName = "1.0"
