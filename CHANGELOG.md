@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.45.0](https://github.com/yschimke/livery/compare/v0.44.0...v0.45.0) (2027-01-01)
+
+
+### Features
+
+* Livery cards and A2UI components in React Native and Flutter ([#336](https://github.com/yschimke/livery/issues/336)) ([ee54dc6](https://github.com/yschimke/livery/commit/ee54dc60bed744d0012f82f89b94e8f7ee0156a8))
+* **live:** templates that follow live data, on rc-players 5.1.0 ([#331](https://github.com/yschimke/livery/issues/331)) ([1ba7786](https://github.com/yschimke/livery/commit/1ba7786bc2768d2ee56fd0f0bf29ec8b7478ae6b))
+* optional slots, where rules downloaded ahead say no, always or ask the server ([#334](https://github.com/yschimke/livery/issues/334)) ([8d98a0f](https://github.com/yschimke/livery/commit/8d98a0f111cb58d51a3f2451efb2d5288d779a10))
+
+
+### Bug Fixes
+
+* **catalog:** publish templates with a Skip whole, and refuse parts that can't be read ([#332](https://github.com/yschimke/livery/issues/332)) ([16b51f0](https://github.com/yschimke/livery/commit/16b51f073d6a818d55ce79e0d8bf00c4b31c3f90))
+* **client:** check catalog signatures on Android before 17 ([#343](https://github.com/yschimke/livery/issues/343)) ([2a3b3ad](https://github.com/yschimke/livery/commit/2a3b3ad50aacf321c22f1680e1613269d8fcafe0))
+* **deps:** update dependency react-native to v0.89.1 ([#341](https://github.com/yschimke/livery/issues/341)) ([25de229](https://github.com/yschimke/livery/commit/25de229920bf04bab6b8c7c1d965fe3c362ef766))
+* **embed:** draw cards on Android 13 to 16, and build Flutter for the iPhone simulator ([#342](https://github.com/yschimke/livery/issues/342)) ([da1f4c3](https://github.com/yschimke/livery/commit/da1f4c36293bffec75f562332d7e9bbb119e3823))
+* **render:** draw one template at a time ([#335](https://github.com/yschimke/livery/issues/335)) ([493815e](https://github.com/yschimke/livery/commit/493815e83722cce9dea16d86b1d1157b85430285))
+
 ## [0.44.0](https://github.com/yschimke/livery/compare/v0.43.0...v0.44.0) (2026-12-28)
 
 
