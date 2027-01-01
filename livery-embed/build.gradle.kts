@@ -36,7 +36,7 @@ kotlin {
   }
 
   sourceSets {
-    // Ed25519 before Android 13; the views' owners (LiveryEmbedView).
+    // Ed25519, which Android reads no public keys for before 17; the views' owners (LiveryEmbedView).
     androidMain.dependencies {
       implementation(libs.tink.android)
       implementation(libs.androidx.lifecycle.runtime)

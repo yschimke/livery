@@ -100,7 +100,7 @@ val inApp = PlayerCapabilities(Surfaces.IN_APP, maxRcApiLevel = 7, profiles = se
 val repository = TemplateRepository(
   source = GitHubReleaseSource("acme", "app-templates"),
   fetcher = KtorFetcher(),           // OkHttp on Android and the JVM, Darwin on iOS
-  crypto = JavaCrypto,               // JVM and Android
+  crypto = JavaCrypto,               // JVM and Android 17+; older Android needs its own (Platforms)
   trust = TrustPolicy.Signed(listOf(TrustedKey("acme-1", ACME_PUB.decodeBase64()!!))),
   blobs = FileBlobStore(File(context.cacheDir, "livery/blobs")),
   kv = FileKeyValueStore(File(context.filesDir, "livery")),
