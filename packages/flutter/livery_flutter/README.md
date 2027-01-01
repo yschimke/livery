@@ -29,6 +29,14 @@ android {
 export LIVERY_EMBED_XCFRAMEWORK=$PWD/livery-embed/build/XCFrameworks/release/LiveryEmbed.xcframework
 ```
 
+Compose has no x86_64 simulator build. Flutter's own settings replace what the pod excludes, so to run
+on a simulator add this at the end of `ios/Flutter/Debug.xcconfig` and `ios/Flutter/Release.xcconfig`,
+after `#include "Generated.xcconfig"`:
+
+```
+EXCLUDED_ARCHS[sdk=iphonesimulator*]=i386 x86_64
+```
+
 ## Draw a card
 
 Open a catalog once, and share the session between its cards:

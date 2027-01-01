@@ -10,6 +10,7 @@
   "livery-compose": [36, 1649942],
   "livery-compose-material3": [36, 335431],
   "livery-datadog": [5, 425808],
+  "livery-embed": [30, 643011],
   "livery-firebase": [5, 441920],
   "livery-gradle-plugin": [5, 78898],
   "livery-host": [5, 22295],

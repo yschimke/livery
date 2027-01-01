@@ -47,8 +47,8 @@ order: 24
 ## Kotlin
 
 - HTTP through Ktor: OkHttp on Android and the JVM, Darwin on iOS, `fetch` on Wasm.
-- `JavaCrypto` (JVM, Android 13+) verifies Ed25519; on older Android or other targets pass your
-  own `Crypto`.
+- `JavaCrypto` (JVM, Android 17+) verifies Ed25519. Older Android can't read the public key, so
+  `JavaCrypto` refuses every signed catalog there: pass your own `Crypto`, backed by Tink for example.
 - Android modules compile against SDK 37.1.
 
 ## Compose Multiplatform
