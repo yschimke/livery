@@ -183,3 +183,4 @@ jobs:
           number="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number')"
           gh workflow run pr-title.yml --ref "$BRANCH" -f pr="$number"
           gh workflow run no-agent-attribution.yml --ref "$BRANCH" -f pr="$number"
+          gh workflow run antigravity-wait.yml --ref "$BRANCH"

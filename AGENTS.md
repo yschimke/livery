@@ -107,5 +107,6 @@ scripts/check-capture-determinism.sh   # two fresh captures of the samples write
 ```
 
 CI's required check is the aggregate `gradle` job (which needs `build` and, when a change touches `swift/`, `Package.swift` or `conformance/`, `swift`) (`.github/workflows/ci.yml`): add a job to its
-`needs`, never to the ruleset. The merge policy is applied from
+`needs`, never to the ruleset. As a trial, merging also waits for the Antigravity review, up to 6
+minutes (`.github/workflows/antigravity-wait.yml`), and admins can't bypass the checks. The merge policy is applied from
 [yschimke/renovate-config `repo-policy/`](https://github.com/yschimke/renovate-config/tree/main/repo-policy).
