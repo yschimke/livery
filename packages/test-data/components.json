@@ -1,0 +1,98 @@
+[
+  {
+    "name": "ShopQuantity",
+    "contract": "shop/quantity@1",
+    "description": "Quantity stepper. Livery contract shop/quantity@1: a server-driven template; its look is chosen by the client.",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "component": {
+          "type": "string",
+          "const": "ShopQuantity"
+        },
+        "name": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "At most 40 characters."
+        },
+        "price": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "formatted for display: \"€2.49\" At most 16 characters."
+        },
+        "quantity": {
+          "$ref": "common_types.json#/$defs/DynamicNumber",
+          "description": "At least 0. At most 9. A whole number. Default 1."
+        },
+        "design": {
+          "type": "string",
+          "description": "A Livery design id to prefer; unavailable falls back to the automatic choice."
+        },
+        "variant": {
+          "type": "string",
+          "description": "A layout variant to prefer, such as compact or hero."
+        },
+        "actions": {
+          "type": "object",
+          "properties": {
+            "setQuantity": {
+              "$ref": "common_types.json#/$defs/Action",
+              "description": "the person stepped the quantity; the host writes it back Writes quantity back through its data-model path, so bind quantity to one; an event here also gets the new value as value."
+            }
+          },
+          "additionalProperties": false,
+          "description": "What each of the template's actions does; an action left out is handled by the app."
+        },
+        "template": {
+          "description": "Usually left out: the client picks a reviewed design. {\"query\": {...}} asks the app server; {\"sha256\": <hash>, \"url\"?: <https>, \"signature\"?: {...}} names an exact document. To send bytes: {\"inline\": <base64 Remote Compose bytes>, \"signature\": {\"keyId\", \"signature\"}}; unsigned bytes play only where the app allows them, and never with shaders or other risky features."
+        }
+      },
+      "required": [
+        "component",
+        "name"
+      ],
+      "description": "Quantity stepper. Livery contract shop/quantity@1: a server-driven template; its look is chosen by the client."
+    },
+    "properties": [
+      {
+        "key": "name",
+        "kind": "DynamicString",
+        "required": true
+      },
+      {
+        "key": "price",
+        "kind": "DynamicString",
+        "required": false
+      },
+      {
+        "key": "quantity",
+        "kind": "DynamicNumber",
+        "required": false
+      },
+      {
+        "key": "design",
+        "kind": "String",
+        "required": false
+      },
+      {
+        "key": "variant",
+        "kind": "String",
+        "required": false
+      },
+      {
+        "key": "actions",
+        "kind": "Actions",
+        "required": false,
+        "properties": [
+          "setQuantity"
+        ]
+      },
+      {
+        "key": "template",
+        "kind": "Any",
+        "required": false
+      }
+    ],
+    "setInputs": [
+      "quantity"
+    ]
+  }
+]

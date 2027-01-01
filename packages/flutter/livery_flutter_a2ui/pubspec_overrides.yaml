@@ -1,0 +1,4 @@
+# The plugin in this checkout, rather than pub.dev's.
+dependency_overrides:
+  livery_flutter:
+    path: ../livery_flutter

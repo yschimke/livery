@@ -363,8 +363,9 @@ class SlotPlanner(
     return when (val b = ContractBinder.bind(contract, data)) {
       is BindResult.Ok -> PlanResult.Ready(RenderPlan(t, contract, b.bindings + extra, d, f, experiments, decisionId))
       is BindResult.Invalid -> {
-        events.emit(TemplateEvent(TemplateEvent.Type.Error, clock.nowEpochMs(), d?.placement, decisionId, f?.id, t.entry.designId, t.entry.sha256, detail = b.problems.joinToString { "${it.name}: ${it.message}" }, experiments = experiments))
-        PlanResult.Fallback("invalid data")
+        val problems = b.problems.joinToString { "${it.name}: ${it.message}" }
+        events.emit(TemplateEvent(TemplateEvent.Type.Error, clock.nowEpochMs(), d?.placement, decisionId, f?.id, t.entry.designId, t.entry.sha256, detail = problems, experiments = experiments))
+        PlanResult.Fallback("invalid data: $problems")
       }
     }
   }

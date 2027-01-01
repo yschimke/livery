@@ -1,0 +1,23 @@
+name: livery_flutter_a2ui
+description: Livery cards as components of an A2UI surface in Flutter, for A2UI 0.9 and 1.0.
+version: 0.44.0
+homepage: https://livery.coo.ee/
+repository: https://github.com/yschimke/livery/tree/main/packages/flutter/livery_flutter_a2ui
+topics: [a2ui, server-driven-ui, remote-compose]
+
+environment:
+  sdk: ">=3.13.0 <4.0.0"
+  flutter: ">=3.47.0"
+
+dependencies:
+  a2ui_core: ^0.12.0
+  a2ui_flutter: ^0.8.0
+  flutter:
+    sdk: flutter
+  json_schema_builder: ^0.1.7
+  livery_flutter: '>=0.44.0 <1.0.0'
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter

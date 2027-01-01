@@ -356,6 +356,43 @@ jobs:
           path: ${{ runner.temp }}/livery-npm/*.tgz
           if-no-files-found: error
 
+  # The React Native and Flutter packages over livery-embed: their own tests, with a stand-in for the
+  # native side. The sample apps, which compile that side too, are built by hand (samples/a2ui).
+  packages:
+    name: React Native and Flutter packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      FLUTTER_VERSION: 3.50.4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.14.0
+      - name: Check, test and build the React Native package
+        working-directory: packages/react-native
+        run: |
+          npm ci
+          npm run check
+          npm test
+          npm run build
+      - name: Install Flutter
+        run: |
+          git clone --quiet --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Check and test the Flutter packages and sample
+        run: |
+          for package in packages/flutter/livery_flutter packages/flutter/livery_flutter_a2ui samples/a2ui/flutter; do
+            (cd "$package" && flutter pub get && flutter analyze)
+          done
+          # After `pub get`: the style follows each package's Dart version.
+          dart format --output=none --set-exit-if-changed packages/flutter samples/a2ui/flutter/lib
+          for package in packages/flutter/livery_flutter packages/flutter/livery_flutter_a2ui; do
+            (cd "$package" && flutter test)
+          done
+
   repo-policy:
     name: Gradle repository policy
     runs-on: ubuntu-latest
@@ -368,7 +405,7 @@ jobs:
   # The one check the `Protect Main` ruleset requires (yschimke/renovate-config `repo-policy/`).
   # Add a job to `needs` instead of to the ruleset, so adding or renaming a job never wedges PRs.
   gradle:
-    needs: [changes, build, apps, swift, catalog-review, catalog-review-base, catalog-publish, web, repo-policy]
+    needs: [changes, build, apps, swift, catalog-review, catalog-review-base, catalog-publish, web, packages, repo-policy]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
@@ -385,6 +422,7 @@ jobs:
           REVIEW_BASE: ${{ needs.catalog-review-base.result }}
           PUBLISH: ${{ needs.catalog-publish.result }}
           WEB: ${{ needs.web.result }}
+          PACKAGES: ${{ needs.packages.result }}
           REPO_POLICY: ${{ needs.repo-policy.result }}
         run: |
           ok=true
@@ -395,8 +433,9 @@ jobs:
           [ "$REVIEW_BASE" = success ] || ok=false
           [ "$PUBLISH" = success ] || ok=false
           [ "$WEB" = success ] || ok=false
+          [ "$PACKAGES" = success ] || ok=false
           [ "$REPO_POLICY" = success ] || ok=false
           if [ "$SWIFT_NEEDED" = true ]; then [ "$SWIFT" = success ] || ok=false
           else [ "$SWIFT" = success ] || [ "$SWIFT" = skipped ] || ok=false; fi
-          echo "changes=$CHANGES build=$BUILD apps=$APPS swift=$SWIFT (needed: $SWIFT_NEEDED) review=$REVIEW publish=$PUBLISH web=$WEB repo-policy=$REPO_POLICY"
+          echo "changes=$CHANGES build=$BUILD apps=$APPS swift=$SWIFT (needed: $SWIFT_NEEDED) review=$REVIEW publish=$PUBLISH web=$WEB packages=$PACKAGES repo-policy=$REPO_POLICY"
           $ok || { echo "::error::A gated job did not succeed"; exit 1; }

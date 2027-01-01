@@ -24,6 +24,8 @@ to the agent as events.
 | Browsers: Lit, React, Angular | `@yschimke/livery-a2ui` on npm | Available |
 | Android, desktop, Wasm in Compose | `livery-a2ui-compose` | Prototype: build it from a checkout, not on Maven Central |
 | iOS 17, Mac Catalyst in SwiftUI | `LiveryA2UI`, in `swift/LiveryA2UI` | Prototype: use it by path from a checkout. Named and inline documents and server queries are *Planned* |
+| Android and iOS in React Native | [`@yschimke/livery-react-native`](https://github.com/yschimke/livery/tree/main/packages/react-native) | Prototype: use it from a checkout |
+| Android and iOS in Flutter | [`livery_flutter_a2ui`](https://github.com/yschimke/livery/tree/main/packages/flutter/livery_flutter_a2ui) | Prototype: use it from a checkout |
 
 ## 1. Give the agent the schema
 
@@ -219,8 +221,8 @@ run the banner, poll and stepper above in a real A2UI surface.
 
 [`samples/a2ui`](https://github.com/yschimke/livery/tree/main/samples/a2ui) is one scripted chat built for the
 web, desktop and Android from the same messages and signed catalog. Tapping a card sends the agent an event, and
-its answer changes the card on screen. There is a
-SwiftUI one too.
+its answer changes the card on screen. There are
+SwiftUI, React Native and Flutter ones too.
 
 ![The same chat on the web, desktop and Android](../assets/a2ui/samples.png)
 
