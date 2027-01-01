@@ -31,8 +31,8 @@ fun liveryEmbedPlatform(context: Context): EmbedPlatform {
 
 /**
  * Tink's Ed25519. Before Android 17 the platform has no `KeyFactory` that reads a catalog's public key,
- * although it has a `Signature` from Android 13, so `JavaCrypto` refuses every signature there. An app written in JavaScript or Dart can't be
- * asked to bring one of its own, as Livery's Kotlin API asks.
+ * although it has a `Signature` from Android 13, so `JavaCrypto` refuses every signature there. An app
+ * written in JavaScript or Dart can't be asked to bring one of its own, as Livery's Kotlin API asks.
  */
 internal object AndroidCrypto : Crypto {
   override suspend fun verifyEd25519(publicKey: ByteString, message: ByteString, signature: ByteString): Boolean = try {
