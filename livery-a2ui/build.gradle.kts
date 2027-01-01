@@ -26,6 +26,8 @@ kotlin {
     commonMain.dependencies {
       api(project(":livery-protocol"))
       api(project(":livery-client"))
+      // DocumentAdmission and NamedDocuments: an agent's own documents (A2uiPlanner).
+      api(project(":livery-instantiate"))
     }
     commonTest.dependencies { implementation(kotlin("test")) }
   }
