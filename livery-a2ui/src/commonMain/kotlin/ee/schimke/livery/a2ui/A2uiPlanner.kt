@@ -118,20 +118,33 @@ class A2uiPlanner(
    * `variant`, `template`) in [space]. Cache only: what is not on the device answers [Planned.Waiting].
    */
   suspend fun plan(contract: Contract, props: JsonObject, space: Space = Space()): Planned {
-    val dataset = JsonObject(LiveryA2ui.dataset(contract, props.mapValues { it.value }) + LiveryA2ui.themeValues(contract, space.themeArgb))
-    return when (val p = choose(contract, props, dataset, space)) {
+    return when (val p = choose(contract, props, dataset(contract, props, space), space)) {
       is RenderPlan -> Planned.Ready(p)
       is Planned -> p
       else -> Planned.Refused(p.toString())
     }
   }
 
+  /**
+   * [plan] from memory, for a slot's `planNow`: the plan when a component of the same kind was planned at this catalog
+   * revision, otherwise null ([SlotPlanner.forAppDataNow]). A component whose `template` names its own document has none.
+   */
+  fun planNow(contract: Contract, props: JsonObject, space: Space = Space()): RenderPlan? {
+    if (LiveryA2ui.TEMPLATE in props) return null
+    return planner.forAppDataNow(query(contract, props, space), dataset(contract, props, space), decisionId = space.decisionId)?.plan
+  }
+
+  private fun dataset(contract: Contract, props: JsonObject, space: Space) =
+    JsonObject(LiveryA2ui.dataset(contract, props.mapValues { it.value }) + LiveryA2ui.themeValues(contract, space.themeArgb))
+
+  private fun query(contract: Contract, props: JsonObject, space: Space) = TemplateQuery(
+    contract.ref, capabilities, widthDp = space.widthDp, heightDp = space.heightDp, theme = space.theme,
+    designId = props.str(LiveryA2ui.DESIGN), variant = props.str(LiveryA2ui.VARIANT), minor = contract.minor, facts = space.facts,
+  )
+
   /** A [RenderPlan], a [Planned], or why there is neither. */
   private suspend fun choose(contract: Contract, props: JsonObject, dataset: JsonObject, space: Space): Any {
-    val query = TemplateQuery(
-      contract.ref, capabilities, widthDp = space.widthDp, heightDp = space.heightDp, theme = space.theme,
-      designId = props.str(LiveryA2ui.DESIGN), variant = props.str(LiveryA2ui.VARIANT), minor = contract.minor, facts = space.facts,
-    )
+    val query = query(contract, props, space)
     if (LiveryA2ui.TEMPLATE in props) {
       when (val t = A2uiTemplate.parse(props.getValue(LiveryA2ui.TEMPLATE))) {
         is A2uiTemplate.Invalid -> return t.reason

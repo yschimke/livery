@@ -152,7 +152,9 @@ class LiveryException implements Exception {
 }
 
 const _channel = MethodChannel('ee.schimke.livery');
-final Map<int, LiverySession> _open = {};
+
+/// Every open session by its native number: one configuration opened twice is one native session.
+final Map<int, List<LiverySession>> _open = {};
 
 Future<String> _call(String method, Map<String, Object?> args) async {
   // Set before the first call, so no event is missed.
@@ -167,14 +169,17 @@ Future<String> _call(String method, Map<String, Object?> args) async {
 Future<void> _onCall(MethodCall call) async {
   if (call.method != 'event') return;
   final [int session, String event] = (call.arguments as List).cast<Object>() as List;
-  _open[session]?._heard(LiveryEvent(jsonDecode(event) as Map<String, Object?>));
+  final heard = LiveryEvent(jsonDecode(event) as Map<String, Object?>);
+  for (final LiverySession holder in [...?_open[session]]) {
+    holder._heard(heard);
+  }
 }
 
 /// One catalog, opened on the device: downloaded, checked against the app's keys and kept. Share
 /// one between every card of the catalog.
 class LiverySession {
   LiverySession._(this.id) {
-    _open[id] = this;
+    (_open[id] ??= []).add(this);
   }
 
   static const _maxKept = 256;
@@ -220,7 +225,8 @@ class LiverySession {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
-    _open.remove(id);
+    final List<LiverySession>? holders = _open[id]?..remove(this);
+    if (holders?.isEmpty ?? false) _open.remove(id);
     await _call('close', {'session': id});
     await _events.close();
   }

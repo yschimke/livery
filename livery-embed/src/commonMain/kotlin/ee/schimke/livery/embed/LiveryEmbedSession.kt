@@ -25,6 +25,7 @@ import ee.schimke.livery.instantiate.RiskyFeature
 import ee.schimke.livery.protocol.Contract
 import ee.schimke.livery.protocol.TemplateEvent
 import io.ktor.client.HttpClient
+import kotlin.concurrent.Volatile
 import kotlin.io.encoding.Base64
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -105,10 +106,22 @@ class LiveryEmbedSession private constructor(
   suspend fun catalogSchema(catalogId: String): String = LiveryA2ui.catalogSchema(catalogId, planner.playable()).toString()
 
   internal suspend fun contract(request: EmbedRequest): Contract? {
+    val revision = repository.revision.value
     val contracts = LiveryA2ui.newestMinors(repository.current()?.contracts.orEmpty())
-    return if (request.contract != null) contracts.firstOrNull { it.ref == request.contract }
-    else contracts.firstOrNull { LiveryA2ui.componentName(it) == request.component }
+    known = revision to contracts
+    return find(request, contracts)
   }
+
+  /** The contracts [contract] last read, and the catalog revision it read them at. */
+  @Volatile private var known: Pair<Long, List<Contract>>? = null
+
+  /** [contract] from memory: null until a card of this catalog revision has asked. */
+  internal fun contractNow(request: EmbedRequest): Contract? =
+    known?.takeIf { it.first == repository.revision.value }?.let { find(request, it.second) }
+
+  private fun find(request: EmbedRequest, contracts: List<Contract>) =
+    if (request.contract != null) contracts.firstOrNull { it.ref == request.contract }
+    else contracts.firstOrNull { LiveryA2ui.componentName(it) == request.component }
 
   fun close() {
     scope.cancel()

@@ -84,9 +84,10 @@ export function NativeCard({ session, request, colorScheme, estimatedHeight, fal
 
   const failed = reason !== undefined;
   // Never 0: a view with no area isn't drawn, and so never says how tall its card is.
-  const size: ViewStyle = failed ? { height: 1, opacity: 0, position: 'absolute', left: 0, right: 0 } : request.fillHeight ? { flex: 1 } : { height: Math.max(height ?? 0, 1) };
+  // One that fills its space keeps it under the fallback: its design is chosen for that height.
+  const size: ViewStyle = failed && request.fillHeight ? { opacity: 0, position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 } : failed ? { height: 1, opacity: 0, position: 'absolute', left: 0, right: 0 } : request.fillHeight ? { flex: 1 } : { height: Math.max(height ?? 0, 1) };
   return (
-    <View style={[request.fillHeight && !failed ? { flex: 1 } : undefined, style]} testID={testID}>
+    <View style={[request.fillHeight ? { flex: 1 } : undefined, style]} testID={testID}>
       {/* Kept while the fallback shows: new data or a new catalog can bring its card back. */}
       <LiveryView
         session={session.id}

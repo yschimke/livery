@@ -84,6 +84,15 @@ describe('a card', () => {
     expect(screen.queryByText(/plain/)).toBeNull();
   });
 
+  it('keeps the height it fills under its fallback, to choose a design again', async () => {
+    const session = await open();
+    await render(<LiveryCard session={session} contract="promo/banner@1" data={{}} fillHeight fallback={<Text>plain</Text>} />);
+    await say({ type: 'fallback', reason: 'headline: missing', pending: false });
+    expect(screen.getByText('plain')).toBeTruthy();
+    expect(Object.assign({}, ...native().props.style.flat())).toMatchObject({ position: 'absolute', top: 0, bottom: 0, opacity: 0 });
+    expect(heightOf()).toBeUndefined();
+  });
+
   it('gives an action and a change to the handlers of the latest render', async () => {
     const session = await open();
     const old = jest.fn();

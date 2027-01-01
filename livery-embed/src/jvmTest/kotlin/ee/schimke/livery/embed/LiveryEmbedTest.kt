@@ -6,18 +6,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.livery.client.Clock
 import ee.schimke.livery.client.JavaCrypto
@@ -140,6 +145,26 @@ val LiveryEmbedTest by testSuite {
         other.update(banner("Two"))
         setContent { Column(Modifier.width(360.dp)) { card.Content(); other.Content() } }
         waitUntil(timeoutMillis = 10_000) { said("size").isNotEmpty() && more.any { "\"size\"" in it } }
+      }
+    }
+
+    test("a card of a design already drawn is complete on its first frame") {
+      runComposeUiTest {
+        val next = LiveryEmbedCard(session) {}
+        var scrolledIn by mutableStateOf(false)
+        card.update(banner("One"))
+        next.update(banner("Two"))
+        setContent { Column(Modifier.width(360.dp)) { card.Content(); if (scrolledIn) Box(Modifier.testTag("next")) { next.Content() } } }
+        onText("One")
+        // Its design is trusted to draw at once after two frames (the crash guard).
+        mainClock.advanceTimeBy(100)
+        waitForIdle()
+        mainClock.autoAdvance = false
+        scrolledIn = true
+        mainClock.advanceTimeByFrame()
+        // As tall as the card, where a slot still planning is empty.
+        val height = onNodeWithTag("next").getBoundsInRoot().height
+        assertTrue(height > 60.dp, "its first frame: $height")
       }
     }
 

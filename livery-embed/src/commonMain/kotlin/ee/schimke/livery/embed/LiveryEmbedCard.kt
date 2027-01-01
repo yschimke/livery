@@ -105,6 +105,8 @@ class LiveryEmbedCard(val session: LiveryEmbedSession, private val onMessage: (S
           data = listOf(drawn, space, attempt),
           host = host,
           fallback = { reason -> if (reason != null) Say("fallback", pending.value) { put("reason", reason); put("pending", pending.value) } },
+          // A card like one already drawn has its first frame at once, and new data its next one.
+          planNow = { session.contractNow(asked)?.let { session.planner.planNow(it, asked.props, space) }?.let(PlanResult::Ready) },
         ) {
           when (val planned = plan(asked, space)) {
             is A2uiPlanner.Planned.Ready -> {

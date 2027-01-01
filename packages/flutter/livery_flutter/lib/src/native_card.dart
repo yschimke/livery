@@ -179,20 +179,15 @@ class _NativeCardState extends State<NativeCard> {
     // bring its card back. Never 0 tall: a view with no area isn't drawn, and so never says how
     // tall its card is.
     final double height = reason != null ? 1 : (_height ?? 0).clamp(1, double.infinity);
+    final Widget card = Visibility.maintain(
+      visible: reason == null,
+      child: KeyedSubtree(key: _viewKey, child: view),
+    );
     return Stack(
-      fit: _fills && reason == null ? StackFit.expand : StackFit.loose,
+      fit: _fills ? StackFit.expand : StackFit.loose,
       children: [
-        if (_fills && reason == null)
-          KeyedSubtree(key: _viewKey, child: view)
-        else
-          SizedBox(
-            height: height,
-            width: double.infinity,
-            child: Visibility.maintain(
-              visible: reason == null,
-              child: KeyedSubtree(key: _viewKey, child: view),
-            ),
-          ),
+        // One that fills its space keeps it: its design is chosen for that height.
+        if (_fills) card else SizedBox(height: height, width: double.infinity, child: card),
         if (reason != null) ?widget.fallback?.call(context, reason),
       ],
     );

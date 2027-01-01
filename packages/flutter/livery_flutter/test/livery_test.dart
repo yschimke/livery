@@ -66,6 +66,25 @@ void main() {
       await session.close();
       expect(fake.calls.where((c) => c.$1 == 'close'), hasLength(1));
     });
+
+    test('one catalog opened twice is heard by both, until each is closed', () async {
+      // The same configuration is the same native session.
+      final fake = FakeLivery()..answer = (method) => method == 'open' ? '7' : null;
+      final sessions = [await LiverySession.open(config), await LiverySession.open(config)];
+      final heard = <String>[];
+      for (final (i, session) in sessions.indexed) {
+        session.events.listen((e) => heard.add('$i ${e.type}'));
+      }
+      await fake.emit(7, {'type': 'Impression'});
+      await pumpEventQueue();
+      expect(heard, ['0 Impression', '1 Impression']);
+      await sessions.first.close();
+      await fake.emit(7, {'type': 'Action'});
+      await pumpEventQueue();
+      expect(heard.last, '1 Action');
+      expect(heard, hasLength(3));
+      await sessions.last.close();
+    });
   });
 
   group('a card', () {
@@ -187,6 +206,15 @@ void main() {
       await tester.pump();
       expect(heightOf(tester), 200);
       expect(fake.requests.single['fillHeight'], true);
+      // Its design is chosen for that height, so it keeps it while the fallback shows.
+      await fake.say({'type': 'fallback', 'reason': 'headline: missing', 'pending': false});
+      await tester.pump();
+      final view = find.byWidgetPredicate(
+        (w) => w is AndroidView || w is UiKitView,
+        skipOffstage: false,
+      );
+      expect(tester.getSize(view).height, 200);
+      expect(fake.views, hasLength(1));
     }, variant: platforms);
   });
 }
