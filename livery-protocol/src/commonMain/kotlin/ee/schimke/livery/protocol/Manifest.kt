@@ -48,6 +48,8 @@ data class Manifest(
   val imageProxy: ImageProxy? = null,
   /** Free-form provenance: commit, PR, author tool. Never read by clients for decisions. */
   val provenance: Map<String, String> = emptyMap(),
+  /** Placements where the app's server may have something to show (PROTOCOL.md §8.4). */
+  val asks: List<AskRule> = emptyList(),
 ) {
   fun contract(ref: String): Contract? {
     val (id, major) = ContractRef.parse(ref)

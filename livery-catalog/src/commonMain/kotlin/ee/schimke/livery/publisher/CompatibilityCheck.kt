@@ -166,7 +166,7 @@ object CompatibilityCheck {
     val templates = templateReports(before, new, warnings)
     val experiments = experimentReports(before, new, warnings)
     val themes = themeReports(before?.manifest, new.manifest, warnings)
-    val placements = placementReports(before?.manifest, new.manifest)
+    val placements = placementReports(before?.manifest, new.manifest) + askReports(before?.manifest, new.manifest)
     val designs = designReports(before?.manifest, new.manifest)
     val now = nowEpochMs ?: kotlin.time.Clock.System.now().toEpochMilliseconds()
     val availability = new.manifest.designs.associate { d -> d.id to availabilityOf(d, new.manifest, new.seasons, now) }
@@ -555,6 +555,29 @@ object CompatibilityCheck {
         b == null -> RuleReport(id, a.placement, "removed")
         a == b -> null
         else -> RuleReport(id, b.placement, "changed", fieldChanges(ee.schimke.livery.protocol.PlacementRule.serializer(), a, b))
+      }
+    }
+  }
+
+  private fun askReports(old: Manifest?, new: Manifest): List<RuleReport> {
+    val before = old?.asks.orEmpty().associateBy { it.id }
+    val after = new.asks.associateBy { it.id }
+    return (before.keys + after.keys).sorted().mapNotNull { id ->
+      val a = before[id]
+      val b = after[id]
+      when {
+        a == null -> RuleReport(id, b!!.placement, "added", listOf(
+          "asks the app's server at priority ${b.priority}, ${time(b.startEpochMs)} to ${time(b.endEpochMs)}",
+          "an answer holds for ${b.ttlSeconds}s" + b.everySeconds?.let { ", asked again every ${it}s while a card is on screen" }.orEmpty(),
+        ) + listOfNotNull(
+          b.frequency?.let { "at most ${it.maxImpressions} per ${it.perSeconds}s" },
+          b.answerFrequency?.let { "each card at most ${it.maxImpressions} per ${it.perSeconds}s" },
+          b.rollout?.let { "rollout ${it.experiment}/${it.arm} ${it.fromBasisPoints}..${it.toBasisPoints}" },
+          b.arm?.let { "only for ${it.experiment} arm ${it.arm}" },
+        ))
+        b == null -> RuleReport(id, a.placement, "removed")
+        a == b -> null
+        else -> RuleReport(id, b.placement, "changed", fieldChanges(ee.schimke.livery.protocol.AskRule.serializer(), a, b))
       }
     }
   }

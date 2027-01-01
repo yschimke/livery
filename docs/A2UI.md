@@ -283,6 +283,7 @@ action kind.
 | `livery-mcp` *(built)* | any MCP host (`livery-mcp-core`) | `a2ui_component_schema(contract?)` and `validate_a2ui(message, data_model?)`, for an agent authoring an A2UI response against a catalog |
 | `livery-web` *(built)* | Wasm (browsers, Node), and the JVM for its tests | **The pipeline, for the web.** `LiveryA2uiWeb`: the playable components, `render` (catalog selection or the agent's admitted document, `ContractBinder`, then `TemplateInstantiator` writes the values in), and `action` (`ActionGate`, then the agent, a `set`, or the page's handler), exported to JavaScript as a small JSON API. `WebCrypto` in `livery-client` verifies signatures and blobs |
 | `@yschimke/livery-a2ui` *(built, `web/a2ui`)* | browsers | **Renders on the web.** `liveryCatalog(session, {catalogId})`: A2UI's basic catalog plus one component per contract for Lit, React or Angular, its Zod schema from A2UI's own dynamic types, drawing in the page with the TypeScript Remote Compose player (default) or `player: 'cmp'`, and setting named values live |
+| `@yschimke/livery-react-native` (`packages/react-native`), `livery_flutter` and `livery_flutter_a2ui` (`packages/flutter`), over `livery-embed` | Android 8, iOS 15 | **Renders.** The same component in A2UI's React Native and Flutter renderers, 0.9 and 1.0, and `LiveryCard` for an app's own slots. *Prototype*, used from a checkout |
 | Swift `LiveryA2UI` (`swift/LiveryA2UI`) | iOS 17, Mac Catalyst; macOS 14 with a player of the app's own | **Renders.** `LiveryA2UIHost.catalog(id:base:contracts:)`: A2UI's basic catalog plus the same component over `LiveryTemplateView` for A2UI's SwiftUI renderer, drawn with `LiverySurface`; `playableContracts()`. A component whose `template` names a document, inline or by `sha256`, falls back; a `query` draws the automatic design. *Prototype* |
 
 ### One source, two A2UI artifacts on Compose
@@ -372,14 +373,32 @@ On the wire, a client action is `{name, surfaceId, sourceComponentId, timestamp,
 Livery action arrives at the agent with `sourceComponentId` naming the Livery component and the
 action's declared arguments inside `context`.
 
-### Apple and Flutter
+### Apple
 
 A2UI's SwiftUI renderer (`A2UISwiftUI`) is released as a Swift package from the A2UI repository, for
 iOS 17 and macOS 14. `LiveryA2UI` (`swift/LiveryA2UI`) is the same projection in Swift over
 `LiveryTemplateView` and rc-swift's native player. Livery's own package supports iOS 15, so
 `LiveryA2UI` is a separate one, used by path from a checkout. The player's live values need UIKit, so
 on the Mac it runs under Catalyst. *Planned:* an agent's named and inline documents, server queries
-and the message validator, which are in Kotlin only. Flutter has no Remote Compose player, so A2UI's Flutter renderer is out of scope.
+and the message validator, which are in Kotlin only.
+
+### React Native and Flutter
+
+There is no second port for these. `livery-embed` is the Kotlin client with JSON in and out (an AAR and
+an iOS XCFramework): a session opens a catalog and lists its components, and a native view draws one
+card with the Compose player. The packages forward to it and adapt A2UI's renderer:
+
+- `@yschimke/livery-react-native/a2ui/v0_9` and `/a2ui/v1` for `a2ui-react-native-renderer`, and
+  `livery_flutter_a2ui` for `a2ui_flutter`, whose basic catalog decides the version.
+- A2UI resolves the component's values, and the card gets them as JSON. `actions` go over as the agent
+  wrote them: the template's arguments are added first and A2UI reads the context's paths at the tap.
+- A `set` is written through A2UI's own binding, so an input with no path is a reported problem.
+- The view says how tall its card is. Nothing can draw (`fallback`) is a message too, and the package
+  tells the app's `onProblem`.
+- Everything in Kotlin works here: named, inline and queried documents too.
+
+Each card is a native view with its own composition, which costs more than a card in a Compose or
+SwiftUI list. A Flutter or React Native app with long feeds of cards should measure that first.
 
 ## Conformance
 

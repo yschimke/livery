@@ -1,9 +1,14 @@
 package ee.schimke.livery.client
 
+import ee.schimke.livery.protocol.ArmRef
+import ee.schimke.livery.protocol.AskRule
+import ee.schimke.livery.protocol.Conditions
 import ee.schimke.livery.protocol.Decision
 import ee.schimke.livery.protocol.FeedPage
+import ee.schimke.livery.protocol.FrequencyCap
 import ee.schimke.livery.protocol.Manifest
 import ee.schimke.livery.protocol.PlacementRule
+import ee.schimke.livery.protocol.Rollout
 
 /** What a decider may know about the user: coarse, app-reported, never sent to the catalog host. */
 @kotlinx.serialization.Serializable
@@ -45,6 +50,16 @@ class MemoryFrequencyStore : FrequencyStore {
   override suspend fun record(ruleId: String, atEpochMs: Long) { log.getOrPut(ruleId) { mutableListOf() } += atEpochMs }
 }
 
+/** What the rules on the device say about a placement, before anything is asked of a server (PROTOCOL.md §8.4). */
+sealed interface SlotContent {
+  /** Nothing can show here: no rule and no ask applies. */
+  data object No : SlotContent
+  /** The catalog itself has something to show. */
+  data class Always(val decision: Decision) : SlotContent
+  /** Only the app's server knows. [otherwise] is the catalog's own content for when it has nothing. */
+  data class Maybe(val ask: AskRule, val otherwise: Decision?) : SlotContent
+}
+
 /**
  * Evaluates the manifest's [PlacementRule]s on the device: schedule, conditions, sticky rollout,
  * experiment arm, frequency cap, then the highest priority wins. Works offline and keeps targeting
@@ -53,39 +68,66 @@ class MemoryFrequencyStore : FrequencyStore {
  */
 class LocalRulesDecider(
   private val manifest: suspend () -> Manifest?,
-  private val frequency: FrequencyStore,
+  internal val frequency: FrequencyStore,
   private val experiments: ExperimentAssigner = LocalBucketing,
 ) : Decider {
-  override suspend fun decide(placement: String, context: DecisionContext): Decision? {
+  override suspend fun decide(placement: String, context: DecisionContext): Decision? =
+    rule(manifest(), placement, context, emptySet())?.let(::decision)
+
+  /**
+   * Whether [placement] has something to show: no, yes, or only the server knows. Reads nothing but the
+   * manifest and the impression counts on the device. [uncapped] names rules and asks (`ask:<id>`)
+   * whose caps don't count now, for one already on screen.
+   */
+  suspend fun content(placement: String, context: DecisionContext, uncapped: Set<String> = emptySet()): SlotContent {
     val m = manifest()
-    val rules = m?.placements.orEmpty().filter { it.placement == placement }
-    val eligible = rules.filter { eligible(it, context, m) }
-    val rule = eligible.maxWithOrNull(compareBy<PlacementRule> { it.priority }.thenByDescending { it.id }) ?: return null
-    return Decision(
-      placement = placement,
-      decisionId = "local:${rule.id}",
-      template = rule.template,
-      data = rule.data,
-      tracking = rule.tracking,
-      experiments = listOfNotNull(rule.rollout?.let { it.experiment to it.arm }, rule.arm?.let { it.experiment to it.arm }).toMap(),
-      presentation = rule.presentation,
-      screens = rule.screens,
-    )
+    val rule = rule(m, placement, context, uncapped)
+    val ask = m?.asks.orEmpty()
+      .filter { it.placement == placement }
+      .filter { applies(askKey(it), it.startEpochMs, it.endEpochMs, it.conditions, it.rollout, it.arm, it.frequency, context, m, uncapped) }
+      .maxWithOrNull(compareBy<AskRule> { it.priority }.thenByDescending { it.id })
+    return when {
+      ask != null && (rule == null || ask.priority > rule.priority) -> SlotContent.Maybe(ask, rule?.let(::decision))
+      rule != null -> SlotContent.Always(decision(rule))
+      else -> SlotContent.No
+    }
   }
 
-  private suspend fun eligible(r: PlacementRule, c: DecisionContext, m: Manifest?): Boolean {
-    r.startEpochMs?.let { if (c.nowEpochMs < it) return false }
-    r.endEpochMs?.let { if (c.nowEpochMs >= it) return false }
-    if (!r.conditions.matches(c)) return false
-    r.rollout?.let { if (bucket(it.experiment, c.bucketingId) !in it.fromBasisPoints until it.toBasisPoints) return false }
-    r.arm?.let { ref ->
+  private suspend fun rule(m: Manifest?, placement: String, c: DecisionContext, uncapped: Set<String>): PlacementRule? =
+    m?.placements.orEmpty()
+      .filter { it.placement == placement }
+      .filter { applies(it.id, it.startEpochMs, it.endEpochMs, it.conditions, it.rollout, it.arm, it.frequency, c, m, uncapped) }
+      .maxWithOrNull(compareBy<PlacementRule> { it.priority }.thenByDescending { it.id })
+
+  private fun decision(rule: PlacementRule) = Decision(
+    placement = rule.placement,
+    decisionId = "local:${rule.id}",
+    template = rule.template,
+    data = rule.data,
+    tracking = rule.tracking,
+    experiments = armsOf(rule.rollout, rule.arm),
+    presentation = rule.presentation,
+    screens = rule.screens,
+  )
+
+  private suspend fun applies(
+    key: String, start: Long?, end: Long?, conditions: Conditions, rollout: Rollout?, arm: ArmRef?, cap: FrequencyCap?,
+    c: DecisionContext, m: Manifest?, uncapped: Set<String>,
+  ): Boolean {
+    if (start != null && c.nowEpochMs < start) return false
+    if (end != null && c.nowEpochMs >= end) return false
+    if (!conditions.matches(c)) return false
+    rollout?.let { if (bucket(it.experiment, c.bucketingId) !in it.fromBasisPoints until it.toBasisPoints) return false }
+    arm?.let { ref ->
       val e = m?.experiments?.firstOrNull { it.id == ref.experiment } ?: return false
       if (!LocalBucketing.running(e, c)) return false
       if (runCatching { experiments.assign(e, c) }.getOrNull() != ref.arm) return false
     }
-    r.frequency?.let { if (frequency.impressions(r.id, c.nowEpochMs - it.perSeconds * 1000) >= it.maxImpressions) return false }
-    return true
+    return cap == null || key in uncapped || !reached(key, cap, c.nowEpochMs)
   }
+
+  internal suspend fun reached(key: String, cap: FrequencyCap, nowEpochMs: Long): Boolean =
+    frequency.impressions(key, nowEpochMs - cap.perSeconds * 1000) >= cap.maxImpressions
 
   /** Recorded by the slot when the template's first frame draws. */
   suspend fun recordImpression(decision: Decision, atEpochMs: Long) {
@@ -93,6 +135,12 @@ class LocalRulesDecider(
   }
 
   companion object {
+    /** What an ask's impressions are counted under: a rule may have the same id. */
+    internal fun askKey(ask: AskRule) = "ask:${ask.id}"
+
+    internal fun armsOf(rollout: Rollout?, arm: ArmRef?): Map<String, String> =
+      listOfNotNull(rollout?.let { it.experiment to it.arm }, arm?.let { it.experiment to it.arm }).toMap()
+
     /** 0 until 10_000, stable for an experiment and id on every platform (FNV-1a 32). */
     fun bucket(experiment: String, id: String): Int {
       var h = 0x811C9DC5.toInt()

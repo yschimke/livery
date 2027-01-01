@@ -195,7 +195,7 @@ to an output branch. Livery's own samples work this way, on the plain JVM:
 - `CatalogSource(dir)` writes the rest of a tree's generated part from Kotlin: `writeCatalog`
   (`catalog.json`), `writeContract` (`contracts/<name>.json`, from a `Contract` or a `ContractDef`)
   and `writeDesign` (`designs/<id>/design.json` and its templates, through `DesignFolder`). It
-  leaves the hand-edited files (`themes/`, `placements/`, `fonts/`) alone.
+  leaves the hand-edited files (`themes/`, `placements/`, `asks/`, `fonts/`) alone.
 - Lists are `"<list>.<i>.<field>"` with `v.int("<list>.count")`; theme roles are `theme.*`
   colours the host fills.
 - `v.action(name, args)` sends the arguments the action declares, checked when you capture; a

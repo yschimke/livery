@@ -5,6 +5,7 @@ import ee.schimke.livery.protocol.Contract
 import ee.schimke.livery.protocol.Decision
 import ee.schimke.livery.protocol.FeedItem
 import ee.schimke.livery.protocol.TemplateEvent
+import ee.schimke.livery.protocol.TemplateRef
 import kotlinx.serialization.json.JsonObject
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -75,6 +76,9 @@ class SlotPlanner(
    * [forAppDataNow] composes a kind from when no slot of that kind was planned yet.
    */
   private val answers = AtomicReference<Map<TemplateQuery, Answer>>(emptyMap())
+
+  /** The template each decided reference loaded, per query: what [forDecisionNow] plans from. */
+  private val decided = AtomicReference<Map<Pair<TemplateQuery, TemplateRef>, Chosen>>(emptyMap())
 
   private fun answer(query: TemplateQuery, answer: Answer) {
     while (true) {
@@ -260,6 +264,7 @@ class SlotPlanner(
   fun invalidate() {
     chosen.store(emptyMap())
     answers.store(emptyMap())
+    decided.store(emptyMap())
     repository.bumpRevision()
   }
 
@@ -301,7 +306,34 @@ class SlotPlanner(
   suspend fun forDecision(query: TemplateQuery, decision: Decision, extra: Bindings = Bindings.EMPTY, decisionId: String? = decision.decisionId): PlanResult =
     LiveryTrace.async({ "livery:plan:${decision.template.designId ?: query.contract}" }) { planDecision(query, decision, extra, decisionId) }
 
+  /**
+   * [forDecision] from memory, for [LiverySlot]'s `planNow`: the plan when a decision with the same template reference was
+   * planned at this catalog revision and [decision]'s data fits its contract, otherwise null (plan the usual way). As
+   * [forAppDataNow], it never suspends and reads nothing from the disk.
+   */
+  fun forDecisionNow(query: TemplateQuery, decision: Decision, extra: Bindings = Bindings.EMPTY, decisionId: String? = decision.decisionId): PlanResult.Ready? {
+    if (decision.template.contract != null && decision.template.contract != query.contract) return null
+    val template = decided.load()[query to decision.template]
+      ?.takeIf { it.revision == repository.revision.value && clock.nowEpochMs() < it.deadline }?.template ?: return null
+    val contract = template.contract ?: return null
+    val bound = ContractBinder.bind(contract, decision.data) as? BindResult.Ok ?: return null
+    return PlanResult.Ready(RenderPlan(template, contract, bound.bindings + extra, decision, null, decision.experiments, decisionId))
+  }
+
+  private fun keepDecided(key: Pair<TemplateQuery, TemplateRef>, choice: Chosen) {
+    while (true) {
+      val current = decided.load()
+      val next = LinkedHashMap(current)
+      next.remove(key)
+      next[key] = choice
+      while (next.size > MAX_CHOSEN) next.remove(next.keys.first())
+      if (decided.compareAndSet(current, next)) return
+    }
+  }
+
   private suspend fun planDecision(query: TemplateQuery, decision: Decision, extra: Bindings, decisionId: String?): PlanResult {
+    val revision = repository.revision.value
+    val deadline = repository.validUntilEpochMs()
     if (decision.template.contract != null && decision.template.contract != query.contract) return fallback(query, "decision contract mismatch", decision, decisionId)
     val t = repository.ensure(decision.template, query) ?: return fallback(query, "no template for ${decision.template}", decision, decisionId)
     val ref = decision.template
@@ -309,6 +341,7 @@ class SlotPlanner(
       // A decision draws as decided or not at all: its data and tracking belong to that creative.
       return fallback(query, "decided template $ref unavailable", decision, decisionId)
     }
+    keepDecided(query to ref, Chosen(revision, deadline, t, emptyMap()))
     return plan(t, decision.data, extra, decision, null, decisionId = decisionId)
   }
 
@@ -330,8 +363,9 @@ class SlotPlanner(
     return when (val b = ContractBinder.bind(contract, data)) {
       is BindResult.Ok -> PlanResult.Ready(RenderPlan(t, contract, b.bindings + extra, d, f, experiments, decisionId))
       is BindResult.Invalid -> {
-        events.emit(TemplateEvent(TemplateEvent.Type.Error, clock.nowEpochMs(), d?.placement, decisionId, f?.id, t.entry.designId, t.entry.sha256, detail = b.problems.joinToString { "${it.name}: ${it.message}" }, experiments = experiments))
-        PlanResult.Fallback("invalid data")
+        val problems = b.problems.joinToString { "${it.name}: ${it.message}" }
+        events.emit(TemplateEvent(TemplateEvent.Type.Error, clock.nowEpochMs(), d?.placement, decisionId, f?.id, t.entry.designId, t.entry.sha256, detail = problems, experiments = experiments))
+        PlanResult.Fallback("invalid data: $problems")
       }
     }
   }

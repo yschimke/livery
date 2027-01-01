@@ -21,7 +21,7 @@ REPO = "https://github.com/yschimke/livery"
 # The sidebar, in order: (section, [page path without .md]).
 NAV = [
     ("Start", ["index", "getting-started", "concepts"]),
-    ("Use cases", ["use-cases/ads", "use-cases/promotions", "use-cases/screens", "use-cases/feeds", "use-cases/live-content",
+    ("Use cases", ["use-cases/ads", "use-cases/promotions", "use-cases/optional-slots", "use-cases/screens", "use-cases/feeds", "use-cases/live-content",
                    "use-cases/launcher-widgets", "use-cases/wear-widgets", "use-cases/cars",
                    "use-cases/notifications", "use-cases/sharing", "use-cases/web", "use-cases/a2ui", "component-previews"]),
     ("Running it", ["repository-mode", "authoring", "hosting", "signing", "images-and-fonts", "projections", "analytics-and-experiments", "interaction-tracking", "ai-workflows", "platforms"]),

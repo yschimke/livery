@@ -49,6 +49,8 @@ include(":livery-share")
 include(":livery-androidx-players")
 include(":livery-a2ui")
 include(":livery-a2ui-compose")
+// Livery for React Native and Flutter (packages/): one native view and session behind both.
+include(":livery-embed")
 include(":livery-web")
 include(":livery-web-core")
 include(":livery-web-compose")

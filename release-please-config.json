@@ -24,6 +24,31 @@
           "type": "json",
           "path": "web/a2ui/package-lock.json",
           "jsonpath": "$.packages[\"\"].version"
+        },
+        {
+          "type": "json",
+          "path": "packages/react-native/package.json",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "json",
+          "path": "packages/react-native/package-lock.json",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "json",
+          "path": "packages/react-native/package-lock.json",
+          "jsonpath": "$.packages[\"\"].version"
+        },
+        {
+          "type": "yaml",
+          "path": "packages/flutter/livery_flutter/pubspec.yaml",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "yaml",
+          "path": "packages/flutter/livery_flutter_a2ui/pubspec.yaml",
+          "jsonpath": "$.version"
         }
       ]
     }

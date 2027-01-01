@@ -25,6 +25,7 @@ order: 24
 | [`livery-a2ui`](use-cases/a2ui.md) (contracts as A2UI components: schema, validator, builder) | Android, JVM, iOS, Wasm | Available since 0.5.0 |
 | `livery-a2ui-compose` (Livery components in A2UI's Compose renderer) | Android, desktop, Wasm | Prototype, not published |
 | [`LiveryA2UI`](use-cases/a2ui.md) (Livery components in A2UI's SwiftUI renderer, its own Swift package in `swift/LiveryA2UI`) | iOS 17, Mac Catalyst | Prototype, used from a checkout |
+| [`@yschimke/livery-react-native`](https://github.com/yschimke/livery/tree/main/packages/react-native), [`livery_flutter`](https://github.com/yschimke/livery/tree/main/packages/flutter/livery_flutter) and `livery_flutter_a2ui` (cards, and A2UI components, in React Native and Flutter), over `livery-embed` | Android 8+, iOS 15 | Prototype, used from a checkout: not on npm or pub.dev yet |
 | [`livery-projection`](projections.md) (data the app was released without) | Android, JVM, iOS, Wasm | Available since 0.30.0 |
 | `@yschimke/livery-web` ([component previews](component-previews.md), outside A2UI) | Browsers | Experimental, built from source; a `<livery-template>` element is *Planned* |
 | `livery-render` | JVM (Linux, macOS, Windows) | Available |
@@ -46,8 +47,8 @@ order: 24
 ## Kotlin
 
 - HTTP through Ktor: OkHttp on Android and the JVM, Darwin on iOS, `fetch` on Wasm.
-- `JavaCrypto` (JVM, Android 13+) verifies Ed25519; on older Android or other targets pass your
-  own `Crypto`.
+- `JavaCrypto` (JVM, Android 17+) verifies Ed25519. Older Android can't read the public key, so
+  `JavaCrypto` refuses every signed catalog there: pass your own `Crypto`, backed by Tink for example.
 - Android modules compile against SDK 37.1.
 
 ## Compose Multiplatform

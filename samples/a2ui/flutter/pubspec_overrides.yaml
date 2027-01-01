@@ -1,0 +1,6 @@
+# The packages in this checkout, rather than pub.dev's.
+dependency_overrides:
+  livery_flutter:
+    path: ../../../packages/flutter/livery_flutter
+  livery_flutter_a2ui:
+    path: ../../../packages/flutter/livery_flutter_a2ui

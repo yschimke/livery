@@ -6,6 +6,12 @@ import de.infix.testBalloon.framework.core.testSuite
 import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
+import ee.schimke.livery.protocol.TemplateRef
+import ee.schimke.livery.protocol.Rollout
+import ee.schimke.livery.protocol.PlacementRule
+import ee.schimke.livery.protocol.FrequencyCap
+import ee.schimke.livery.protocol.AskRule
+import ee.schimke.livery.protocol.ArmRef
 import ee.schimke.livery.protocol.ActionSpec
 import ee.schimke.livery.protocol.Arm
 import ee.schimke.livery.protocol.Audience
@@ -287,6 +293,51 @@ val ConformanceTest by testSuite(testConfig = TestConfig.testScope(isEnabled = f
     check("screens.json", json.encodeToJsonElement(ScreenFixture.serializer(), ScreenFixture(declared, cases)))
   }
 
+  /** PROTOCOL.md §8.4: no, always or maybe, from the rules on the device. */
+  test("optional slots") {
+    val rule = PlacementRule("house", "home", TemplateRef(designId = "house"))
+    val ask = AskRule("cards", "home")
+    val experiments = listOf(Experiment("polls", listOf(Arm("control", weight = 0), Arm("on"))))
+    val spent = mapOf("ask:cards" to 3, "house" to 3)
+    val cap = FrequencyCap(3, 3_600)
+    val cases = listOf(
+      OptionalSlotCase("nothing for the placement"),
+      OptionalSlotCase("another placement's ask", asks = listOf(ask.copy(placement = "session"))),
+      OptionalSlotCase("a rule", rules = listOf(rule)),
+      OptionalSlotCase("an ask", asks = listOf(ask)),
+      OptionalSlotCase("a rule and an ask of one priority", rules = listOf(rule), asks = listOf(ask)),
+      OptionalSlotCase("an ask above a rule", rules = listOf(rule), asks = listOf(ask.copy(priority = 1))),
+      OptionalSlotCase("an ask below a rule", rules = listOf(rule.copy(priority = 2)), asks = listOf(ask.copy(priority = 1))),
+      OptionalSlotCase("the higher ask", asks = listOf(ask, ask.copy(id = "late", priority = 1))),
+      OptionalSlotCase("asks of one priority: the lower id", asks = listOf(ask, ask.copy(id = "a"))),
+      OptionalSlotCase("an ask that hasn't started", asks = listOf(ask.copy(startEpochMs = 20_000_000))),
+      OptionalSlotCase("an ask that ends now", asks = listOf(ask.copy(endEpochMs = 10_000_000))),
+      OptionalSlotCase("an ask for another segment", asks = listOf(ask.copy(conditions = Conditions(segments = setOf("staff"))))),
+      OptionalSlotCase("an ask rolled out to nobody", asks = listOf(ask.copy(rollout = Rollout("polls", "on", 0, 0)))),
+      OptionalSlotCase("an ask for the user's arm", asks = listOf(ask.copy(arm = ArmRef("polls", "on")))),
+      OptionalSlotCase("an ask for another arm", asks = listOf(ask.copy(arm = ArmRef("polls", "control")))),
+      OptionalSlotCase("an ask shown as often as it may be", asks = listOf(ask.copy(frequency = cap)), impressions = spent),
+      OptionalSlotCase("a spent ask leaves the rule", rules = listOf(rule), asks = listOf(ask.copy(priority = 1, frequency = cap)), impressions = spent),
+      OptionalSlotCase("a spent rule leaves the ask", rules = listOf(rule.copy(priority = 1, frequency = cap)), asks = listOf(ask), impressions = spent),
+      OptionalSlotCase("a rule's impressions aren't an ask's", asks = listOf(ask.copy(id = "house", frequency = cap)), impressions = spent),
+      OptionalSlotCase("a spent ask still on screen", asks = listOf(ask.copy(frequency = cap)), impressions = spent, uncapped = setOf("ask:cards")),
+    ).map { c ->
+      val m = Manifest(catalog = "conformance", serial = 1, generatedAtEpochMs = 0, expiresAtEpochMs = 1, placements = c.rules, experiments = experiments, asks = c.asks)
+      val now = 10_000_000L
+      val got = kotlinx.coroutines.runBlocking {
+        val counts = MemoryFrequencyStore()
+        for ((key, n) in c.impressions) repeat(n) { counts.record(key, now - 1_000) }
+        LocalRulesDecider({ m }, counts).content("home", DecisionContext(now, "test", "en", 1, "u"), c.uncapped)
+      }
+      c.copy(expect = when (got) {
+        SlotContent.No -> OptionalSlotExpect("no")
+        is SlotContent.Always -> OptionalSlotExpect("always", decisionId = got.decision.decisionId)
+        is SlotContent.Maybe -> OptionalSlotExpect("maybe", ask = got.ask.id, decisionId = got.otherwise?.decisionId)
+      })
+    }
+    check("optional-slots.json", json.encodeToJsonElement(OptionalSlotFixture.serializer(), OptionalSlotFixture(10_000_000, experiments, cases)))
+  }
+
   test("design arms") {
     val experiments = listOf(
       // Names no design: never a design arm, though it comes first.
@@ -464,6 +515,7 @@ val ConformanceTest by testSuite(testConfig = TestConfig.testScope(isEnabled = f
     val withImageProxy = """{"catalog":"conformance","serial":7,"generatedAtEpochMs":0,"expiresAtEpochMs":1,"imageProxy":{"urlTemplate":"https://img.example/{url}"}}""".encodeUtf8()
     val withThemes = """{"catalog":"conformance","serial":7,"generatedAtEpochMs":0,"expiresAtEpochMs":1,"themes":[{"id":"t","title":"T","values":{}}]}""".encodeUtf8()
     val withPlacements = """{"catalog":"conformance","serial":7,"generatedAtEpochMs":0,"expiresAtEpochMs":1,"placements":[{"id":"p","placement":"home.top","template":{"designId":"d"}}]}""".encodeUtf8()
+    val withAsks = """{"catalog":"conformance","serial":7,"generatedAtEpochMs":0,"expiresAtEpochMs":1,"asks":[{"id":"a","placement":"home.top"}]}""".encodeUtf8()
     val withExperiments = """{"catalog":"conformance","serial":7,"generatedAtEpochMs":0,"expiresAtEpochMs":1,"experiments":[{"id":"e","arms":[{"id":"control"}]}]}""".encodeUtf8()
     val withProjections = """{"catalog":"conformance","serial":7,"generatedAtEpochMs":0,"expiresAtEpochMs":1,"projections":[{"id":"p","kind":"k","contract":"ads/banner@1"}]}""".encodeUtf8()
     val keys = listOf(TrustedKey("k1", pub))
@@ -483,6 +535,7 @@ val ConformanceTest by testSuite(testConfig = TestConfig.testScope(isEnabled = f
       Case("scoped key with imageProxy", withImageProxy, ManifestSignature(keyId = "k1", signature = sign(withImageProxy)), adsScoped),
       Case("scoped key with themes", withThemes, ManifestSignature(keyId = "k1", signature = sign(withThemes)), adsScoped),
       Case("scoped key with placements", withPlacements, ManifestSignature(keyId = "k1", signature = sign(withPlacements)), adsScoped),
+      Case("scoped key with asks", withAsks, ManifestSignature(keyId = "k1", signature = sign(withAsks)), adsScoped),
       Case("scoped key with experiments", withExperiments, ManifestSignature(keyId = "k1", signature = sign(withExperiments)), adsScoped),
       Case("scoped key with projections", withProjections, ManifestSignature(keyId = "k1", signature = sign(withProjections)), adsScoped),
     ).map { c ->
@@ -579,6 +632,15 @@ val ConformanceTest by testSuite(testConfig = TestConfig.testScope(isEnabled = f
   val name: String, val experiment: String, val bucketingId: String,
   val nowEpochMs: Long = 1_000, val segments: Set<String> = emptySet(), val expect: String?,
 )
+
+@Serializable private data class OptionalSlotExpect(val content: String, val ask: String? = null, val decisionId: String? = null)
+
+@Serializable private data class OptionalSlotCase(
+  val name: String, val rules: List<PlacementRule> = emptyList(), val asks: List<AskRule> = emptyList(),
+  val impressions: Map<String, Int> = emptyMap(), val uncapped: Set<String> = emptySet(), val expect: OptionalSlotExpect? = null,
+)
+
+@Serializable private data class OptionalSlotFixture(val nowEpochMs: Long, val experiments: List<Experiment>, val cases: List<OptionalSlotCase>)
 
 @Serializable private data class ExperimentFixture(val experiments: List<Experiment>, val cases: List<ExperimentCase>)
 

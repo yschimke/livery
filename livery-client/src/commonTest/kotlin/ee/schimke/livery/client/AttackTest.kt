@@ -294,6 +294,7 @@ val AttackTest by testSuite {
         "imageProxy" to adsBase.copy(imageProxy = ImageProxy("https://img.example/{url}")),
         "themes" to adsBase.copy(themes = listOf(ThemePack("dusk", "Dusk", "dark", mapOf("theme.primary" to NamedValue.Color(0xFF000000))))),
         "placements" to adsBase.copy(placements = listOf(PlacementRule("p", "home.top", TemplateRef(designId = "ad-1")))),
+        "asks" to adsBase.copy(asks = listOf(ee.schimke.livery.protocol.AskRule("a", "home.top"))),
         "experiments" to adsBase.copy(experiments = listOf(Experiment("e", listOf(Arm("control"))))),
         "projections" to adsBase.copy(projections = listOf(Projection("p", "kind", "ads/banner@1"))),
         "contracts" to adsBase.copy(contracts = listOf(Contract(id = "live/status-tile", major = 1))),

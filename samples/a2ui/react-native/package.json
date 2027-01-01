@@ -1,0 +1,23 @@
+{
+  "name": "livery-a2ui-react-native-sample",
+  "private": true,
+  "main": "index.js",
+  "scripts": {
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@yschimke/livery-react-native": "file:../../../packages/react-native",
+    "a2ui-react-native-renderer": "2.0.0",
+    "expo": "~58.1.5",
+    "expo-build-properties": "~58.0.12",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "zod": "4.6.6"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "typescript": "6.0.3"
+  }
+}

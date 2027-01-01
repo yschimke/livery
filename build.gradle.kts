@@ -43,6 +43,7 @@ val published = mapOf(
   ":livery-web-core" to ("Livery standalone web" to "Host-neutral Remote Compose preparation, binding and action routing for browser previews"),
   ":livery-web" to ("Livery web" to "Livery's A2UI pipeline for the web, compiled to Wasm with a JSON API for JavaScript: what @yschimke/livery-a2ui draws with"),
   ":livery-web-compose" to ("Livery web Compose" to "Optional in-page Compose Multiplatform renderer for @yschimke/livery-a2ui"),
+  ":livery-embed" to ("Livery embed" to "Livery cards in native views for apps whose UI is neither Compose nor SwiftUI, driven with JSON: what the React Native and Flutter packages draw with"),
   ":livery-instantiate" to ("Livery instantiate" to "Write a slot's values and images into a template for widget hosts and snapshots"),
   ":livery-launcher-widgets" to ("Livery launcher widgets" to "Android launcher AppWidgets drawn from Livery templates"),
   ":livery-wear-widgets" to ("Livery Wear widgets" to "Glance Wear widgets drawn from Livery templates"),

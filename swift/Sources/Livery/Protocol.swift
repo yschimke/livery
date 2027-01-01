@@ -31,6 +31,8 @@ public struct Manifest: Codable, Equatable, Sendable {
   public var placements: [PlacementRule]
   /// A/B tests over designs and placements (§8.1).
   public var experiments: [Experiment]
+  /// Placements where the app's server may have something to show (§8.4).
+  public var asks: [AskRule]
   public var assets: [AssetEntry]
   public var projections: [JSONValue]
   public var imageProxy: ImageProxy?
@@ -38,7 +40,7 @@ public struct Manifest: Codable, Equatable, Sendable {
 
   enum CodingKeys: String, CodingKey {
     case schema, catalog, channel, serial, generatedAtEpochMs, expiresAtEpochMs, ttlSeconds, minClient
-    case blobBase, previewBase, assetBase, contracts, designs, templates, themes, placements, experiments, assets, projections, imageProxy, provenance
+    case blobBase, previewBase, assetBase, contracts, designs, templates, themes, placements, experiments, asks, assets, projections, imageProxy, provenance
   }
 
   public init(from d: Decoder) throws {
@@ -60,6 +62,7 @@ public struct Manifest: Codable, Equatable, Sendable {
     themes = try c.value(.themes, [])
     placements = try c.value(.placements, [])
     experiments = try c.value(.experiments, [])
+    asks = try c.value(.asks, [])
     assets = try c.value(.assets, [])
     projections = try c.value(.projections, [])
     imageProxy = try c.decodeIfPresent(ImageProxy.self, forKey: .imageProxy)
@@ -900,6 +903,44 @@ public struct PlacementRule: Codable, Equatable, Sendable {
     arm = try c.decodeIfPresent(ArmRef.self, forKey: .arm)
     presentation = try c.value(.presentation, .inline)
     screens = try c.value(.screens, [:])
+  }
+}
+
+/// A rule that only the app's server can finish (§8.4): something may show at `placement`, so the app asks.
+public struct AskRule: Codable, Equatable, Sendable {
+  public var id: String
+  public var placement: String
+  /// Against a placement rule's too; at a tie the rule wins.
+  public var priority: Int
+  public var startEpochMs: Int64?
+  public var endEpochMs: Int64?
+  public var conditions: Conditions
+  public var rollout: Rollout?
+  public var arm: ArmRef?
+  /// How often anything this ask brought may show.
+  public var frequency: FrequencyCap?
+  /// How often each answer, by its id, may show.
+  public var answerFrequency: FrequencyCap?
+  /// How long an answer, "nothing" included, holds before the app asks again.
+  public var ttlSeconds: Int64
+  /// While an answer is on screen, how often to ask again.
+  public var everySeconds: Int64?
+
+  enum CodingKeys: String, CodingKey { case id, placement, priority, startEpochMs, endEpochMs, conditions, rollout, arm, frequency, answerFrequency, ttlSeconds, everySeconds }
+  public init(from d: Decoder) throws {
+    let c = try d.container(keyedBy: CodingKeys.self)
+    id = try c.decode(String.self, forKey: .id)
+    placement = try c.decode(String.self, forKey: .placement)
+    priority = try c.value(.priority, 0)
+    startEpochMs = try c.decodeIfPresent(Int64.self, forKey: .startEpochMs)
+    endEpochMs = try c.decodeIfPresent(Int64.self, forKey: .endEpochMs)
+    conditions = try c.value(.conditions, Conditions())
+    rollout = try c.decodeIfPresent(Rollout.self, forKey: .rollout)
+    arm = try c.decodeIfPresent(ArmRef.self, forKey: .arm)
+    frequency = try c.decodeIfPresent(FrequencyCap.self, forKey: .frequency)
+    answerFrequency = try c.decodeIfPresent(FrequencyCap.self, forKey: .answerFrequency)
+    ttlSeconds = try c.value(.ttlSeconds, 300)
+    everySeconds = try c.decodeIfPresent(Int64.self, forKey: .everySeconds)
   }
 }
 

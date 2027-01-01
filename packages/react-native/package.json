@@ -1,0 +1,126 @@
+{
+  "name": "@yschimke/livery-react-native",
+  "version": "0.44.0",
+  "description": "Livery cards in React Native: server-driven Remote Compose templates, chosen, verified and bound on the device, and the same cards as A2UI components",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yschimke/livery.git",
+    "directory": "packages/react-native"
+  },
+  "main": "./lib/module/index.js",
+  "types": "./lib/typescript/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/typescript/index.d.ts",
+      "default": "./lib/module/index.js"
+    },
+    "./a2ui/v0_9": {
+      "types": "./lib/typescript/a2ui/v0_9.d.ts",
+      "default": "./lib/module/a2ui/v0_9.js"
+    },
+    "./a2ui/v1": {
+      "types": "./lib/typescript/a2ui/v1.d.ts",
+      "default": "./lib/module/a2ui/v1.js"
+    },
+    "./app.plugin.js": "./app.plugin.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "lib",
+    "android",
+    "ios",
+    "app.plugin.js",
+    "*.podspec",
+    "README.md",
+    "!android/build",
+    "!ios/Frameworks",
+    "!**/__tests__"
+  ],
+  "scripts": {
+    "build": "bob build",
+    "check": "tsc -p tsconfig.json --noEmit",
+    "test": "jest"
+  },
+  "devDependencies": {
+    "@react-native/babel-preset": "0.89.1",
+    "@react-native/jest-preset": "0.89.1",
+    "@testing-library/react-native": "14.1.1",
+    "@types/jest": "30.0.0",
+    "@types/react": "19.3.4",
+    "a2ui-react-native-renderer": "2.0.0",
+    "jest": "30.5.2",
+    "react": "19.3.1",
+    "react-native": "0.89.1",
+    "react-native-builder-bob": "0.44.2",
+    "test-renderer": "1.3.4",
+    "typescript": "6.0.3",
+    "zod": "4.6.6"
+  },
+  "peerDependencies": {
+    "a2ui-react-native-renderer": "^2.0.0",
+    "react": "*",
+    "react-native": ">=0.84",
+    "zod": ">=4.6.6 <5"
+  },
+  "peerDependenciesMeta": {
+    "a2ui-react-native-renderer": {
+      "optional": true
+    },
+    "zod": {
+      "optional": true
+    }
+  },
+  "react-native-builder-bob": {
+    "source": "src",
+    "output": "lib",
+    "targets": [
+      [
+        "module",
+        {
+          "esm": true
+        }
+      ],
+      [
+        "typescript",
+        {
+          "project": "tsconfig.build.json"
+        }
+      ]
+    ]
+  },
+  "codegenConfig": {
+    "name": "LiverySpec",
+    "type": "all",
+    "jsSrcsDir": "src",
+    "android": {
+      "javaPackageName": "ee.schimke.livery.reactnative"
+    },
+    "ios": {
+      "components": {
+        "LiveryView": {
+          "className": "LiveryView"
+        }
+      },
+      "modulesProvider": {
+        "Livery": "LiveryModule"
+      }
+    }
+  },
+  "jest": {
+    "preset": "@react-native/jest-preset",
+    "modulePathIgnorePatterns": [
+      "<rootDir>/lib/"
+    ],
+    "transformIgnorePatterns": [
+      "node_modules/(?!((@)?react-native|a2ui-react-native-renderer|@a2ui)/)"
+    ],
+    "testMatch": [
+      "<rootDir>/src/**/*.test.tsx"
+    ]
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

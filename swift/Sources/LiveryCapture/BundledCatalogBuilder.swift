@@ -56,6 +56,7 @@ extension CatalogSource {
     let themes: [ThemePack]
     let placements: [PlacementRule]
     let experiments: [Experiment]
+    let asks: [AskRule]
     let assets: [AssetEntry]
     let imageProxy: ImageProxy?
   }
@@ -86,6 +87,9 @@ extension CatalogSource {
     let experiments: [Experiment] = try loadJSONFiles(
       in: "experiments", as: Experiment.self, decoder: decoder
     ).sorted { $0.id < $1.id }
+
+    let asks: [AskRule] = try loadJSONFiles(in: "asks", as: AskRule.self, decoder: decoder)
+      .sorted { $0.id < $1.id }
 
     let contractsByRef: [String: Contract] = Dictionary(
       contracts.map { ($0.ref, $0) },
@@ -205,6 +209,7 @@ extension CatalogSource {
       themes: themes,
       placements: placements,
       experiments: experiments,
+      asks: asks,
       assets: [],
       imageProxy: meta.imageProxy
     )

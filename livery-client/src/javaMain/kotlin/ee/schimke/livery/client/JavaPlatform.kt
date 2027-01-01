@@ -21,8 +21,9 @@ import okio.Path
 import okio.Path.Companion.toOkioPath
 
 /**
- * JDK Ed25519 (SHA-256 is Okio's, from [Crypto]). Ed25519 needs JDK 15+ on the JVM and API 33+ on Android;
- * an app supporting older Android passes a [Crypto] backed by Tink or BouncyCastle instead.
+ * JDK Ed25519 (SHA-256 is Okio's, from [Crypto]). Ed25519 needs JDK 15+ on the JVM and API 37+ on Android,
+ * where older versions can't read the public key and every signature is refused; an app supporting them
+ * passes a [Crypto] backed by Tink or BouncyCastle instead.
  */
 object JavaCrypto : Crypto {
   /** [sha256Hex] for callers that are not suspending (build tools, file names). */

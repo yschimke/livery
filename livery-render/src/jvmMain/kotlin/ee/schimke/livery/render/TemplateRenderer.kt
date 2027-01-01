@@ -12,6 +12,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import kotlin.math.ceil
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateMapOf
@@ -113,8 +115,15 @@ data class RenderSpec(
  * For an agent's `render_preview`, a CI preview step or generating a picker's previews. Images
  * come from [images] (by default none, so a template that loads a URL draws its placeholder); write
  * them in first with `livery-instantiate` for an exact widget render.
+ *
+ * Safe to call from any thread: it draws one template at a time, however many ask. Compose keeps
+ * scratch state for the whole process (the layer a clip or shape is worked out in), so scenes drawn
+ * at the same time would take each other's clips. For the same reason, don't draw with it while
+ * the process draws Compose of its own on another thread, such as a desktop app's window.
  */
 object TemplateRenderer {
+  private val drawing = ReentrantLock()
+
   fun png(
     template: ByteString,
     bindings: Bindings,
@@ -229,7 +238,7 @@ object TemplateRenderer {
     inspect: Boolean,
     settled: Boolean = true,
     read: (image: () -> Image, heightDp: Int, played: PlayedTemplate?) -> T,
-  ): T {
+  ): T = drawing.withLock {
     val values = mutableStateMapOf<String, ee.schimke.composeai.rcplayer.runtime.RcNamedValue>().apply { putAll(bindings.toPlayerValues()) }
     var contentPx = spec.heightPx
     val size = if (spec.fitHeight) {
@@ -270,7 +279,7 @@ object TemplateRenderer {
       val heightDp = if (spec.fitHeight) ceil(contentPx.coerceIn(1, spec.heightPx) / spec.density).toInt().coerceAtMost(spec.heightDp) else spec.heightDp
       val heightPx = (heightDp * spec.density).toInt()
       val image = if (heightPx == drawn.height) drawn else crop(drawn, heightPx)
-      return read({ image }, heightDp, if (inspect) PlayedTemplate.of(scene.semanticsOwners, spec.widthDp, heightDp, spec.density, placed) else null)
+      read({ image }, heightDp, if (inspect) PlayedTemplate.of(scene.semanticsOwners, spec.widthDp, heightDp, spec.density, placed) else null)
     } finally {
       scene.close()
     }
@@ -290,7 +299,7 @@ object TemplateRenderer {
     fps: Int = 12,
     force: Boolean = false,
   ): ByteString? {
-    fun <T> withScene(block: (ImageComposeScene, (Image) -> ByteString) -> T): T {
+    fun <T> withScene(block: (ImageComposeScene, (Image) -> ByteString) -> T): T = drawing.withLock {
       val values = mutableStateMapOf<String, ee.schimke.composeai.rcplayer.runtime.RcNamedValue>().apply { putAll(bindings.toPlayerValues()) }
       var contentPx = spec.heightPx
       val size = if (spec.fitHeight) {
@@ -311,7 +320,7 @@ object TemplateRenderer {
           )
         }
       }
-      return try {
+      try {
         scene.render(0)
         fun capture(drawn: Image): ByteString {
           val heightDp = if (spec.fitHeight) ceil(contentPx.coerceIn(1, spec.heightPx) / spec.density).toInt().coerceAtMost(spec.heightDp) else spec.heightDp

@@ -232,6 +232,7 @@ and schedulers are per platform:
 | `livery-uibuilder` | KMP (JVM, iOS, Wasm), optional | Compose UI Builder as one authoring tool. Common: `UiBuilderScaffold`, the export API over Ktor (`UiBuilderClient`) and the MCP tools (`UiBuilderExtension`); JVM: `livery ui-builder scaffold` (a contract as host inputs) and `import` (a design at a revision into the tree, with its `source`) as a `LiveryCommand`, and `ui_builder_scaffold` / `ui_builder_export` in `livery-mcp` as an `McpExtension` |
 | `livery-uibuilder-capture` | JVM, optional | `.uid` documents captured with no UI Builder server. Common: `UiDesign` and `UiNode` (the document's node tree, its literals and state bindings, host inputs through `LiveryValues`), `UiLayouts` (the frame's rows, columns and boxes) and `UiBuilderCatalog`, the app's components for its UI Builder catalog. JVM: `UiBuilderCapture` (catalogs found by `ServiceLoader`; `captureTree` captures each `designs/<id>/<name>.uid` with its `<name>.target.json`) and the entry point `livery-gradle-plugin`'s `capture { uiBuilder() }` runs. Nothing about any one catalog: its components are the app's |
 | `livery-a2ui` (the projection, pinned by `conformance/a2ui.json`), `livery-a2ui-compose` *(prototype)*, `livery-web` + `@yschimke/livery-a2ui` (`web/a2ui`; Lit, React, Angular) | KMP; Android, desktop, Wasm; browsers | a Livery contract as an [A2UI](https://a2ui.org) component: the agent picks a design and sends data, the client selects, binds through `ContractBinder` and plays a signed template, and the document's actions become A2UI events ([A2UI.md](A2UI.md)) |
+| `livery-embed` + `@yschimke/livery-react-native` (`packages/react-native`), `livery_flutter`, `livery_flutter_a2ui` (`packages/flutter`) *(prototype)* | Android, iOS (JVM for its tests); React Native, Flutter | The client and the Compose player behind JSON calls, a native view per card, for hosts that are neither Compose nor SwiftUI. Selection, trust, binding and the action gate stay in Kotlin; the packages only forward ([A2UI.md](A2UI.md)) |
 
 **Keeping ports honest.** The Swift client is a port of a small surface
 (selection, binding, trust, URL resolution; the web runs the Kotlin client compiled to Wasm), pinned to the Kotlin one by shared **conformance
@@ -331,6 +332,7 @@ designs/<id>/design.json              Design
 designs/<id>/<name>.rc + <name>.json  a template and its target, tags, reads, emits
 designs/<id>/previews/<theme>[~<example>].png|webp
 placements/*.json                     PlacementRule
+asks/*.json                           AskRule
 themes/*.json                         ThemePack
 ```
 
