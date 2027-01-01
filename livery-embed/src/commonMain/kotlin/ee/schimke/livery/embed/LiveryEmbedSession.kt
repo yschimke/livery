@@ -33,6 +33,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -70,6 +71,10 @@ class LiveryEmbedSession private constructor(
   internal val events: EventSink get() = emitter
   internal val resources = LiveryResources(repository, images)
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+  private val planningThread = Dispatchers.Default.limitedParallelism(1)
+
+  /** Uses the planner for one card at a time: it keeps what it waits for in plain maps, and cards plan at once. */
+  internal suspend fun <T> planning(use: suspend A2uiPlanner.() -> T): T = withContext(planningThread) { planner.use() }
 
   /**
    * Livery's events (impressions, viewability, actions, errors), each a `TemplateEvent` as JSON, for

@@ -84,6 +84,18 @@ val LiveryEmbedTest by testSuite {
       }
     }
 
+    test("it speaks on the thread it draws on") {
+      runComposeUiTest {
+        val threads = mutableSetOf<Thread>()
+        val heard = LiveryEmbedCard(session) { threads += Thread.currentThread(); messages += Json.parseToJsonElement(it).jsonObject }
+        heard.update(banner("Try Premium free"))
+        var drawing: Thread? = null
+        setContent { drawing = Thread.currentThread(); Box(Modifier.width(360.dp)) { heard.Content() } }
+        waitUntil(timeoutMillis = 10_000) { said("size").isNotEmpty() && said("shown").isNotEmpty() }
+        assertEquals(setOf(drawing), threads.toSet<Thread?>())
+      }
+    }
+
     test("new data moves the values of the document already playing") {
       runComposeUiTest {
         card.update(banner("Try Premium free"))

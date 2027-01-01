@@ -84,7 +84,7 @@ class LiveryEmbedCard(val session: LiveryEmbedSession, private val onMessage: (S
       val pending = remember(asked) { mutableStateOf(false) }
       LaunchedEffect(pending.value) {
         if (pending.value) {
-          session.planner.fetchPending()
+          session.planning { fetchPending() }
           pending.value = false
           attempt++
         }
@@ -92,10 +92,13 @@ class LiveryEmbedCard(val session: LiveryEmbedSession, private val onMessage: (S
       // `actions` say where a tap goes, not what is drawn: read as each action fires (see [route]).
       val drawn = asked.copy(props = JsonObject(asked.props - LiveryA2ui.ACTIONS))
       val density = LocalDensity.current
-      var minHeight by remember { mutableStateOf(0) }
+      // A plan may run off the main thread (a screen's first frame waits for it), which a bridge's callbacks can't:
+      // what it chose is said from here.
+      var chosen by remember { mutableStateOf<Chosen?>(null) }
+      LaunchedEffect(chosen) { chosen?.let { say("shown") { put("design", it.design) } } }
       Box(
         if (asked.fillHeight) Modifier.fillMaxSize()
-        else Modifier.fillMaxWidth().heightIn(min = minHeight.dp).onSizeChanged { size ->
+        else Modifier.fillMaxWidth().heightIn(min = (chosen?.minHeightDp ?: 0).dp).onSizeChanged { size ->
           if (size.height > 0) say("size") { put("heightDp", ceil(size.height / density.density).toInt()) }
         },
         propagateMinConstraints = true,
@@ -111,9 +114,9 @@ class LiveryEmbedCard(val session: LiveryEmbedSession, private val onMessage: (S
           when (val planned = plan(asked, space)) {
             is A2uiPlanner.Planned.Ready -> {
               // A query draws the automatic design while its answer is fetched.
-              if (session.planner.hasPending) pending.value = true
-              minHeight = planned.plan.template.entry.target.size.minHeightDp ?: 0
-              say("shown") { put("design", planned.plan.template.entry.designId) }
+              if (session.planning { hasPending }) pending.value = true
+              val entry = planned.plan.template.entry
+              chosen = Chosen(entry.designId, entry.target.size.minHeightDp ?: 0)
               PlanResult.Ready(planned.plan)
             }
             is A2uiPlanner.Planned.Waiting -> { pending.value = true; PlanResult.Fallback(planned.reason) }
@@ -124,10 +127,13 @@ class LiveryEmbedCard(val session: LiveryEmbedSession, private val onMessage: (S
     }
   }
 
+  /** One plan's design. Not compared by value: the same design after a fallback is news. */
+  private class Chosen(val design: String, val minHeightDp: Int)
+
   private suspend fun plan(asked: EmbedRequest, space: A2uiPlanner.Space): A2uiPlanner.Planned {
     val contract = session.contract(asked)
       ?: return A2uiPlanner.Planned.Refused("the catalog has no ${asked.contract ?: asked.component}")
-    return when (val p = session.planner.plan(contract, asked.props, space)) {
+    return when (val p = session.planning { plan(contract, asked.props, space) }) {
       is A2uiPlanner.Planned.Refused -> p.copy(reason = "${asked.component ?: contract.ref}: ${p.reason}")
       else -> p
     }
