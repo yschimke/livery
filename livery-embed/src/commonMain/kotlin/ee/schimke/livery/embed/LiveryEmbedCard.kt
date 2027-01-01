@@ -65,6 +65,10 @@ class LiveryEmbedCard(val session: LiveryEmbedSession, private val onMessage: (S
   @Composable
   fun Content() {
     val asked = request ?: return
+    if (session.closed) {
+      LaunchedEffect(Unit) { say("fallback") { put("reason", "its session is closed"); put("pending", false) } }
+      return
+    }
     val dark = when (asked.colorScheme) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
     val host = remember(session, dark) { host(dark) }
     val theme = remember(asked.theme, dark) { (if (dark) DARK else LIGHT) + asked.theme.mapNotNull { (role, hex) -> argb(hex)?.let { role to it } } }

@@ -214,6 +214,18 @@ val LiveryEmbedTest by testSuite {
       }
     }
 
+    test("a card whose session closes gives way to the fallback") {
+      runComposeUiTest {
+        card.update(banner("Still here"))
+        show()
+        onText("Still here")
+        session.close()
+        waitUntil(timeoutMillis = 5_000) { said("fallback").isNotEmpty() }
+        assertEquals(false, said("fallback").single().getValue("pending").jsonPrimitive.boolean)
+        onNodeWithText("Still here", useUnmergedTree = true).assertDoesNotExist()
+      }
+    }
+
     test("a card can fill the height it is given") {
       runComposeUiTest {
         card.update(banner("Filled").replaceFirst("{", """{"fillHeight":true,"""))

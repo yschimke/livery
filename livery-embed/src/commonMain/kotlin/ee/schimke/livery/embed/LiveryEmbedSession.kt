@@ -1,5 +1,8 @@
 package ee.schimke.livery.embed
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import ee.schimke.livery.a2ui.A2uiPlanner
 import ee.schimke.livery.a2ui.LiveryA2ui
 import ee.schimke.livery.client.BlobStore
@@ -131,7 +134,12 @@ class LiveryEmbedSession private constructor(
     if (request.contract != null) contracts.firstOrNull { it.ref == request.contract }
     else contracts.firstOrNull { LiveryA2ui.componentName(it) == request.component }
 
+  /** Cards on screen watch this: a closed session draws nothing more. */
+  internal var closed by mutableStateOf(false)
+    private set
+
   fun close() {
+    closed = true
     scope.cancel()
     planner.close()
     decider?.close()
