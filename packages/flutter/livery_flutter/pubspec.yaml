@@ -1,23 +1,24 @@
 name: livery_flutter
-description: Livery cards in Flutter. Server-driven Remote Compose templates, chosen, verified and bound on the device.
-version: 0.44.0
+description: >-
+  Livery cards in Flutter. Server-driven Remote Compose templates, chosen,
+  verified and bound on the device.
+version: 0.45.0
 homepage: https://livery.coo.ee/
 repository: https://github.com/yschimke/livery/tree/main/packages/flutter/livery_flutter
-topics: [server-driven-ui, remote-compose, widget]
-
+topics:
+  - server-driven-ui
+  - remote-compose
+  - widget
 environment:
-  sdk: ">=3.13.0 <4.0.0"
-  flutter: ">=3.47.0"
-
+  sdk: '>=3.13.0 <4.0.0'
+  flutter: '>=3.47.0'
 dependencies:
   flutter:
     sdk: flutter
-
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
-
 flutter:
   plugin:
     platforms:

@@ -1,6 +1,6 @@
 {
   "name": "@yschimke/livery-react-native",
-  "version": "0.44.0",
+  "version": "0.45.0",
   "description": "Livery cards in React Native: server-driven Remote Compose templates, chosen, verified and bound on the device, and the same cards as A2UI components",
   "license": "Apache-2.0",
   "repository": {
