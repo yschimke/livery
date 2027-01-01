@@ -9,9 +9,10 @@ import ee.schimke.livery.protocol.ValueType
  * each of its lists from the others: what keeps a row's component, and what was tapped in it, with
  * the row when the list around it changes.
  *
- * [keys] is by list name. It is beside the contract, not in it, while this is a prototype: a
+ * [keys] is by list name. It is beside the contract, not in it: a
  * `ListSpec.key` would be a change of the protocol (docs/LIVE_DATA.md).
  */
+@ExperimentalLiveryLive
 class LiveContract(val contract: Contract, val keys: Map<String, String>) {
   init {
     for (name in contract.lists.keys) require(name in keys) { "${contract.ref}: the list $name has no key" }

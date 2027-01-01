@@ -7,6 +7,7 @@ import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcdata.RcDataChange
+import ee.schimke.livery.live.capture.LiveTemplates
 import ee.schimke.livery.protocol.TemplateEvent
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -85,7 +86,7 @@ val LiveSlotTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fals
   }
 
   test("a live template is flattened for a surface that only takes plain documents") {
-    val plain = LiveTemplates.flatten(liveTemplate.bytes, dataset(listOf(a, b)))
+    val plain = LiveDocuments.flatten(liveTemplate.bytes, dataset(listOf(a, b)))
     val facts = assertIs<ee.schimke.livery.instantiate.TemplateFacts>(ee.schimke.livery.instantiate.TemplateInspector.facts(plain))
     assertTrue("do star" in facts.emits, "${facts.emits}")
   }

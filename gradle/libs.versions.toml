@@ -13,7 +13,7 @@ kotlinx-coroutines = "1.11.0"
 compose-multiplatform = "1.13.0"
 # The skiko (Skia) version compose-multiplatform resolves: livery-render ships its natives per platform.
 skiko = "0.150.2"
-rc-players = "4.21.2"
+rc-players = "5.1.0"
 # compose-ai-tools' Remote Compose JSON codec (AndroidX authoring JSON -> .rc on a plain JVM): what
 # livery-kobento compiles plain Kobento / AndroidX authoring JSON with. Its remote-core is compose-remote's.
 remotecompose-json = "2.113.3"
@@ -95,6 +95,10 @@ rc-widget-launcher-core = { module = "ee.schimke.composeai:rc-widget-launcher-co
 rc-player-protocol = { module = "ee.schimke.composeai:rc-player-protocol" }
 rc-widget-creation = { module = "ee.schimke.composeai:rc-widget-creation" }
 rc-widget-creation-androidx = { module = "ee.schimke.composeai:rc-widget-creation-androidx" }
+rc-structured-data = { module = "ee.schimke.composeai:rc-structured-data" }
+rc-structured-data-compose = { module = "ee.schimke.composeai:rc-structured-data-compose" }
+rc-structured-data-creation = { module = "ee.schimke.composeai:rc-structured-data-creation" }
+rc-reactive-data = { module = "ee.schimke.composeai:rc-reactive-data" }
 rc-creation-compose = { module = "ee.schimke.composeai:rc-creation-compose" }
 remotecompose-json = { module = "ee.schimke.composeai:remotecompose-json", version.ref = "remotecompose-json" }
 androidx-paging-compose = { module = "androidx.paging:paging-compose", version = "3.5.3" }

@@ -50,6 +50,7 @@ internal val LocalLiveData = staticCompositionLocalOf<LiveData?> { null }
  * [fallback] is drawn while [data] has nothing to show, too.
  */
 @Composable
+@ExperimentalLiveryLive
 fun LiveSlot(
   data: LiveData,
   query: TemplateQuery,
@@ -78,6 +79,7 @@ fun LiveSlot(
  * Compose player does. One for a [LiveryHost].
  */
 @OptIn(ExperimentalAtomicApi::class)
+@ExperimentalLiveryLive
 class LivePlayer : LiveryPlayer {
   override val id: String = "cmp-live"
   // The documents are decoded with an extension's operations, which Livery's own cache can't yet.
@@ -96,7 +98,7 @@ class LivePlayer : LiveryPlayer {
     val key = template.entry.sha256 to display.takeUnless { template.entry.isLive }
     prepared.load()[key]?.let { return it }
     val document =
-      if (template.entry.isLive) LiveTemplates.decode(template.bytes)
+      if (template.entry.isLive) LiveDocuments.decode(template.bytes)
       else RcDocumentCodec.decode(template.bytes.toByteArray()).let { d -> display?.let { d.forDisplay(it.density, it.fontScale) } ?: d }
     val made = RcPreparedDocument(document)
     while (true) {

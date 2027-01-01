@@ -3,6 +3,7 @@
 import { LiverySession } from '../dist/livery.js';
 import { prepareCmpPlayer } from '../dist/cmp-player.js';
 import { createCanvasPlayer } from '../dist/player.js';
+import { SharedCanvasPlayer } from '@yschimke/livery-web/player';
 import { renderer } from './renderers.js';
 const adapter = await renderer(new URLSearchParams(location.search).get('renderer') ?? 'lit');
 
@@ -96,7 +97,9 @@ const secondLifecycle = adapter.mount(processor2, 'chat-2', document.getElementB
       p.dispose(); p.dispose();
       const pending = make();
       const inFlight = show(pending);
-      await Promise.resolve(); // enters show, before its first frame
+      // Lets a queued show start, before its first frame. A shared card draws as soon as show is called,
+      // so waiting here would let it finish.
+      if (!(pending instanceof SharedCanvasPlayer)) await Promise.resolve();
       pending.dispose();
       const cancelled = await inFlight;
       await new Promise((resolve) => setTimeout(resolve, 100));

@@ -1,25 +1,24 @@
-package ee.schimke.livery.live
+package ee.schimke.livery.live.capture
 
 import androidx.compose.runtime.Composable
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.capture.RemoteDensity
 import ee.schimke.composeai.rccreation.compose.capture.captureCommonRemoteDocument
 import ee.schimke.composeai.rccreation.common.RcPlatformProfiles
-import ee.schimke.composeai.rcdata.RcDataFlattener
 import ee.schimke.composeai.rcdata.RcDataPlace
 import ee.schimke.composeai.rcdata.RcDataType
 import ee.schimke.composeai.rcdata.RcJson
-import ee.schimke.composeai.rcdata.RcStructuredData
 import ee.schimke.composeai.rcdata.rcDataUse
 import ee.schimke.composeai.rcplayer.edit.withoutDefaultAnimations
-import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
-import ee.schimke.composeai.rcplayer.protocol.RcWireExtensions
 import ee.schimke.livery.capture.CapturedTemplate
 import ee.schimke.livery.instantiate.TemplateInspector
+import ee.schimke.livery.live.ExperimentalLiveryLive
+import ee.schimke.livery.live.LiveContract
+import ee.schimke.livery.live.LiveContractDef
+import ee.schimke.livery.live.LiveDocuments
 import ee.schimke.livery.protocol.Contract
 import ee.schimke.livery.protocol.Target
-import ee.schimke.livery.protocol.TemplateEntry
 import ee.schimke.livery.protocol.ValueType
 import ee.schimke.livery.publisher.CatalogBuilder
 import ee.schimke.livery.publisher.TemplateProcessor
@@ -27,13 +26,9 @@ import kotlinx.serialization.json.JsonObject
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
 
-/** Whether this is a live template: one only an app with [LiveContract.PROFILE] is given. */
-val TemplateEntry.isLive: Boolean get() = LiveContract.PROFILE in target.profiles
-
-/** The build's half: capturing a live template, checking it, and drawing it without its data's operations. */
+/** The build's half: capturing a live template and checking it. */
+@ExperimentalLiveryLive
 object LiveTemplates {
-  private val WIRE = RcWireExtensions(RcStructuredData)
-
   /**
    * Captures [content] as `LiveryCapture` does, for players that read structured data. The sidecar's
    * reads are the inputs and lists the document reads; one that breaks the contract isn't captured.
@@ -73,7 +68,7 @@ object LiveTemplates {
         TemplateProcessor { bytes, spec, config ->
           if (LiveContract.PROFILE !in spec.target.profiles) TemplateProcessor.WithoutDefaultAnimations.process(bytes, spec, config)
           else if (spec.defaultAnimations ?: config.defaultAnimations) bytes
-          else RcDocumentCodec.encode(decode(bytes).withoutDefaultAnimations()).toByteString()
+          else RcDocumentCodec.encode(LiveDocuments.decode(bytes).withoutDefaultAnimations()).toByteString()
         },
       ),
     )
@@ -95,8 +90,7 @@ object LiveTemplates {
   }
 
   internal fun facts(bytes: ByteString): Facts {
-    val document = decode(bytes)
-    val use = document.rcDataUse()
+    val use = LiveDocuments.decode(bytes).rcDataUse()
     val problems = buildList {
       for (source in use.sources) if (source.name != LiveContract.SOURCE || source.format != RcJson.id) add("reads the source ${source.name} (${source.format})")
       use.undeclared.forEach { add("reads a part nothing declares") }
@@ -106,7 +100,7 @@ object LiveTemplates {
     val keys = use.lists.flatMap { (list, keys) -> keys.map { list.copy(steps = list.steps + null + it).name } }
     val types = use.reads.entries.associate { (place, read) -> place.name to read }
     val carried = use.actions.flatMapTo(LinkedHashSet()) { (name, places) -> places.map { name to it.name } }
-    val flat = requireNotNull(TemplateInspector.facts(flatten(document, JsonObject(emptyMap())))) { "not a Remote Compose document" }
+    val flat = requireNotNull(TemplateInspector.facts(LiveDocuments.flatten(bytes, JsonObject(emptyMap())))) { "not a Remote Compose document" }
     return Facts(lists + keys + types.keys, lists, types, carried, flat.declaredReads, use.actions.keys + flat.emits.filterNot { it.startsWith("do ") }, problems)
   }
 
@@ -143,17 +137,4 @@ object LiveTemplates {
     RcDataType.Boolean -> type == ValueType.Bool
     RcDataType.Count -> false
   }
-
-  /**
-   * [bytes] with [data] written into it: a plain document any player draws, for a review's picture or
-   * a surface that has no structured data (a widget). It shows this data only.
-   */
-  fun flatten(bytes: ByteString, data: JsonObject): ByteString = flatten(decode(bytes), data)
-
-  private fun flatten(document: RcDocument, data: JsonObject): ByteString {
-    val root = RcJson.parse(data.toString())
-    return RcDocumentCodec.encode(RcDataFlattener { root }.flatten(document)).toByteString()
-  }
-
-  internal fun decode(bytes: ByteString): RcDocument = RcDocumentCodec.decode(bytes.toByteArray(), WIRE)
 }

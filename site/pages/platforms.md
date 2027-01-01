@@ -10,6 +10,8 @@ order: 24
 | `livery-bom` (a `platform(…)` with every module's version) | Gradle and Maven | Available since 0.8.0 |
 | `livery-compose-material3` (`ColorScheme.toLiveryTheme()`, and its inverse `ColorScheme.withLiveryTheme(pack)`) | Android, desktop, iOS, Wasm (Compose Multiplatform) | Available since 0.5.0; `withLiveryTheme` since 0.16.0 |
 | [`livery-share`](use-cases/sharing.md) (a card as a PNG in the share sheet) | Android, desktop, iOS, Wasm (Compose Multiplatform) | Available from the release after 0.42.0; iOS and the browser compiled, not yet device-tested |
+| [`livery-live`](https://github.com/yschimke/livery/blob/main/docs/LIVE_DATA.md) (templates that follow an app's data as it changes) | Android, desktop, iOS, Wasm (Compose Multiplatform) | Experimental; not yet run on a device, iOS and the browser only compiled |
+| `livery-live-capture` (authoring and checking them) | JVM; compiled for Wasm | Experimental |
 | `livery-instantiate` | Android, JVM, iOS, Wasm | Available |
 | [`livery-launcher-widgets`](use-cases/launcher-widgets.md) | Android 8+ | Tappable snapshots on Android 8–15, native draw instructions on supported Android 16+ launchers. Device tests pending in CI. |
 | [`livery-car`](use-cases/cars.md) (car screens from a layout file) | Android 8+, Android Auto and Android Automotive OS | Experimental, not published; not yet run on a real host |

@@ -1,21 +1,25 @@
-# Live data (prototype)
+# Live data (experimental)
 
 What Livery could offer over rc-players' structured data (`rc-structured-data`) and reactive data
 (`rc-reactive-data`): one template that draws a list of any length from the app's data, follows the
-data as it changes, and sends taps back with the row's own fields. Neither rc-players module is
-published, so `livery-live` is only in the build when Livery is built beside an rc-players checkout,
-it is not published, and nothing in the protocol or in the other modules changed for it.
+data as it changes, and sends taps back with the row's own fields. Both are experiments in rc-players
+(5.1.0 and later), and so is this: everything is behind `@ExperimentalLiveryLive`, and the API, and
+what a live template's document holds, may change in any release. Nothing in the protocol or in the
+other modules changed for it.
+
+| Module | For | Platforms |
+| --- | --- | --- |
+| `livery-live` | an app: the contract from a class, `LiveData`, `LiveSlot`, `LivePlayer` | Android 8+, desktop, iOS and Wasm (both compiled, not tried) |
+| `livery-live-capture` | a build: authoring a live template (`LiveValues`), capturing it and checking it against its contract (`LiveTemplates`) | JVM; compiled for Wasm |
 
 ## Run it
 
 ```sh
-# an rc-players checkout at main (5.0.0 or later), beside this one
-./gradlew -Plivery.rcPlayers=../rc-players :livery-live:jvmTest
-./gradlew -Plivery.rcPlayers=../rc-players -Plive.measure=true :livery-live:jvmTest --tests '*MeasureTest*'
+./gradlew :livery-live:jvmTest :livery-live:testAndroidHostTest
+./gradlew -Plive.measure=true :livery-live:jvmTest --tests '*MeasureTest*'
 ```
 
-With the property, all of Livery builds against that source instead of the published players.
-Confetti's `livery/live` adds a third checkout on top and feeds this from Apollo.
+The Android test plays a live template in Robolectric; it has not been on a device.
 
 ## How it works
 
@@ -63,7 +67,7 @@ Confetti's `livery/live` adds a third checkout on top and feeds this from Apollo
 - `LiveSlot` asks the planner first for a template tagged `data: live`, then for any other. An app
   without structured data doesn't ask the first question, so one catalog holds a live template and
   the ordinary one that older apps get.
-- `LiveTemplates.flatten` turns a live template and a dataset into a plain document, for a surface
+- `LiveDocuments.flatten` turns a live template and a dataset into a plain document, for a surface
   that takes nothing else.
 
 ## What we learned
@@ -92,11 +96,10 @@ Confetti's `livery/live` adds a third checkout on top and feeds this from Apollo
 - Colours, images and 64-bit numbers inside a row (a long goes as text). Theme colours work as they do elsewhere.
 - A list's key in the published contract. It is only in the Kotlin declaration; putting it in `ListSpec`
   would be a protocol change.
-- Android, widgets, Wear, Swift and the web. The rc-players modules have no Android target yet, and only the Kotlin
-  player reads the extension. `flatten` covers these with a snapshot that doesn't follow the data.
+- Widgets, Wear, Swift and the TypeScript player: only rc-players' Kotlin player reads the extension. `flatten` covers these with a snapshot that doesn't follow the data.
 - Documents that write to the data directly: a tap is always an action for the app.
 
 ## If we go on
 
-In order: give rc-players' modules an Android target and publish
-them; let `livery build` take extensions; then decide whether a list's key belongs in the protocol.
+In order: let `livery build` take extensions, as today only a build that calls
+`LiveTemplates.catalogBuilder()` can publish a live template; then decide whether a list's key belongs in the protocol.

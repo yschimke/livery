@@ -20,6 +20,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /** What came of [LiveData.show]. */
+@ExperimentalLiveryLive
 sealed interface LiveUpdate {
   /** The [changes] that made the last dataset this one; none when they say the same. */
   data class Shown(val changes: List<RcDataChange>) : LiveUpdate
@@ -35,6 +36,7 @@ sealed interface LiveUpdate {
  * The same gate as any other dataset: [ContractBinder]. Use it on the main thread, where the slot is.
  */
 @Stable
+@ExperimentalLiveryLive
 class LiveData(val contract: LiveContract) {
   /** The last valid dataset; null until there is one. Compose observes it. */
   var current: JsonObject? by mutableStateOf(null)

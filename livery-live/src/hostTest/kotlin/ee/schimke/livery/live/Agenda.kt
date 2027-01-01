@@ -1,19 +1,10 @@
-@file:OptIn(ExperimentalTestApi::class)
-
 package ee.schimke.livery.live
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.ComposeUiTest
-import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.v2.runSkikoComposeUiTest
-import androidx.compose.ui.unit.Density
 import ee.schimke.composeai.rccreation.compose.action.valueChangeAction
 import ee.schimke.composeai.rccreation.compose.layout.RemoteColumn
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComposable
@@ -46,6 +37,9 @@ import ee.schimke.livery.client.TemplateQuery
 import ee.schimke.livery.client.TemplateRepository
 import ee.schimke.livery.client.TrustPolicy
 import ee.schimke.livery.compose.LiveryHost
+import ee.schimke.livery.live.capture.LiveTemplates
+import ee.schimke.livery.live.capture.LiveValues
+import ee.schimke.livery.live.capture.action
 import ee.schimke.livery.protocol.Design
 import ee.schimke.livery.protocol.InstallPolicy
 import ee.schimke.livery.protocol.PlayerCapabilities
@@ -55,7 +49,6 @@ import ee.schimke.livery.publisher.CatalogBuilder
 import ee.schimke.livery.publisher.Layout
 import java.nio.file.Files
 import java.util.Collections
-import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
@@ -167,25 +160,6 @@ internal class App(old: Boolean = false, rows: Int = 3) {
   )
   val data = LiveData(AgendaContract.live)
 
-  fun play(block: ComposeUiTest.() -> Unit) = runSkikoComposeUiTest(Size(720f, 1280f), Density(2f)) {
-    setContent { LiveSlot(data, query, planner, host, Modifier.fillMaxWidth()) { reason -> reason?.let { androidx.compose.foundation.text.BasicText("fallback: $it") } } }
-    block()
-  }
-}
-
-/** What the screen reads, from the top: a flattened layout's own texts are not in reading order. */
-internal fun ComposeUiTest.texts(): List<String> =
-  onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true).fetchSemanticsNodes()
-    .sortedBy { it.boundsInRoot.top }
-    .map { node -> node.config[SemanticsProperties.Text].joinToString("") }.filter { it.isNotEmpty() }
-
-internal fun ComposeUiTest.shows(vararg texts: String) {
-  runCatching { waitUntil(timeoutMillis = 5_000) { texts() == texts.toList() } }
-  assertEquals(texts.toList(), texts())
-}
-
-/** Taps the [index]th thing that can be tapped: a talk's name, then its star. */
-internal fun ComposeUiTest.tap(index: Int) {
-  val node = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)).fetchSemanticsNodes().sortedBy { it.boundsInRoot.top }[index]
-  runOnUiThread { node.config[SemanticsActions.OnClick].action!!.invoke() }
+  @Composable
+  fun Screen() = LiveSlot(data, query, planner, host, Modifier.fillMaxWidth()) { reason -> reason?.let { BasicText("fallback: $it") } }
 }

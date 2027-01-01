@@ -1,7 +1,5 @@
 package ee.schimke.livery.live
 
-import ee.schimke.composeai.rcdata.RcDataStep
-import ee.schimke.composeai.rcdata.creation.RcDataNames
 import ee.schimke.livery.protocol.ActionSpec
 import ee.schimke.livery.protocol.ContractAction
 import ee.schimke.livery.protocol.ContractDef
@@ -48,6 +46,7 @@ import kotlinx.serialization.json.jsonObject
  * The class says what is required: a property without a default that can't be null. Its defaults are
  * the contract's. So changing it follows the contract's rules.
  */
+@ExperimentalLiveryLive
 abstract class LiveContractDef<T : Any>(
   private val serializer: KSerializer<T>,
   id: String,
@@ -67,12 +66,8 @@ abstract class LiveContractDef<T : Any>(
     LiveContract(toContract(), keys)
   }
 
-  /** Each property under its own name, and each list's rows known by the key it was declared with. */
-  internal val names: RcDataNames = object : RcDataNames {
-    override fun step(property: KProperty1<*, *>): RcDataStep = RcDataStep.Field(property.name)
-
-    override fun key(type: KClass<*>): KProperty1<*, *>? = rowKeys[type]
-  }
+  /** What tells the rows of [type] apart: the key their list was declared with; null for a class that is no list's row. */
+  fun key(type: KClass<*>): KProperty1<*, *>? = rowKeys[type]
 
   protected fun string(property: KProperty1<T, String?>, maxLength: Int? = null, description: String? = null, since: Int = 0): ContractInput =
     input(property, ValueType.String, description, since) { it.copy(maxLength = maxLength) }
@@ -130,6 +125,7 @@ abstract class LiveContractDef<T : Any>(
 }
 
 /** The fields of a list's rows, each declared from a property of [R]. */
+@ExperimentalLiveryLive
 class LiveFields<R : Any> internal constructor(private val properties: Properties, private val fields: ContractList.Fields) {
   fun string(property: KProperty1<R, String?>, maxLength: Int? = null, description: String? = null) =
     fields.string(property.name, properties.required(property), maxLength, properties.default(property)?.content, description)
@@ -142,6 +138,7 @@ class LiveFields<R : Any> internal constructor(private val properties: Propertie
 }
 
 /** The field declared from [property]: `contract.talks.field(Talk::name).fit(name)`. */
+@ExperimentalLiveryLive
 fun ContractList.field(property: KProperty1<*, *>): ContractInput = field(property.name)
 
 /** What a class's serializer says of its properties; [least] is one with nothing but what it has to have. */
