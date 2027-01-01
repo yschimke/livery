@@ -73,6 +73,29 @@
         "@a2ui/angular"
       ],
       "allowedVersions": "/^0\\.(?:[0-9]|1[0-4])\\.[0-9]+$/"
+    },
+    {
+      "description": "The React Native sample is an Expo app, and each Expo release builds with one React Native: 0.89.1 did not compile with Expo 58. Move these by hand with Expo, to the versions in its bundledNativeModules.json.",
+      "matchFileNames": [
+        "samples/a2ui/react-native/package.json"
+      ],
+      "matchPackageNames": [
+        "react",
+        "react-native"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "A new Expo needs the sample's react and react-native moved with it (above).",
+      "matchFileNames": [
+        "samples/a2ui/react-native/package.json"
+      ],
+      "matchPackageNames": [
+        "expo",
+        "expo-build-properties"
+      ],
+      "groupName": "expo",
+      "automerge": false
     }
   ]
 }
