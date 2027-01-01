@@ -1,0 +1,65 @@
+name: Antigravity wait
+
+# A trial: merging into `main` waits for the Antigravity review, through the commit status
+# `antigravity-review`, which the `Antigravity review (trial)` ruleset requires. The reviewer sets it
+# from the maintainer's machine when it finishes a review, or at once when it skips one. This
+# workflow passes it after 6 minutes anyway, so nothing is stuck while that machine is off.
+#
+# The 6 minutes are the wait timer of the `antigravity-wait` environment: no runner is held
+# meanwhile. To end the trial, disable the ruleset, then delete this file.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  # A pull request opened with GITHUB_TOKEN starts no workflow, so the one that opens it dispatches
+  # this on its branch, as it does CI.
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  wait:
+    name: Stop waiting after 6 minutes
+    # A draft gets its review when it is ready. A fork's token can't set a status.
+    if: >-
+      github.event_name == 'pull_request' && !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: antigravity-wait
+      deployment: false
+    permissions:
+      statuses: write
+    steps:
+      - name: Pass the check, unless it already did
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATUSES: repos/${{ github.repository }}/commits/${{ github.event.pull_request.head.sha }}/status
+          TARGET: repos/${{ github.repository }}/statuses/${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          state="$(gh api "$STATUSES" --jq '.statuses[] | select(.context == "antigravity-review") | .state')"
+          echo "antigravity-review is '${state:-not set}'"
+          [ "$state" = success ] || gh api "$TARGET" --silent -f state=success \
+            -f context=antigravity-review -f description="No review within 6 minutes"
+
+  workflow-opened:
+    name: Pass for a pull request a workflow opened
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      - name: Pass the check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: repos/${{ github.repository }}/statuses/${{ github.sha }}
+        run: >-
+          gh api "$TARGET" --silent -f state=success -f context=antigravity-review
+          -f description="Opened by a workflow, not reviewed"
